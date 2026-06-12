@@ -1,0 +1,19 @@
+[package]
+name = "tetrogue"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { version = "0.18.1", default-features = false, features = [
+    "std",
+    "keyboard",
+    "bevy_winit",
+    "x11",
+    "serialize",
+] }
+controller_plugin = { path = "../controller_plugin" }
+ndarray = "0.17.2"
+num-complex = "0.4"
+rand = "0.9"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"

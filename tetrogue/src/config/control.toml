@@ -1,0 +1,15 @@
+active_profile = "cui"
+
+[controls.cui]
+das = 0.15
+arr = 0.035
+dcd = 0.0
+move_left = ["KeyA"]
+move_right = ["KeyD"]
+soft_drop = ["KeyS"]
+hard_drop = ["KeyW", "Space"]
+rotate_ccw = ["KeyJ"]
+rotate_cw = ["KeyK"]
+rotate_180 = ["KeyL"]
+hold = ["KeyH"]
+quit = ["Escape"]
