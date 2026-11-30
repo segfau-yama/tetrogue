@@ -1,4 +1,5 @@
 //! 見た目の調整値。見た目を変えるときはここだけを触る。
+use super::layout::CELL;
 use bevy::prelude::Vec2;
 
 /// 枠の線の太さ。
@@ -124,3 +125,72 @@ pub const CLEAR_TEXT_POP_SCALE: f32 = 1.2;
 pub const CLEAR_TEXT_HOLD_SECONDS: f32 = 0.35;
 /// なめらかに消える時間。
 pub const CLEAR_TEXT_FADE_SECONDS: f32 = 0.4;
+
+// --- スコア、T-Spin、REN、Perfect Clear。ゲームの判定や操作の速さには関わらない。 ---
+
+/// 等幅フォント(Fira Mono)の字の幅(文字の大きさに対する比)。文字がはみ出さないかの見積もりに使う。
+pub const TEXT_ADVANCE: f32 = 0.6;
+
+/// スコアの表示幅。盤面の右の余白の外側から NEXT 枠の右端まで。大きな値は、この幅に収まるように小さくする。
+pub const SCORE_WIDTH: f32 = 400.0;
+
+/// 消去の文字の位置の、中心(`clear_label_point`)からの高さ(上が正)。文字どうしが、最も大きく表示されても重ならない間隔にする。
+pub const SPIN_ROW_OFFSET: f32 = 120.0;
+pub const BACK_TO_BACK_ROW_OFFSET: f32 = -95.0;
+pub const REN_ROW_OFFSET: f32 = -200.0;
+
+/// T-SPIN の文字の大きさと字間。小さめ。
+pub const SPIN_TEXT_FONT: f32 = 40.0;
+pub const SPIN_TEXT_SPACING: f32 = 4.0;
+/// BACK-TO-BACK の文字の大きさと字間。
+pub const BACK_TO_BACK_FONT: f32 = 32.0;
+pub const BACK_TO_BACK_SPACING: f32 = 3.0;
+
+/// REN の文字の大きさ。数が増えると `REN_FONT_MAX` まで少しずつ大きくなる。
+pub const REN_FONT: f32 = 52.0;
+pub const REN_FONT_MAX: f32 = 76.0;
+/// REN の文字の字間。
+pub const REN_SPACING: f32 = 3.0;
+/// REN の強調(大きさ・色)が上限になる REN の数。
+pub const REN_LEVEL_MAX: u32 = 10;
+/// REN が増えたときに、短く大きくなる最初の倍率と、その時間。
+pub const REN_PULSE_SCALE: f32 = 1.25;
+pub const REN_PULSE_SECONDS: f32 = 0.18;
+/// REN が途切れたときに、なめらかに消える時間。
+pub const REN_FADE_SECONDS: f32 = 0.35;
+
+/// T-Spin の光(枠と中心の光)が続く時間。
+pub const SPIN_SECONDS: f32 = 0.4;
+/// 枠の最初の半分の大きさと、広がりきったときの半分の大きさ。
+pub const SPIN_FRAME_START: f32 = CELL * 1.0;
+pub const SPIN_FRAME_END: f32 = CELL * 2.2;
+/// 枠の線の太さ。
+pub const SPIN_FRAME_THICKNESS: f32 = 8.0;
+/// 枠の最大のアルファ。
+pub const SPIN_FRAME_ALPHA: f32 = 0.8;
+/// 中心の光の最大のアルファと、広がる倍率。
+pub const SPIN_GLOW_ALPHA: f32 = 0.5;
+pub const SPIN_GLOW_GROW: f32 = 1.6;
+/// T-Spin Mini の演出の強さ(通常の T-Spin が 1)。アルファと広がりに掛ける。
+pub const SPIN_MINI_STRENGTH: f32 = 0.5;
+/// T-Spin で飛ばす粒の数。Mini は少ない。
+pub const SPIN_PARTICLES: usize = 10;
+pub const SPIN_MINI_PARTICLES: usize = 4;
+/// T-Spin の粒の最大の速さ(ワールド座標/秒)。
+pub const SPIN_PARTICLE_SPEED: f32 = 420.0;
+
+/// PERFECT CLEAR の文字の大きさと字間。2 行で、盤面の幅に収まる。
+pub const PERFECT_CLEAR_FONT: f32 = 130.0;
+pub const PERFECT_CLEAR_SPACING: f32 = 4.0;
+/// PERFECT CLEAR が出てから消えるまでの時間。
+pub const PERFECT_CLEAR_SECONDS: f32 = 1.5;
+/// 出るときに、素早く濃さが決まる時間と、その最初の大きさ。
+pub const PERFECT_CLEAR_POP_SECONDS: f32 = 0.1;
+pub const PERFECT_CLEAR_POP_SCALE: f32 = 1.15;
+/// 出たあと、すぐ薄くなって、操作中のミノが見えやすくなる時間と、そのときのアルファ。
+pub const PERFECT_CLEAR_DIM_SECONDS: f32 = 0.35;
+pub const PERFECT_CLEAR_REST_ALPHA: f32 = 0.35;
+/// Perfect Clear で飛ばす粒の数。
+pub const PERFECT_CLEAR_PARTICLES: usize = 28;
+/// Perfect Clear の粒の最大の速さ(ワールド座標/秒)。
+pub const PERFECT_CLEAR_PARTICLE_SPEED: f32 = 480.0;

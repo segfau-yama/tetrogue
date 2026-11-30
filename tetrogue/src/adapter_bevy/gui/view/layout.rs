@@ -1,6 +1,6 @@
 use super::effect::{
-    STAT_LABEL_FONT, STAT_LABEL_RISE, STAT_PITCH, STAT_VALUE_FONT, STREAK_WIDTH_RATIO,
-    TEXT_DESCENT, TEXT_LINE_HEIGHT,
+    BACK_TO_BACK_ROW_OFFSET, REN_ROW_OFFSET, SPIN_ROW_OFFSET, STAT_LABEL_FONT, STAT_LABEL_RISE,
+    STAT_PITCH, STAT_VALUE_FONT, STREAK_WIDTH_RATIO, TEXT_DESCENT, TEXT_LINE_HEIGHT,
 };
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
 use crate::adapter_bevy::gui::config::BoardConfig;
@@ -205,5 +205,60 @@ pub fn clear_label_point(config: &BoardConfig) -> Vec2 {
     Vec2::new(
         stat_value_point(config, 2).x,
         (hold_bottom + stats_top) / 2.0,
+    )
+}
+
+/// 消去の文字の行のうち、`clear_label_point`(SINGLE〜QUAD)の上下に並べるもの。上から順に、Spin、(SINGLE〜QUAD)、BackToBack、Ren。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResultRow {
+    /// T-SPIN / T-SPIN MINI。
+    Spin,
+    /// BACK-TO-BACK。
+    BackToBack,
+    /// n REN。
+    Ren,
+}
+
+/// 消去の文字の行の位置(右端の中央)。右端はどの行もそろえ、盤面の方へ寄せる。
+/// 行どうしの間隔は、`effect` の `*_ROW_OFFSET` で決まる。
+pub fn result_point(config: &BoardConfig, row: ResultRow) -> Vec2 {
+    let center = clear_label_point(config);
+    let offset = match row {
+        ResultRow::Spin => SPIN_ROW_OFFSET,
+        ResultRow::BackToBack => BACK_TO_BACK_ROW_OFFSET,
+        ResultRow::Ren => REN_ROW_OFFSET,
+    };
+    Vec2::new(center.x, center.y + offset)
+}
+
+/// スコアの数字の左下(下端はベースライン)。盤面の右で、NEXT 枠の左端にそろえ、ベースラインは盤面の下端にそろえる。
+/// `font` は数字の大きさ。文字の大きさが変わっても、ベースラインは動かない。
+pub fn score_value_point(config: &BoardConfig, font: f32) -> Vec2 {
+    let size = board_size(config);
+    Vec2::new(size.x / 2.0 + GAP, -size.y / 2.0 - TEXT_DESCENT * font)
+}
+
+/// スコアの項目名(SCORE)の左下。数字の上に置く。統計の項目名と同じ高さの取り方。
+pub fn score_label_point(config: &BoardConfig) -> Vec2 {
+    let size = board_size(config);
+    Vec2::new(
+        size.x / 2.0 + GAP,
+        -size.y / 2.0 + STAT_LABEL_RISE - TEXT_DESCENT * STAT_LABEL_FONT,
+    )
+}
+
+/// PERFECT CLEAR の文字の中心。盤面の中央。
+pub fn perfect_clear_point() -> Vec2 {
+    Vec2::ZERO
+}
+
+/// T の中心(`Mino::index` の (i+1, j+1))のマスの中心。隠し行なら `None`。T-Spin の光の中心。
+pub fn spin_center(config: &BoardConfig, mino: &Mino) -> Option<Vec2> {
+    cell_center(
+        config,
+        Index {
+            i: mino.index.i + 1,
+            j: mino.index.j + 1,
+        },
     )
 }

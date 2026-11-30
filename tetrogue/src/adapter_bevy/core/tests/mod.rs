@@ -3,5 +3,7 @@ mod hold;
 mod mino;
 mod normal_rotation;
 mod placement;
+mod score;
 mod spawn;
+mod spin;
 mod super_rotation;

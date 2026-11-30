@@ -1,5 +1,8 @@
 use super::color::shadow_color;
-use super::effect::{TEXT_LINE_HEIGHT, TEXT_RASTER, TEXT_SHADOW_OFFSET};
+use super::effect::{
+    SCORE_WIDTH, STAT_VALUE_FONT, STAT_VALUE_SPACING, TEXT_ADVANCE, TEXT_LINE_HEIGHT, TEXT_RASTER,
+    TEXT_SHADOW_OFFSET,
+};
 use super::layer;
 use super::marker::StatKind;
 use crate::adapter_bevy::gui::models::GuiStats;
@@ -87,4 +90,37 @@ pub fn stat_sub(kind: StatKind, stats: &GuiStats) -> Option<String> {
         StatKind::Lines => None,
         StatKind::Time => Some(format_time(stats.elapsed).1),
     }
+}
+
+/// `chars` 文字を、字間 `spacing` で幅 `width` に収めるときの文字の大きさ。`font` より大きくならない。
+pub fn fit_font(chars: usize, font: f32, spacing: f32, width: f32) -> f32 {
+    font.min((width - chars as f32 * spacing) / (chars.max(1) as f32 * TEXT_ADVANCE))
+}
+
+/// スコアを 3 桁ごとにコンマで区切った文字。
+pub fn format_score(score: u64) -> String {
+    let digits = score.to_string();
+    let first = digits.len() % 3;
+    let groups = (0..digits.len() / 3)
+        .map(|n| &digits[first + n * 3..first + n * 3 + 3])
+        .collect::<Vec<_>>();
+    [&digits[..first]]
+        .into_iter()
+        .filter(|head| !head.is_empty())
+        .chain(groups)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// スコアの数字の大きさ。統計の数字と同じ大きさから、`SCORE_WIDTH` に収まるように桁数に応じて小さくする。
+pub fn score_font(score: u64) -> f32 {
+    let chars = format_score(score).chars().count();
+    // 字間は文字の大きさに比例させる(統計の数字と同じ比)。
+    let ratio = STAT_VALUE_SPACING / STAT_VALUE_FONT;
+    STAT_VALUE_FONT.min(SCORE_WIDTH / (chars as f32 * (TEXT_ADVANCE + ratio)))
+}
+
+/// スコアの数字の字間。文字の大きさに比例する。
+pub fn score_spacing(font: f32) -> f32 {
+    font * STAT_VALUE_SPACING / STAT_VALUE_FONT
 }

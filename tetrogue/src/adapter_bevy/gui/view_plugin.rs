@@ -3,6 +3,7 @@ use super::plugin::GuiSet;
 use super::systems::{
     board_shake_system, clear_text_animate_system, effect_animate_system, game_over_view_system,
     hold_view_system, lock_effect_system, locked_view_system, mino_view_system, next_view_system,
+    perfect_clear_animate_system, ren_view_system, result_text_animate_system, score_view_system,
     setup_text_view_system, setup_view_system, slide_view_system, stats_view_system,
 };
 use super::view::{BlockImages, base_color};
@@ -32,12 +33,16 @@ impl Plugin for GuiViewPlugin {
                         board_shake_system,
                         effect_animate_system,
                         clear_text_animate_system,
+                        result_text_animate_system,
+                        perfect_clear_animate_system,
+                        ren_view_system,
                     )
                         .chain(),
                     hold_view_system,
                     next_view_system,
                     game_over_view_system,
                     stats_view_system,
+                    score_view_system,
                 )
                     .in_set(GuiSet::Output),
             );

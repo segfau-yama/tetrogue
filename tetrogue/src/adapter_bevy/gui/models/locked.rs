@@ -1,4 +1,5 @@
 use crate::adapter_bevy::core::models::mino::Index;
+use crate::adapter_bevy::core::models::score::LockScore;
 use crate::adapter_bevy::gui::models::GuiMino;
 use bevy::prelude::Message;
 
@@ -16,4 +17,7 @@ pub struct GuiLocked {
     pub cells: Vec<Index>,
     /// 消えた行の、消去前の盤面での番号(隠し行も数える)。上から順。
     pub rows: Vec<usize>,
+    /// 判定と加点の結果。スピンの種類、ライン数、Back-to-Back、REN、Perfect Clear、加点。
+    /// 演出は、これを使い、同じ計算をしない。ドロップの点は含まない。
+    pub result: LockScore,
 }

@@ -1,19 +1,24 @@
+use super::result_view::{
+    perfect_clear_particles, spawn_perfect_clear_text, spawn_result_texts, spin_effects,
+};
+use crate::adapter_bevy::core::models::spin::TSpin;
 use crate::adapter_bevy::gui::config::BoardConfig;
 use crate::adapter_bevy::gui::models::{GuiHold, GuiLocked, GuiMino};
 use crate::adapter_bevy::gui::view::{
     ActiveRoot, ActiveSlide, BoardRoot, BoardShake, CELL, CLEAR_TEXT_SPACING, ClearText, Effect,
-    EffectKind, PARTICLE_SIZE, PARTICLES_ALIVE_MAX, TEXT_RASTER, TEXT_SHADOW_ALPHA, cell_center,
-    clear_bar_color, clear_label, clear_label_font, clear_label_point, clear_text_color,
-    clear_text_style, effect_look, effect_seconds, is_slide, layer, letter_spacing, line_height,
-    lock_flash_cells, lock_flash_color, particle_color, particle_launch, particles_per_row,
-    retarget_slide, row_bar, shake_offset, slide_delta, slide_offset, streak_color, streak_rects,
-    text_font, text_shadow, text_transform,
+    EffectKind, PARTICLE_SIZE, PARTICLES_ALIVE_MAX, PerfectClearText, ResultText, TEXT_RASTER,
+    TEXT_SHADOW_ALPHA, cell_center, clear_bar_color, clear_label, clear_label_font,
+    clear_label_point, clear_text_color, clear_text_style, effect_look, effect_seconds, is_slide,
+    layer, letter_spacing, line_height, lock_flash_cells, lock_flash_color, particle_color,
+    particle_launch, particles_per_row, retarget_slide, row_bar, shake_offset, slide_delta,
+    slide_offset, spin_center, spin_label, streak_color, streak_rects, text_font, text_shadow,
+    text_transform,
 };
 use bevy::prelude::*;
 use bevy::sprite::{Anchor, Text2dShadow};
 
 /// 演出の Sprite を作る。見え方は `effect_animate_system` が毎更新で決める。
-fn effect(
+pub(super) fn effect(
     kind: EffectKind,
     color: Color,
     center: Vec2,
@@ -61,15 +66,18 @@ pub fn slide_view_system(
     transform.translation = slide_offset(slide.start, slide.age).extend(0.0);
 }
 
-/// 固定の通知を受けて、演出を作る。ハードドロップの光の筋と揺れ、固定したマスの光、消える行の光と粒と文字。
-/// ゲームの状態は読まない。
+/// 固定の通知を受けて、演出を作る。ハードドロップの光の筋と揺れ、固定したマスの光、消える行の光と粒と文字、
+/// T-Spin の光と粒と文字、BACK-TO-BACK の文字、Perfect Clear の粒と文字。
+/// 判定と加点は通知の `result` を使い、ゲームの状態は読まない。
+/// 続けて起きたときは、前の文字(SINGLE など、T-SPIN、BACK-TO-BACK、PERFECT CLEAR)を新しい文字に置き換える。
 pub fn lock_effect_system(
     mut commands: Commands,
     config: Res<BoardConfig>,
     mut locks: MessageReader<GuiLocked>,
     root: Single<(Entity, &mut BoardShake), With<BoardRoot>>,
     particles: Query<&Effect>,
-    old_texts: Query<Entity, With<ClearText>>,
+    old_texts: Query<Entity, Or<(With<ClearText>, With<ResultText>)>>,
+    old_perfect_clears: Query<Entity, With<PerfectClearText>>,
 ) {
     let (root, mut shake) = root.into_inner();
     let mut alive = particles
@@ -77,6 +85,7 @@ pub fn lock_effect_system(
         .filter(|effect| matches!(effect.kind, EffectKind::Particle { .. }))
         .count();
     let mut label = None;
+    let mut perfect_clear = false;
     for lock in locks.read() {
         if lock.hard_drop {
             shake.age = 0.0;
@@ -129,26 +138,45 @@ pub fn lock_effect_system(
                 alive += 1;
             }
         }
-        if clear_label(lock.rows.len()).is_some() {
-            label = Some(lock.rows.len());
+        if lock.result.spin != TSpin::None
+            && let Some(center) = spin_center(&config, &lock.landed.0)
+        {
+            spin_effects(&mut commands, root, center, lock.result.spin, &mut alive);
+        }
+        if lock.result.perfect_clear {
+            perfect_clear_particles(&mut commands, &config, root, &mut alive);
+            perfect_clear = true;
+        }
+        if clear_label(lock.result.lines).is_some() || spin_label(lock.result.spin).is_some() {
+            label = Some(lock.result);
         }
     }
-    // 続けて消したときは、前の文字を新しい文字に置き換える。
-    if let Some(lines) = label.filter(|&lines| clear_label(lines).is_some()) {
+    if perfect_clear {
+        old_perfect_clears
+            .iter()
+            .for_each(|entity| commands.entity(entity).despawn());
+        spawn_perfect_clear_text(&mut commands);
+    }
+    // 続けて起きたときは、前の文字を新しい文字に置き換える。
+    if let Some(result) = label {
+        let lines = result.lines;
         old_texts
             .iter()
             .for_each(|entity| commands.entity(entity).despawn());
-        commands.spawn((
-            ClearText { age: 0.0, lines },
-            Text2d::new(clear_label(lines).unwrap_or_default()),
-            text_font(clear_label_font(lines)),
-            line_height(),
-            letter_spacing(CLEAR_TEXT_SPACING),
-            TextColor(clear_text_color(lines).with_alpha(0.0)),
-            text_shadow(),
-            Anchor::CENTER_RIGHT,
-            text_transform(clear_label_point(&config)),
-        ));
+        spawn_result_texts(&mut commands, &config, &result);
+        if clear_label(lines).is_some() {
+            commands.spawn((
+                ClearText { age: 0.0, lines },
+                Text2d::new(clear_label(lines).unwrap_or_default()),
+                text_font(clear_label_font(lines)),
+                line_height(),
+                letter_spacing(CLEAR_TEXT_SPACING),
+                TextColor(clear_text_color(lines).with_alpha(0.0)),
+                text_shadow(),
+                Anchor::CENTER_RIGHT,
+                text_transform(clear_label_point(&config)),
+            ));
+        }
     }
 }
 

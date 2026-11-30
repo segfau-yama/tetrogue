@@ -112,3 +112,42 @@ pub struct ClearText {
     pub age: f32,
     pub lines: usize,
 }
+
+/// T-SPIN / T-SPIN MINI の文字。`ClearText` と同じ寿命で、続けて演出が起きたら置き換える。
+#[derive(Component)]
+pub struct SpinText;
+
+/// BACK-TO-BACK の文字。`ClearText` と同じ寿命で、続けて演出が起きたら置き換える。
+#[derive(Component)]
+pub struct BackToBackText;
+
+/// `SpinText` と `BackToBackText` の動き。`color` はアルファを掛ける前の色。
+#[derive(Component)]
+pub struct ResultText {
+    pub age: f32,
+    pub color: Color,
+}
+
+/// REN の文字(`n REN`)。常に1つだけ。1 REN 以上の間は出したままにする。
+#[derive(Component)]
+pub struct RenText {
+    pub ren: u32,
+    /// 最後に REN が増えてからの時間(秒)。強調に使う。
+    pub age: f32,
+    /// 途切れてからの時間(秒)。途切れていなければ `None`。
+    pub fade: Option<f32>,
+}
+
+/// PERFECT CLEAR の文字。常に1つだけ。
+#[derive(Component)]
+pub struct PerfectClearText {
+    pub age: f32,
+}
+
+/// スコアの項目名の文字。
+#[derive(Component)]
+pub struct ScoreLabel;
+
+/// スコアの数字の文字。
+#[derive(Component)]
+pub struct ScoreValue;

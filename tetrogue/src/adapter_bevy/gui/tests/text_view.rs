@@ -11,9 +11,10 @@ use crate::adapter_bevy::gui::systems::{
 use crate::adapter_bevy::gui::view::text::format_time;
 use crate::adapter_bevy::gui::view::{
     ActiveBlock, BlockImages, CELL, GhostBlock, HEADER_HEIGHT, HOLD_HEIGHT, HeaderBand,
-    HeaderLabel, HoldBlock, LockedBlock, MINI_CELL, NextBlock, PANEL, StatKind, StatLabel, StatSub,
-    StatValue, TEXT_RASTER, header_center, hold_center, hold_mino_center, layer, mini_offsets,
-    next_center, next_panel_center, next_panel_height, stat_main, stat_sub, view_size,
+    HeaderLabel, HoldBlock, LockedBlock, MINI_CELL, NextBlock, PANEL, ScoreLabel, ScoreValue,
+    StatKind, StatLabel, StatSub, StatValue, TEXT_RASTER, header_center, hold_center,
+    hold_mino_center, layer, mini_offsets, next_center, next_panel_center, next_panel_height,
+    stat_main, stat_sub, view_size,
 };
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -266,7 +267,8 @@ fn every_text_fits_in_the_view_even_with_the_largest_numbers() {
     let half = view_size(&config()) / 2.0;
     let view = Rect::from_center_half_size(Vec2::ZERO, half);
     let roots = text_roots(&mut world);
-    assert_eq!(roots.len(), 2 + 3 + 3);
+    // 見出し 2、統計の項目名 3 と数字 3、スコアの項目名と数字。
+    assert_eq!(roots.len(), 2 + 3 + 3 + 2);
     for root in roots {
         let rect = text_rect(&world, root);
         assert!(
@@ -318,7 +320,11 @@ fn stats_are_right_aligned_toward_the_board() {
     let mut world = text_world();
     let board_left = -5.0 * CELL;
     for entity in text_roots(&mut world) {
-        if world.get::<HeaderLabel>(entity).is_some() {
+        // スコアは盤面の右にあり、左寄せ。ここでは統計だけを見る。
+        if world.get::<HeaderLabel>(entity).is_some()
+            || world.get::<ScoreLabel>(entity).is_some()
+            || world.get::<ScoreValue>(entity).is_some()
+        {
             continue;
         }
         let rect = text_rect(&world, entity);

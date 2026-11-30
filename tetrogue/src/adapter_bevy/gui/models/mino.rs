@@ -1,4 +1,7 @@
+use super::chain::GuiChain;
 use super::hold::GuiHold;
+use super::operation::GuiOperation;
+use super::score::GuiScore;
 use super::shift::GuiShift;
 use super::soft_drop::GuiSoftDrop;
 use super::stats::GuiStats;
@@ -6,9 +9,17 @@ use crate::adapter_bevy::core::models::mino::Mino;
 use crate::tetris_core::models::mino::MinoService;
 use bevy::prelude::{Component, Deref};
 
-/// 操作中のミノ。付けると、空の `GuiHold`、初期状態の `GuiShift`・`GuiSoftDrop`・`GuiStats` も付く。
+/// 操作中のミノ。付けると、空の `GuiHold`、初期状態の `GuiShift`・`GuiSoftDrop`・`GuiStats`・`GuiScore`・`GuiChain`・`GuiOperation` も付く。
 #[derive(Component, Deref, Clone, Copy, Debug, PartialEq, Eq)]
-#[require(GuiHold, GuiShift, GuiSoftDrop, GuiStats)]
+#[require(
+    GuiHold,
+    GuiShift,
+    GuiSoftDrop,
+    GuiStats,
+    GuiScore,
+    GuiChain,
+    GuiOperation
+)]
 pub struct GuiMino(pub Mino);
 
 impl From<Mino> for GuiMino {

@@ -1,8 +1,9 @@
 use super::turn::{TurnQuery, apply_turn, count_lock};
+use crate::adapter_bevy::core::services::BevySpinService;
 use crate::adapter_bevy::gui::config::{ControlConfig, HandlingConfig};
 use crate::adapter_bevy::gui::models::{
-    GuiBoard, GuiGameOver, GuiLockDown, GuiLocked, GuiMino, GuiRotationRule, GuiShift, GuiSoftDrop,
-    ShiftKeys, ShiftMove, Side,
+    GuiBoard, GuiGameOver, GuiLockDown, GuiLocked, GuiMino, GuiOperation, GuiRotationRule,
+    GuiShift, GuiSoftDrop, ShiftKeys, ShiftMove, Side,
 };
 use crate::adapter_bevy::gui::services::{
     GuiRotationService, GuiServices, RotationRuleService, finish_turn,
@@ -11,6 +12,7 @@ use crate::tetris_core::models::mino::MinoService;
 use crate::tetris_core::services::hold::HoldService;
 use crate::tetris_core::services::placement::PlacementService;
 use crate::tetris_core::services::rotation::RotationService;
+use crate::tetris_core::services::spin::SpinService;
 use bevy::app::AppExit;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
@@ -54,11 +56,18 @@ pub fn hold_system(
 
 /// 押された回転の操作を、反時計回り、時計回り、180度回転の順に行う。
 /// Entity の `GuiRotationRule` が `S::RULE` のものだけを処理する。置けるかは確かめない。
+/// 回転が成功したら、回転 1 回ごとに前後のミノを比べて、最後の操作(T-Spin の判定用)を記録する。
 pub fn rotate_system<S: RotationRuleService + 'static>(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
     mut query: Query<
-        (&GuiBoard, &mut GuiMino, &mut GuiLockDown, &GuiRotationRule),
+        (
+            &GuiBoard,
+            &mut GuiMino,
+            &mut GuiLockDown,
+            &mut GuiOperation,
+            &GuiRotationRule,
+        ),
         Without<GuiGameOver>,
     >,
 ) {
@@ -67,19 +76,23 @@ pub fn rotate_system<S: RotationRuleService + 'static>(
         (&control.rotate_cw, GuiRotationService::<S>::rotate_cw),
         (&control.rotate_half, GuiRotationService::<S>::rotate_half),
     ];
-    for (board, mut mino, mut lock_down, rule) in &mut query {
+    for (board, mut mino, mut lock_down, mut operation, rule) in &mut query {
         if *rule != S::RULE {
             continue;
         }
-        let rotated = operations
-            .into_iter()
-            .fold(*mino, |current, (codes, operate)| {
+        let (rotated, new_operation) = operations.into_iter().fold(
+            (*mino, *operation),
+            |(current, record), (codes, operate)| {
                 if keys.any_just_pressed(codes.iter().copied()) {
-                    operate(board, current)
+                    let next = operate(board, current);
+                    let record = BevySpinService::rotated(record.0, &current, &next);
+                    (next, GuiOperation(record))
                 } else {
-                    current
+                    (current, record)
                 }
-            });
+            },
+        );
+        operation.set_if_neq(new_operation);
         // ミノが変わったときだけ、接地後の猶予を更新する。
         if rotated != *mino {
             let grounded = !GuiServices::is_valid(board, &rotated.soft_drop());
@@ -137,7 +150,13 @@ pub fn shift_system(
     handling: Res<HandlingConfig>,
     time: Res<Time>,
     mut query: Query<
-        (&GuiBoard, &mut GuiMino, &mut GuiShift, &mut GuiLockDown),
+        (
+            &GuiBoard,
+            &mut GuiMino,
+            &mut GuiShift,
+            &mut GuiLockDown,
+            &mut GuiOperation,
+        ),
         Without<GuiGameOver>,
     >,
 ) {
@@ -150,7 +169,7 @@ pub fn shift_system(
         right_pressed: pressed(&control.shift_right),
     };
     let hold_pressed = pressed(&control.hold);
-    for (board, mut mino, mut shift, mut lock_down) in &mut query {
+    for (board, mut mino, mut shift, mut lock_down, mut operation) in &mut query {
         let (new_shift, shift_move) = shift.tick(shift_keys, &handling, time.delta());
         shift.set_if_neq(new_shift);
         let Some(ShiftMove { side, count }) = shift_move.filter(|_| !hold_pressed) else {
@@ -171,11 +190,16 @@ pub fn shift_system(
                 }
             })
             .unwrap_or_else(|stopped| stopped);
-        // ミノが動いたときだけ、接地後の猶予を更新する。
+        // ミノが動いたときだけ、接地後の猶予を更新し、最後の操作の記録を消す。
         if moved != *mino {
             let grounded = !GuiServices::is_valid(board, &moved.soft_drop());
             let new_lock_down = lock_down.moved(grounded);
             lock_down.set_if_neq(new_lock_down);
+            operation.set_if_neq(GuiOperation(BevySpinService::moved(
+                operation.0,
+                &mino,
+                &moved,
+            )));
             mino.set_if_neq(moved);
         }
     }

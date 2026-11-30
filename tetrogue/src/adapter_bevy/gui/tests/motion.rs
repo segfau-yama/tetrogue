@@ -4,6 +4,7 @@ use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::hold::Hold;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
 use crate::adapter_bevy::core::models::next::Next;
+use crate::adapter_bevy::core::models::score::LockScore;
 use crate::adapter_bevy::gui::GuiPlugin;
 use crate::adapter_bevy::gui::config::ControlConfig;
 use crate::adapter_bevy::gui::models::{GuiBoard, GuiHold, GuiLocked, GuiMino, GuiNext, GuiStats};
@@ -12,7 +13,7 @@ use crate::adapter_bevy::gui::services::lock_result;
 use crate::adapter_bevy::gui::systems::{
     board_shake_system, clear_text_animate_system, effect_animate_system, game_over_view_system,
     hold_view_system, lock_effect_system, locked_view_system, mino_view_system, next_view_system,
-    slide_view_system,
+    perfect_clear_animate_system, ren_view_system, result_text_animate_system, slide_view_system,
 };
 use crate::adapter_bevy::gui::view::*;
 use bevy::ecs::message::MessageCursor;
@@ -411,6 +412,10 @@ fn lock_of(from: Mino, landed: Mino, hard_drop: bool, rows: Vec<usize>) -> GuiLo
         landed: GuiMino(landed),
         hard_drop,
         cells: landed.cells(),
+        result: LockScore {
+            lines: rows.len(),
+            ..LockScore::default()
+        },
         rows,
     }
 }
@@ -770,6 +775,9 @@ fn view_app() -> App {
                 board_shake_system,
                 effect_animate_system,
                 clear_text_animate_system,
+                result_text_animate_system,
+                perfect_clear_animate_system,
+                ren_view_system,
             )
                 .chain(),
             hold_view_system,

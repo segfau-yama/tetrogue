@@ -1,5 +1,7 @@
 use crate::adapter_bevy::core::models::mino::MinoKind;
-use crate::adapter_bevy::gui::view::{PANEL_ALPHA, STAT_LABEL_ALPHA, TEXT_SHADOW_ALPHA};
+use crate::adapter_bevy::gui::view::{
+    PANEL_ALPHA, REN_LEVEL_MAX, STAT_LABEL_ALPHA, TEXT_SHADOW_ALPHA,
+};
 use bevy::prelude::Color;
 
 /// ミノの色。ガイドラインに近い、彩度の高い色。
@@ -88,4 +90,25 @@ pub fn clear_text_color(lines: usize) -> Color {
     } else {
         Color::WHITE
     }
+}
+
+/// T-SPIN の文字と光の色。T ミノの色。
+pub fn spin_color() -> Color {
+    mino_color(MinoKind::T)
+}
+
+/// BACK-TO-BACK の文字の色。
+pub fn back_to_back_color() -> Color {
+    Color::srgb(1.0, 0.85, 0.35)
+}
+
+/// REN の文字の色。数が増えるほど、白から暖色へ少しずつ強まる。`REN_LEVEL_MAX` で上限。
+pub fn ren_color(ren: u32) -> Color {
+    let t = ren.min(REN_LEVEL_MAX) as f32 / REN_LEVEL_MAX as f32;
+    Color::srgb(1.0, 1.0 - 0.45 * t, 1.0 - 0.8 * t)
+}
+
+/// PERFECT CLEAR の文字と粒の色。
+pub fn perfect_clear_color() -> Color {
+    Color::srgb(1.0, 0.93, 0.6)
 }

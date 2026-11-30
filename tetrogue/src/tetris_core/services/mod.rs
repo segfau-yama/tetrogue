@@ -5,4 +5,6 @@
 pub mod hold;
 pub mod placement;
 pub mod rotation;
+pub mod score;
 pub mod spawn;
+pub mod spin;
