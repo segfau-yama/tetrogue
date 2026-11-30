@@ -1,3 +1,6 @@
+use super::hold::CuiHold;
+use super::shift::CuiShift;
+use super::soft_drop::CuiSoftDrop;
 use crate::adapter_bevy::core::models::mino::{Mino, MinoKind};
 use crate::tetris_core::models::mino::MinoService;
 use bevy::prelude::{Component, Deref};
@@ -23,8 +26,9 @@ impl fmt::Display for CuiMinoKind {
     }
 }
 
-/// 操作中のミノ。
+/// 操作中のミノ。付けると、空の `CuiHold`、初期状態の `CuiShift`・`CuiSoftDrop` も付く。
 #[derive(Component, Deref, Clone, Copy, Debug, PartialEq, Eq)]
+#[require(CuiHold, CuiShift, CuiSoftDrop)]
 pub struct CuiMino(pub Mino);
 
 impl From<Mino> for CuiMino {

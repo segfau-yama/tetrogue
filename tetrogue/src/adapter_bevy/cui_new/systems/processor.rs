@@ -1,12 +1,10 @@
-use super::turn::apply_turn;
+use super::turn::{TurnQuery, apply_turn};
 use crate::adapter_bevy::core::models::mino::MinoKind;
 use crate::adapter_bevy::cui_new::config::{BoardConfig, HandlingConfig};
 use crate::adapter_bevy::cui_new::models::{
-    CuiBoard, CuiGameOver, CuiGravity, CuiHold, CuiLockDown, CuiMino, CuiNext, CuiShift,
-    CuiSoftDrop,
+    CuiBoard, CuiGameOver, CuiGravity, CuiMino, CuiNext, CuiSoftDrop,
 };
-use crate::adapter_bevy::cui_new::services::{CuiServices, finish_turn};
-use crate::tetris_core::models::mino::MinoService;
+use crate::adapter_bevy::cui_new::services::{CuiServices, fall, finish_turn};
 use crate::tetris_core::services::placement::PlacementService;
 use crate::tetris_core::services::spawn::SpawnService;
 use bevy::prelude::*;
@@ -18,76 +16,33 @@ pub fn gravity_system(
     time: Res<Time>,
     handling: Res<HandlingConfig>,
     config: Res<BoardConfig>,
-    mut query: Query<
-        (
-            &mut CuiBoard,
-            &mut CuiMino,
-            &mut CuiNext,
-            &mut CuiHold,
-            &mut CuiGravity,
-            &mut CuiShift,
-            &mut CuiLockDown,
-            &CuiSoftDrop,
-        ),
-        Without<CuiGameOver>,
-    >,
+    mut query: Query<(TurnQuery, &mut CuiGravity, &CuiSoftDrop), Without<CuiGameOver>>,
 ) {
-    for (
-        mut board,
-        mut mino,
-        mut next,
-        mut hold,
-        mut gravity,
-        mut shift,
-        mut lock_down,
-        soft_drop,
-    ) in &mut query
-    {
+    for (mut turn, mut gravity, soft_drop) in &mut query {
         let soft_drop = soft_drop.0;
         let infinite = soft_drop && handling.sdf == 0.0;
-        let start = if infinite {
-            CuiServices::hard_drop(&board, *mino)
-        } else {
-            *mino
-        };
         let delta = if soft_drop && !infinite {
             time.delta().mul_f32(handling.sdf)
         } else {
             time.delta()
         };
         let times = gravity.0.tick(delta).times_finished_this_tick();
-        // 落とせなくなったところで止める。
-        let (new_mino, new_lock_down) = (0..times)
-            .try_fold(
-                (start, lock_down.fell(start.lowest_row())),
-                |(current, lock), _| {
-                    let dropped = current.soft_drop();
-                    if CuiServices::is_valid(&board, &dropped) {
-                        Ok((dropped, lock.fell(dropped.lowest_row())))
-                    } else {
-                        Err((current, lock))
-                    }
-                },
-            )
-            .unwrap_or_else(|stopped| stopped);
-        let grounded = !CuiServices::is_valid(&board, &new_mino.soft_drop());
-        let (new_lock_down, locked) =
-            new_lock_down.tick(grounded, time.delta(), config.lock_delay());
+        let (new_mino, new_lock_down, locked) = fall(
+            &turn.board,
+            *turn.mino,
+            *turn.lock_down,
+            infinite,
+            times,
+            time.delta(),
+            config.lock_delay(),
+        );
         if locked {
-            let turn = finish_turn(board.clone(), *hold, next.clone(), &new_mino);
-            apply_turn(
-                &mut board,
-                &mut hold,
-                &mut next,
-                &mut mino,
-                &mut shift,
-                &mut lock_down,
-                &handling,
-                turn,
-            );
+            let new_turn =
+                finish_turn(turn.board.clone(), *turn.hold, turn.next.clone(), &new_mino);
+            apply_turn(&mut turn, &handling, new_turn);
         } else {
-            mino.set_if_neq(new_mino);
-            lock_down.set_if_neq(new_lock_down);
+            turn.mino.set_if_neq(new_mino);
+            turn.lock_down.set_if_neq(new_lock_down);
         }
     }
 }

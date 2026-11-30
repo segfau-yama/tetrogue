@@ -1,8 +1,8 @@
-use super::turn::apply_turn;
+use super::turn::{TurnQuery, apply_turn};
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
 use crate::adapter_bevy::cui_new::models::{
-    CuiBoard, CuiGameOver, CuiHold, CuiLockDown, CuiMino, CuiNext, CuiRotationRule, CuiShift,
-    CuiSoftDrop, ShiftKeys, ShiftMove, Side,
+    CuiBoard, CuiGameOver, CuiLockDown, CuiMino, CuiRotationRule, CuiShift, CuiSoftDrop,
+    ShiftKeys, ShiftMove, Side,
 };
 use crate::adapter_bevy::cui_new::services::{
     CuiRotationService, CuiServices, RotationRuleService, finish_turn,
@@ -21,38 +21,34 @@ pub fn hold_not_pressed(keys: Res<ButtonInput<KeyCode>>, control: Res<ControlCon
     !keys.any_just_pressed(control.hold.iter().copied())
 }
 
-/// ホールドキーが押されたら、ホールドする。ホールドが行われたときだけ、書き戻して自動移動を止める(DCD)。
+/// ホールドキーがこの更新で押されたときに真。
+pub fn hold_pressed(keys: Res<ButtonInput<KeyCode>>, control: Res<ControlConfig>) -> bool {
+    keys.any_just_pressed(control.hold.iter().copied())
+}
+
+/// ハードドロップキーがこの更新で押されたときに真。
+pub fn hard_drop_pressed(keys: Res<ButtonInput<KeyCode>>, control: Res<ControlConfig>) -> bool {
+    keys.any_just_pressed(control.hard_drop.iter().copied())
+}
+
+/// ホールドする。ホールドが行われたときだけ、書き戻して自動移動を止める(DCD)。
+/// ホールドキーが押されたときだけ実行する(`hold_pressed`)。
 pub fn hold_system(
-    keys: Res<ButtonInput<KeyCode>>,
-    control: Res<ControlConfig>,
     handling: Res<HandlingConfig>,
-    mut query: Query<
-        (
-            &mut CuiBoard,
-            &mut CuiMino,
-            &mut CuiNext,
-            &mut CuiHold,
-            &mut CuiShift,
-            &mut CuiLockDown,
-        ),
-        Without<CuiGameOver>,
-    >,
+    mut query: Query<TurnQuery, Without<CuiGameOver>>,
 ) {
-    if !keys.any_just_pressed(control.hold.iter().copied()) {
-        return;
-    }
-    for (mut board, mut mino, mut next, mut hold, mut shift, mut lock_down) in &mut query {
-        let (new_hold, new_next, new_mino) = CuiServices::hold(&board, *hold, next.clone(), *mino);
+    for mut turn in &mut query {
+        let (new_hold, new_next, new_mino) = CuiServices::hold(
+            &turn.board,
+            *turn.hold,
+            turn.next.clone(),
+            *turn.mino,
+        );
         // ホールドが行われたときだけ、次のミノが出る。
-        if new_hold != *hold {
-            let new_board = board.clone();
+        if new_hold != *turn.hold {
+            let new_board = turn.board.clone();
             apply_turn(
-                &mut board,
-                &mut hold,
-                &mut next,
-                &mut mino,
-                &mut shift,
-                &mut lock_down,
+                &mut turn,
                 &handling,
                 (new_board, new_hold, new_next, new_mino),
             );
@@ -98,39 +94,21 @@ pub fn rotate_system<S: RotationRuleService + 'static>(
     }
 }
 
-/// ハードドロップキーが押されたら、ミノを落として固定し、次のミノを出す。自動移動を止める(DCD)。
+/// ミノを落として固定し、次のミノを出す。自動移動を止める(DCD)。
+/// ハードドロップキーが押されたときだけ実行する(`hard_drop_pressed`)。
 pub fn hard_drop_system(
-    keys: Res<ButtonInput<KeyCode>>,
-    control: Res<ControlConfig>,
     handling: Res<HandlingConfig>,
-    mut query: Query<
-        (
-            &mut CuiBoard,
-            &mut CuiMino,
-            &mut CuiNext,
-            &mut CuiHold,
-            &mut CuiShift,
-            &mut CuiLockDown,
-        ),
-        Without<CuiGameOver>,
-    >,
+    mut query: Query<TurnQuery, Without<CuiGameOver>>,
 ) {
-    if !keys.any_just_pressed(control.hard_drop.iter().copied()) {
-        return;
-    }
-    for (mut board, mut mino, mut next, mut hold, mut shift, mut lock_down) in &mut query {
-        let dropped = CuiServices::hard_drop(&board, *mino);
-        let turn = finish_turn(board.clone(), *hold, next.clone(), &dropped);
-        apply_turn(
-            &mut board,
-            &mut hold,
-            &mut next,
-            &mut mino,
-            &mut shift,
-            &mut lock_down,
-            &handling,
-            turn,
+    for mut turn in &mut query {
+        let dropped = CuiServices::hard_drop(&turn.board, *turn.mino);
+        let new_turn = finish_turn(
+            turn.board.clone(),
+            *turn.hold,
+            turn.next.clone(),
+            &dropped,
         );
+        apply_turn(&mut turn, &handling, new_turn);
     }
 }
 

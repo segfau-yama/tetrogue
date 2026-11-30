@@ -315,6 +315,24 @@ fn falling_below_lowest_row_restores_resets() {
 }
 
 #[test]
+fn infinite_soft_drop_restores_resets_for_the_landing_row() {
+    let mut game = Game::new(gravity_system);
+    game.set_handling(0.0, 0);
+    let start = spawned(MinoKind::T);
+    let entity = game.spawn(board(), start, next(&[MinoKind::O]), Hold::default());
+    game.world
+        .entity_mut(entity)
+        .insert(spent_lock_down(start.index.i + 1));
+    game.set_soft_drop(entity, true);
+    game.run(0);
+    // 先に着地まで落ちた行(最下段)で、残りの回数が戻り、タイマーが始まる。
+    assert_eq!(
+        *game.world.get::<CuiLockDown>(entity).unwrap(),
+        CuiLockDown::new(21, 15).moved(true)
+    );
+}
+
+#[test]
 fn falling_to_or_above_lowest_row_keeps_resets() {
     let mut game = Game::new(gravity_system);
     let start = spawned(MinoKind::T);

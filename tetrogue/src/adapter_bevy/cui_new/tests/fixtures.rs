@@ -9,7 +9,8 @@ use crate::adapter_bevy::cui_new::models::{
     CuiSoftDrop, ShiftKeys,
 };
 use crate::adapter_bevy::cui_new::systems::{
-    hard_drop_system, hold_not_pressed, hold_system, rotate_system, shift_system, soft_drop_system,
+    hard_drop_pressed, hard_drop_system, hold_not_pressed, hold_pressed, hold_system,
+    rotate_system, shift_system, soft_drop_system,
 };
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
@@ -125,11 +126,11 @@ pub(super) fn setup(mino: Mino, hold: Hold, game_over: bool) -> (World, Schedule
     schedule.add_systems(
         (
             shift_system,
-            hold_system,
+            hold_system.run_if(hold_pressed),
             (
                 rotate_system::<BevyNormalRotationService>,
                 rotate_system::<BevySuperRotationService>,
-                hard_drop_system,
+                hard_drop_system.run_if(hard_drop_pressed),
             )
                 .chain()
                 .run_if(hold_not_pressed),

@@ -6,8 +6,8 @@ mod setup;
 mod turn;
 
 pub use input::{
-    hard_drop_system, hold_not_pressed, hold_system, quit_input_system, rotate_system,
-    shift_system, soft_drop_system,
+    hard_drop_pressed, hard_drop_system, hold_not_pressed, hold_pressed, hold_system,
+    quit_input_system, rotate_system, shift_system, soft_drop_system,
 };
 pub use output::output_system;
 #[cfg(test)]

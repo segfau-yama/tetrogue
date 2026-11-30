@@ -4,7 +4,7 @@ use bevy::prelude::Component;
 use std::fmt;
 
 /// ホールド枠。
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CuiHold(pub Hold);
 
 impl From<Hold> for CuiHold {
