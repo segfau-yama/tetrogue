@@ -4,11 +4,20 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bevy = { version = "0.18.1", default-features = false, features = [
+bevy = { version = "0.20.1", default-features = false, features = [
     "std",
     "keyboard",
     "bevy_winit",
     "x11",
+    "wayland",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_camera",
+    "bevy_sprite_render",
+    "bevy_ui_render",
+    "bevy_post_process",
+    "default_font",
+    "png",
     "serialize",
 ] }
 rand = "0.9"
