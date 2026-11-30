@@ -1,0 +1,7 @@
+width = 10
+visible_rows = 20
+hidden_rows = 2
+# 表示する Next の数(7 以下)
+next_visible_count = 5
+# 1マス落ちるまでの秒数
+gravity_seconds = 1.0

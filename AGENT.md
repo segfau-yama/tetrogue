@@ -1,854 +1,338 @@
-# Bevy テトリス 概要設計書
+# テトリス 設計書
 
 ## 1. 目的
 
-Bevy で保守性の高いテトリスを実装する。
+保守性の高いテトリスを実装する。
 
-初期段階では **1人用テトリス** を完成させ、後から **対戦、アイテム、GUI、ネットワーク同期** を追加できる余地を残す。
+- 最初に **1人用テトリス** を完成させる。対戦、アイテム、GUI、ネットワーク同期は後から追加する。
+- 最初の実装先は Bevy とする。Piston など、ほかのゲームエンジンでも同じ契約(トレイト)を実装できるようにする。
+- 汎用性とわかりやすさを優先する。そのために、エンジンごとにルールを実装し直すことは許容する。
+- 最終的には、**ローグライクテトリス**を作る。最初は通常のルールで遊び、SRS、新しいミノ、Tスピンのスコアアップなどを手に入れて強くなるゲームにする。
 
-ただし、初期実装では複雑な抽象化を避ける。参考実装 `segfau-yama/tetris_roguelike` のように、以下の流れを基本にする。
+## 2. 全体構成
 
-```text
-Bag Mino
-    ↓
-Next Mino
-    ↓
-Active Mino
-    ↓
-Board Matrix に固定
-    ↓
-Mino Entity は despawn
-```
-
-固定済みミノは Entity として残さず、Board Entity の `Matrix` に虚数値として保存する。
-
----
-
-## 2. 設計方針
-
-### 2.1 ECS の基本方針
-
-Component は分割できない最小単位で定義する。
-
-状態名を大きな構造体に閉じ込めず、Component の組み合わせで意味を作る。
-
-```text
-Mino + Bag    = BagMino
-Mino + Next   = NextMino
-Mino + Active = ActiveMino
-Mino + Hold   = HoldMino
-```
-
-この設計では、`HoldMino` や `NextMino` という専用 Component は作らない。
-
-### 2.2 Entity
-
-| Entity | 役割 |
-| --- | --- |
-| Board Entity | 盤面、固定済みブロック、重力、Hold 使用済み状態を持つ |
-| Mino Entity | Bag / Next / Active / Hold のいずれかの状態を持つ |
-| AttackQueue Entity | 対戦用。初期実装では不要 |
-| Render Entity | GUI 描画用。CLI プロトタイプでは不要 |
-
-### 2.3 Component
-
-| 種別 | Component | 内容 |
+| 層 | 役割 | 依存してよいもの |
 | --- | --- | --- |
-| 所属 | `Player` | プレイヤー ID |
-| 種類 | `Mino`, `Kind` | ミノであること、ミノ種別 |
-| 状態 | `Bag`, `Next`, `Active`, `Hold` | Mino Entity の状態 |
-| 位置 | `Position` | Board 上のセル座標 |
-| 回転 | `Rotation` | 回転方向 |
-| 入力要求 | `Move`, `Rotate`, `HoldRequest`, `HardDrop` | 1フレーム内の操作要求 |
-| 盤面 | `Board`, `Matrix`, `Gravity`, `HoldUsed`, `GameOver` | Board Entity の状態 |
-| 固定 | `LockDown` | Active Mino の接地状態 |
+| `tetris_core` | ルールの契約(トレイト)だけを定義する。型も実装も持たない | Rust の標準ライブラリだけ |
+| `adapter_bevy/core` | CUI / GUI で共有する具象。Component にはしない | `tetris_core`、`rand` |
+| `adapter_bevy/cui_new` | 今の CUI。`main.rs` が使う。core の型を包んで Component にし、入力・出力・進行を加える | `tetris_core`、`adapter_bevy/core`、Bevy、`serde`、`toml` |
+| `adapter_bevy/cui_old` | 古いルール(壁蹴りも自動移動もない)の CUI。比較用に残していて、`main.rs` からは使わず、編集しない。構成は `cui_new` と同じ | `tetris_core`、`adapter_bevy/core`、Bevy、`serde`、`toml` |
 
-`Kind` と `Matrix` を同じ Mino Entity に付与しない。ミノ形状は `Kind + Rotation` から一時的に生成する。
+依存の向きは `adapter_bevy/cui_new` → `adapter_bevy/core` → `tetris_core` とし、逆向きには参照しない。`cui_new` から `tetris_core` を直接使うのはよい。`cui_old` も同じ向きで依存し、`cui_new` とは互いに参照しない。
 
----
-
-## 3. 参考実装から採用する方針
-
-参考実装では、Bag / Next / Active / Hold / Board 固定が単純な流れで扱われている。
-
-本設計では、それを Bevy ECS に合わせて以下のように置き換える。
-
-| 参考実装の考え方 | Bevy での採用方針 |
-| --- | --- |
-| Bag に7種のミノを用意する | `Mino + Bag + Kind` を7個生成する |
-| Next に並べる | `Bag` を外して `Next { order }` を付与する |
-| Active を操作する | `Next` を外して `Active + Position + Rotation + Move + Rotate` を付与する |
-| Hold は1ロック1回だけ | `Hold` は Mino の状態、使用済みは Board の `HoldUsed` で表す |
-| 固定時に Board matrix へ書き込む | `Matrix { cells: Array2<Complex<i8>> }` を更新し、Active Mino Entity は `despawn` する |
-
----
-
-## 4. Component 設計
-
-### 4.1 共通 Component
-
-```rust
-#[derive(Component, Clone, Copy, PartialEq, Eq, Hash)]
-struct Player {
-    id: PlayerId,
-}
-
-#[derive(Component)]
-struct Mino;
-
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
-struct Kind {
-    mino: MinoKind,
-}
-
-enum MinoKind {
-    I,
-    O,
-    T,
-    S,
-    Z,
-    J,
-    L,
-}
-```
-
-`Mino` はミノであることを示すマーカー。`Kind` はミノ種別だけを持つ。
-
-### 4.2 Mino 状態 Component
-
-```rust
-#[derive(Component)]
-struct Bag {
-    order: u8,
-}
-
-#[derive(Component)]
-struct Next {
-    order: u32,
-}
-
-#[derive(Component)]
-struct Active;
-
-#[derive(Component)]
-struct Hold;
-```
-
-`Bag`、`Next`、`Active`、`Hold` は同じ Mino Entity に同時付与しない。
-
-状態遷移は Component の付け替えで表す。
+ほかのエンジンに対応するときは、`adapter_piston` のように `adapter_<エンジン名>` を追加する。
 
 ```text
-BagMino
-  remove Bag
-  insert Next { order }
-
-NextMino
-  remove Next
-  insert Active, Position, Rotation, Move, Rotate
-
-ActiveMino
-  remove Active, Position, Rotation, Move, Rotate, LockDown
-  insert Hold
-
-ActiveMino 固定
-  Board.Matrix に合成
-  despawn
-```
-
-### 4.3 位置と回転
-
-```rust
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
-struct Position {
-    x: i32,
-    y: i32,
-}
-
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
-struct Rotation {
-    direction: Direction,
-}
-
-enum Direction {
-    North,
-    East,
-    South,
-    West,
-}
-```
-
-`Position` は Board 上のセル座標であり、描画座標ではない。
-
-### 4.4 入力要求 Component
-
-参考実装と同じく、移動量と回転量は Active Mino に付与された Component に書き込む。
-
-```rust
-#[derive(Component, Default)]
-struct Move {
-    dx: i32,
-    dy: i32,
-}
-
-#[derive(Component, Default)]
-struct Rotate {
-    direction: RotateDirection,
-}
-
-enum RotateDirection {
-    None,
-    Cw,
-    Ccw,
-    Half,
-}
-
-#[derive(Component)]
-struct HoldRequest;
-
-#[derive(Component)]
-struct HardDrop;
-```
-
-`Move` と `Rotate` は、処理後に必ず初期値へ戻す。
-
-移動成功通知 Event や回転成功通知 Event は作らない。
-
-### 4.5 Board Component
-
-```rust
-#[derive(Component)]
-struct Board;
-
-#[derive(Component)]
-struct Matrix {
-    cells: Array2<Complex<i8>>,
-}
-
-#[derive(Component)]
-struct Gravity {
-    timer: Timer,
-    interval: f32,
-}
-
-#[derive(Component)]
-struct HoldUsed;
-
-#[derive(Component)]
-struct GameOver;
-```
-
-Board Entity には `Matrix` を付与する。
-
-`Matrix.cells` の値は以下の意味を持つ。
-
-```text
-0      = 空
-1..7   = 操作中ミノ
-i..7i  = 固定済みブロック
-a + bi = 操作中ミノと固定済みブロックが重なった状態
-```
-
-衝突判定では、合成後のセルに実部と虚部が両方あれば衝突とみなす。
-
-`HoldUsed` は、現在の Active Mino が固定されるまで Hold を再使用できないことを表すマーカー。
-
-### 4.6 LockDown Component
-
-```rust
-#[derive(Component)]
-struct LockDown {
-    timer: Timer,
-    reset_count: u8,
-}
-```
-
-`LockDown` は接地中の Active Mino にだけ付与する。
-
-接地が解消されたら削除する。
-
----
-
-## 5. Resource / Local State 設計
-
-### 5.1 GameRule
-
-ゲームルールは Resource として持つ。
-
-初期値は Rust コードへ直接書かず、`src/config/board.toml` から読み込んで `GameRule` を作る。
-
-```rust
-#[derive(Resource)]
-struct GameRule {
-    board_width: usize,
-    board_visible_height: usize,
-    board_hidden_height: usize,
-    next_visible_count: usize,
-    gravity_interval: f32,
-    lock_down_duration: f32,
-    lock_down_reset_count: u8,
-}
-```
-
-### 5.2 ControlConfig
-
-コントローラー設定は `src/config/control.toml` から読み込む。
-
-CLI プロトタイプでは、入力文字列を `ControlConfig` で `PlayerCommand` に変換する。
-
-```toml
-active_profile = "cui"
-
-[controls.cui]
-move_left = ["a"]
-move_right = ["d"]
-soft_drop = ["s"]
-hard_drop = ["w", " "]
-rotate_ccw = ["j"]
-rotate_cw = ["k"]
-rotate_180 = ["l"]
-hold = ["h"]
-quit = ["Escape"]
-```
-
-未定義の入力は `PlayerCommand::None` として扱う。
-
-### 5.3 BagState
-
-Bag 生成用の乱数状態は Resource にしない。
-
-`BagSystem` の `Local<BagState>` に閉じ込める。
-
-```rust
-struct BagState {
-    next_order: u32,
-    rng: StdRng,
-}
-```
-
-`next_order` は単調増加にする。Next を1つ消費しても既存の `Next.order` は詰め直さない。
-
----
-
-## 6. Shape 設計
-
-Mino Entity に `Matrix` は持たせない。
-
-形状は `Kind + Rotation` から `ndarray::Array2<Complex<i8>>` として一時的に生成する。
-
-I ミノは4x4行列、それ以外は回転中心を行列中央に置く3x3行列として作る。
-
-```rust
-use ndarray::Array2;
-use num_complex::Complex;
-
-fn mino_matrix(kind: MinoKind, direction: Direction) -> Array2<Complex<i8>> {
-    let base = base_mino_matrix(kind);
-    rotate_matrix(base, direction)
-}
-```
-
-ミノ生成時は実部にミノ種別を入れる。
-
-```rust
-// Tミノなら 3, 固定後のTなら 3i
-let raw = arr2(&[
-    [0, 3, 0],
-    [3, 3, 3],
-    [0, 0, 0],
-]);
-
-let active = raw.mapv(|value| Complex::new(value, 0));
-```
-
-固定時は実部を虚部へ移す。
-
----
-
-## 7. System 設計
-
-### 7.1 System 実行順序
-
-```text
-Startup:
-  SpawnBoardSystem
-  BagSystem
-  NextSystem
-  SpawnNextMinoSystem
-
-Update:
-  InputSystem
-  HoldSystem
-  GravitySystem
-  MoveSystem
-  RotateSystem
-  LockDownSystem
-  FixMinoSystem
-  LineClearSystem
-  BagSystem
-  NextSystem
-  SpawnNextMinoSystem
-  RenderSyncSystem
-```
-
-`BagSystem` と `NextSystem` を分ける。参考実装の `BagSystem` / `NextSystem` と同じ考え方にする。
-
-### 7.2 SpawnBoardSystem
-
-Board Entity を1つ生成する。
-
-```text
-spawn Board Entity
-  insert Player
-  insert Board
-  insert Matrix { cells: Array2<Complex<i8>> }
-  insert Gravity
-```
-
-Matrix は `board_width * (visible_height + hidden_height)` で作る。
-
-### 7.3 BagSystem
-
-BagMino が不足していて、NextMino も表示数以下になった場合、7種1巡分の BagMino を生成する。
-
-```text
-Player ごとに NextMino 数を数える
-Player ごとに BagMino 数を数える
-NextMino 数 <= next_visible_count かつ BagMino 数 == 0
-    ↓
-I/O/T/S/Z/J/L をシャッフル
-    ↓
-7個の Mino Entity を spawn
-    ↓
-Mino + Player + Kind + Bag { order } を付与
-```
-
-Bag の中に Vec を持たせない。
-
-`Mino + Bag` の組み合わせが Bag 内のミノを表す。
-
-`Bag.order` は1巡内の順序だけを表す。参考実装の `Bag(id)` と同じ位置づけで、Bag 全体を保持する Resource ではない。
-
-### 7.4 NextSystem
-
-BagMino を NextMino に変換する。
-
-```text
-NextMino 数 <= next_visible_count
-    ↓
-同じ Player の BagMino を取得
-    ↓
-Bag.order 順に並べる
-    ↓
-Bag を削除
-    ↓
-Next { order } を付与
-```
-
-`order` は `BagState.next_order` から採番する。
-
-既存の NextMino の `order` は更新しない。
-
-### 7.5 SpawnNextMinoSystem
-
-ActiveMino が存在しない場合、NextMino の先頭を ActiveMino にする。
-
-```text
-同じ Player の ActiveMino が存在しない
-    ↓
-Next.order が最小の NextMino を取得
-    ↓
-Next を削除
-    ↓
-Active + Position + Rotation + Move + Rotate を付与
-    ↓
-スポーン位置で衝突するなら Board に GameOver を付与
-```
-
-### 7.6 InputSystem
-
-入力を読み、ActiveMino の `Move` / `Rotate` / `HoldRequest` / `HardDrop` を更新する。
-
-```text
-左入力     -> Move.dx = -1
-右入力     -> Move.dx = 1
-下入力     -> Move.dy = 1
-回転入力   -> Rotate.direction = Cw / Ccw / Half
-Hold入力   -> HoldRequest を付与
-HardDrop   -> HardDrop を付与
-```
-
-独自の MoveEvent / RotateEvent は作らない。
-
-### 7.7 MoveSystem
-
-ActiveMino の `Move` を処理する。
-
-```text
-ActiveMino の Kind / Position / Rotation / Move を取得
-    ↓
-Kind + Rotation から一時形状を取得
-    ↓
-Position + Move の仮位置を計算
-    ↓
-Board.Matrix と一時形状を合成して衝突判定
-    ↓
-衝突しないなら Position を更新
-    ↓
-衝突するなら Position は更新しない
-    ↓
-Move を 0 に戻す
-```
-
-衝突した場合は移動量を0として扱う。
-
-`Position` は変更しないため、Bevy の変更検知で「成功した移動」だけを拾える。
-
-### 7.8 RotateSystem
-
-ActiveMino の `Rotate` を処理する。
-
-```text
-ActiveMino の Kind / Position / Rotation / Rotate を取得
-    ↓
-回転後 Direction を計算
-    ↓
-SRS 候補を順に試す
-    ↓
-Board.Matrix と一時形状を合成して衝突しない候補があれば Position / Rotation を更新
-    ↓
-すべて失敗したら更新しない
-    ↓
-Rotate を None に戻す
-```
-
-最初は SRS なしで、単純回転だけ実装してよい。
-
-### 7.9 GravitySystem
-
-Board Entity の `Gravity` を進め、一定時間ごとに ActiveMino の `Move.dy` に `1` を加える。
-
-```text
-Gravity.timer が満了
-    ↓
-同じ Player の ActiveMino を取得
-    ↓
-Move.dy += 1
-    ↓
-Gravity.timer をリセット
-```
-
-### 7.10 LockDownSystem
-
-ActiveMino が下方向へ移動できない場合に `LockDown` を付与し、タイマーを進める。
-
-```text
-ActiveMino が下方向へ移動できない
-    ↓
-LockDown がなければ付与
-    ↓
-Position または Rotation が変わったら timer をリセット
-    ↓
-timer が満了したら固定対象にする
-```
-
-固定対象の表現は、余計な Event を増やさず `Fix` マーカーでよい。
-
-```rust
-#[derive(Component)]
-struct Fix;
-```
-
-### 7.11 FixMinoSystem
-
-`Active + Fix` の Mino Entity を Board の Matrix に固定する。
-
-```text
-Active + Fix Mino を取得
-    ↓
-Kind + Rotation から一時形状を取得
-    ↓
-Position を使って Board.Matrix に固定済みブロックを虚部として書き込む
-    ↓
-Mino Entity を despawn
-    ↓
-Board から HoldUsed を削除
-```
-
-固定済み Mino Entity は残さない。
-
-### 7.12 LineClearSystem
-
-Board の `Matrix` だけを対象にライン消去する。
-
-```text
-Board.Matrix を下から走査
-    ↓
-全セルの虚部が0ではない行を検出
-    ↓
-対象行を削除
-    ↓
-上の行を下へ詰める
-```
-
-### 7.13 HoldSystem
-
-`HoldRequest` が付いた ActiveMino を処理する。
-
-#### 初回 Hold
-
-```text
-HoldRequest + ActiveMino を取得
-    ↓
-Board に HoldUsed があれば何もしない
-    ↓
-同じ Player の HoldMino が存在しない
-    ↓
-Active / Position / Rotation / Move / Rotate / LockDown / HoldRequest を削除
-    ↓
-Hold を付与
-    ↓
-Board に HoldUsed を付与
-```
-
-この後、ActiveMino が存在しないため `SpawnNextMinoSystem` が NextMino を ActiveMino にする。
-
-#### 2回目以降の Hold
-
-```text
-HoldRequest + ActiveMino を取得
-    ↓
-Board に HoldUsed があれば何もしない
-    ↓
-同じ Player の HoldMino を取得
-    ↓
-ActiveMino から Active / Position / Rotation / Move / Rotate / LockDown / HoldRequest を削除
-    ↓
-ActiveMino に Hold を付与
-    ↓
-HoldMino から Hold を削除
-    ↓
-HoldMino に Active / Position / Rotation / Move / Rotate を付与
-    ↓
-Board に HoldUsed を付与
-```
-
-`Hold` 自体は値を持たない。
-
-### 7.14 RenderSyncSystem
-
-CLI では Board.Matrix に ActiveMino を一時合成して表示する。
-
-GUI では Board / Mino のゲームロジック Component から、描画用 Entity や `Transform` を更新する。
-
-RenderSyncSystem はゲーム状態を変更しない。
-
----
-
-## 8. 対戦拡張設計
-
-対戦対応では、各 Entity に `Player` を付ける。
-
-```text
-Player 1:
-  Board + Matrix + Gravity
-  Mino + Active
-  Mino + Next
-  Mino + Hold
-  Mino + Bag
-
-Player 2:
-  Board + Matrix + Gravity
-  Mino + Active
-  Mino + Next
-  Mino + Hold
-  Mino + Bag
-```
-
-対戦用の攻撃キューは、初期実装では入れない。
-
-必要になった時点で以下を追加する。
-
-```rust
-#[derive(Component)]
-struct AttackQueue {
-    attacks: VecDeque<GarbageAttack>,
-}
-```
-
-`AttackQueue` は Board ではなく、独立した Entity に `Player + AttackQueue` として付与する。
-
----
-
-## 9. ディレクトリ構成
-
-```text
-src/
+tetrogue/src/
 ├─ main.rs
-├─ config/
-│  ├─ mod.rs
-│  ├─ board.toml
-│  └─ control.toml
-├─ game/
-│  ├─ mod.rs
-│  ├─ components.rs
-│  ├─ resources.rs
-│  ├─ systems/
-│  │  ├─ mod.rs
-│  │  ├─ setup.rs
-│  │  ├─ input.rs
-│  │  ├─ bag.rs
-│  │  ├─ next.rs
-│  │  ├─ spawn.rs
-│  │  ├─ movement.rs
-│  │  ├─ rotation.rs
-│  │  ├─ gravity.rs
-│  │  ├─ lock_down.rs
-│  │  ├─ fix.rs
-│  │  ├─ line_clear.rs
-│  │  └─ hold.rs
-│  └─ rules/
-│     ├─ mod.rs
-│     ├─ shape.rs
-│     ├─ collision.rs
-│     └─ srs.rs
-├─ render/
-│  ├─ mod.rs
-│  ├─ cli.rs
-│  └─ bevy_render.rs
-└─ tests/
-   ├─ bag_tests.rs
-   ├─ movement_tests.rs
-   ├─ rotation_tests.rs
-   ├─ line_clear_tests.rs
-   └─ hold_tests.rs
+├─ tetris_core/
+│  ├─ models/
+│  │  ├─ mino.rs          MinoService
+│  │  └─ board.rs         BoardService
+│  └─ services/
+│     ├─ placement.rs     PlacementService
+│     ├─ spawn.rs         SpawnService
+│     ├─ hold.rs          HoldService
+│     └─ rotation.rs      RotationService
+└─ adapter_bevy/
+   ├─ core/
+   │  ├─ models/          Mino, Board, Next, Hold
+   │  ├─ services/        BevyPlacementService、BevySpawnService、BevyHoldService、BevyNormalRotationService、BevySuperRotationService(SRS)
+   │  └─ tests/
+   ├─ cui_new/
+   │  ├─ plugin.rs        CuiPlugin(設定の登録と system の実行順)
+   │  ├─ config/          board.toml, control.toml, handling.toml と、その読み込み
+   │  ├─ models/          CuiMino, CuiBoard, CuiShift, CuiRotationRule など
+   │  ├─ services/        CuiServices、CuiRotationService、finish_turn
+   │  ├─ systems/
+   │  │  ├─ input.rs      キー入力(左右の自動移動を含む)
+   │  │  ├─ processor.rs  ゲームの進行(ソフトドロップを含む)
+   │  │  ├─ output.rs     画面表示
+   │  │  └─ setup.rs      起動時の初期化
+   │  └─ tests/
+   └─ cui_old/            古いルールの CUI。比較用。構成は cui_new と同じ
 ```
 
----
+`mod.rs` は省略している。
 
-## 10. 最小実装ステップ
+## 3. 設計のルール
 
-### Step 1: Component と Board を作る
+### 置き場所
 
-* `Board`
-* `Matrix`
-* `Mino`
-* `Kind`
-* `Position`
-* `Rotation`
-* `Move`
-* `Rotate`
+- **1つのモデルで完結する動き**は、`tetris_core/models` のトレイトに置く(例: ミノの移動、ライン消去)。
+- **複数のモデルが関わる処理**は、`tetris_core/services` のトレイトに置く。Next や Hold のように、状態の違うミノ同士が関わる処理も含む。
+- **固有の動きがないモデル**(Next / Hold)には、モデルのトレイトを作らない。型はアダプタで定義し、services の関連型に指定する。
+- **Bevy の system**は、画面ごとの `systems/` に置く。`services/` には、トレイトの実装と、複数の service をまとめた関数(`finish_turn`)だけを置く。
+- **struct・列挙型・実装**は、アダプタに置く。値を作る関数(例: `Board::new`)や、値を求めるメソッド(例: `Mino::cells`)は、アダプタの型に直接実装する。
 
-### Step 2: Bag / Next / Spawn を作る
+### トレイト
 
-* `Bag`
-* `Next`
-* `Active`
-* `BagSystem`
-* `NextSystem`
-* `SpawnNextMinoSystem`
+- トレイトには宣言だけを書き、既定メソッドで実装しない。
+- **models のトレイト:** 状態を変えるメソッドは、`self` だけを受け取って `Self` を返す。引数で動作を切り替えず、操作ごとにメソッドを分ける。関連型は使わない。
+- **services のトレイト:** 使うモデルを関連型(`type`)で宣言し、モデルごとに引数で受け取る。`self` は受け取らない。
+  - 変更するモデルは値で受け取り、変更後の値を返す。複数あるときはタプルで返す。
+  - 読むだけのモデルは参照で受け取る。
+- どちらのトレイトでも、元の値は書き換えない。
+- services のトレイト同士は継承させず、使う側で `T: PlacementService + SpawnService + HoldService` のように組み合わせる。
+- 各トレイトの関連型は独立している。ジェネリックな処理で `Board` などの型を揃える必要があれば、使う側の `where` 句で指定する。
 
-### Step 3: CLI 表示を作る
+### モジュール結合度
 
-* Board.Matrix を表示
-* ActiveMino を一時合成して表示
-* NextMino / HoldMino を表示
+わかりやすさを優先し、**スタンプ結合**を使う。
 
-### Step 4: 移動と衝突判定を作る
+- services には、幅や座標などの値をばらばらに渡さず、`Board` や `Mino` などのモデルを渡す。メソッドがモデルの一部の値しか使わなくてもよい。
+- 複数のモデルを1つの struct にまとめて渡すことはしない。使うモデルだけを、それぞれ引数で渡す。
 
-* `MoveSystem`
-* `collision(board, kind, position, rotation)`
-* 移動成功時のみ `Position` を更新
+### 書き方
 
-### Step 5: 回転を作る
+- models と services では、テストも含めて `mut` 変数を使わない。ただし、system とそのテストでは、Bevy の API に必要な `mut` だけを使ってよい。構造体の更新構文や、`map`・`fold`・`partition` などで新しい値を作る。
+- `mod.rs` には、モジュールの宣言、`pub use`、モジュールの説明だけを書く。型や実装は専用のファイルに置く。
+- 1行で済む処理を、わざわざ関数に切り出さない。
+- 必要になるまで、型・トレイト・抽象化を追加しない。
 
-* `RotateSystem`
-* 最初は単純回転
-* 後から SRS を追加
+### ローグライクのルール
 
-### Step 6: 重力と固定を作る
+- ルールの実装は、ルールごとに型を分ける(例: `BevyNormalRotationService`、`BevySuperRotationService`)。有効なルールは、プレイヤーの Entity の Component で表す。system の停止・再開では切り替えない。
+- どれか1つだけが有効なルール(回転など)は、enum の Component にし、値を書き換えて切り替える。マーカー Component の付け外しにはしない。
+- 重ねられる強化(Tスピンのスコアアップなど)は、値を持つ Component にする。
+- ミノの追加は、出現するミノの一覧を持つ Component で表す。
+- 重ねられる強化と、ミノの追加は、まだ実装していない。必要になったときに作る。
+- 回転のルールを足す手順(`cui_new`): `CuiRotationRule` に値を足す、core にサービスの型を作る、その型に `RotationRuleService`(`RULE` に足した値)を実装する、`plugin.rs` に `rotate_system::<新しい型>` を1行足す。
 
-* `Gravity`
-* `GravitySystem`
-* `LockDown`
-* `Fix`
-* `FixMinoSystem`
+## 4. `tetris_core` の契約
 
-### Step 7: ライン消去を作る
+### MinoService
 
-* `LineClearSystem`
-* Board.Matrix の行詰め
+| メソッド | 動作 |
+| --- | --- |
+| `shift_left` / `shift_right` | 左右に1マス移動する |
+| `rotate_cw` / `rotate_ccw` / `rotate_half` | 時計回り / 反時計回りに90度、または180度回転する |
+| `soft_drop` | 1マス下げる |
 
-### Step 8: Hold を作る
+衝突判定と壁蹴りは含まない。呼び出し側は、動かした後のミノを `PlacementService::is_valid` で確かめ、置けなければ元のミノを使う。盤面を見て回転するときは、`RotationService` を使う。
 
-* `Hold`
-* `HoldRequest`
-* `HoldUsed`
-* `HoldSystem`
+### BoardService
 
-### Step 9: GUI に移行する
+| メソッド | 動作 |
+| --- | --- |
+| `clear_lines` | 揃った行を消して詰める |
 
-* Board / Mino のゲームロジックは変えない
-* 描画 Entity と `Transform` だけ追加する
+### services
 
----
+| トレイト | メソッド | 変更して返すモデル | 動作 |
+| --- | --- | --- | --- |
+| `PlacementService` | `is_valid` | なし(`bool` を返す) | ミノが盤面内に収まり、固定済みブロックと重ならないかを返す |
+| | `lock` | Board | ミノを盤面に固定する |
+| | `hard_drop` | Mino | ミノを着地するまで落とす。盤面には固定しない |
+| `SpawnService` | `fill_next` | Next | 7種を1つずつ、ランダムな順番で Next の末尾に追加する |
+| | `spawn` | Next、Mino | Next の先頭のミノを出現位置に出す |
+| `RotationService` | `rotate_cw` / `rotate_ccw` | Mino | 時計回り / 反時計回りに90度回転する。壁蹴りをするかは実装による。回転できなければ、受け取ったミノをそのまま返す |
+| | `rotate_half` | Mino | 180度回転する。回転できなければ、受け取ったミノをそのまま返す |
+| `HoldService` | `hold` | Hold、Next、Mino | 操作中のミノをホールドし、代わりのミノを出す。ホールド枠が空なら Next から出す。使用済みなら何も変えない |
+| | `unlock_hold` | Hold | 再びホールドできるようにする。ミノを固定した後に呼ぶ |
 
-## 11. テスト方針
+呼び出し側は、次の条件を守る。
 
-### 11.1 Bag / Next
+- `lock` は、`is_valid` が真のときだけ呼ぶ。
+- `spawn` は、Next が空でないときだけ呼ぶ。
+- `hold` は、ホールド枠と Next がどちらも空のときには呼ばない。
 
-* BagSystem が7種類の BagMino を生成する
-* NextSystem が BagMino を NextMino に変換する
-* Next.order は単調増加する
-* Next を消費しても既存 order を詰め直さない
+## 5. 共有する具象(`adapter_bevy/core`)
 
-### 11.2 Movement
+### models
 
-* 左右移動できる
-* 壁を越えない
-* 固定済みブロックに重ならない
-* 衝突時は `Position` が更新されない
-* 処理後に `Move` が0へ戻る
+| 型 | 内容 |
+| --- | --- |
+| `Mino` | `kind: MinoKind`、`index: Index`、`direction: Direction` |
+| `Index` | 盤面上の座標。`i` は行(下が正)、`j` は列(右が正)。盤面の外も表せるように `i32` にする |
+| `Board` | マスの並び `cells`、幅 `width`、隠し行の数 `hidden_rows` |
+| `Cell` | `Empty`、`Mino(MinoKind)` |
+| `Next` | `Vec<MinoKind>`。先頭が次に出る |
+| `Hold` | ホールド中の種類 `kind` と、使用済みかを表す `used` |
 
-### 11.3 Rotation
+どの型も `Component` を derive しない。画面ごとに包んだ型を Component にする。
 
-* 回転できる
-* 衝突する回転では `Rotation` が更新されない
-* 処理後に `Rotate` が `None` へ戻る
+Next は、ミノ1つごとに Entity を作らず、複数の `MinoKind` を1つにまとめて持つ。ホールド中のミノも、`Hold` に種類だけを持たせる。
 
-### 11.4 Fix / LineClear
+### ミノの形
 
-* 固定時に Board.Matrix の虚部にミノ種別が書き込まれる
-* 固定後に Mino Entity が despawn される
-* 1〜4ライン消去できる
-* 消去後に上の行が正しく落ちる
+- `Mino::cells` は、`kind`・`direction`・`index` から、ミノが占める4マスの座標を求める。
+- `MinoKind::shape` は、北向きの形を 0 と 1 の行列で返す。1 がブロックのあるマスを表す。
+- 行列の大きさは、I が 4x4、それ以外は 3x3。`Mino::index` は、行列の左上を指す。
+- O は、向きが変わっても占めるマスが変わらない。
 
-### 11.5 Hold
+### 盤面
 
-* 初回 Hold で ActiveMino が HoldMino になる
-* Hold 後に ActiveMino が Next から補充される
-* 2回目以降の Hold で ActiveMino と HoldMino が入れ替わる
-* Board に `HoldUsed` がある間は Hold できない
-* 固定後に `HoldUsed` が削除される
+- 行 0 が上端で、上から `hidden_rows` 行は画面に表示しない。
+- 空の盤面は `Board::new` で作る。
+- マスを読み書きするメソッドは作らない。`is_valid` や `lock` など、必要な処理の中で `cells` を直接使う。
+- `cells` を作り直すときは、すべての行の長さを `width` に揃える。
+- `lock` は、盤面の外にはみ出したマスを書き込まない。panic もしないので、呼ぶ前に `is_valid` で確かめる。
+- 盤面には固定済みのブロックだけを書き込む。操作中のミノは書き込まない。
 
----
+### services
 
-## 12. 結論
+トレイトごとに、状態を持たない型を、それぞれのファイルで実装する。
 
-本設計では、ECS の基本に従い、状態を Component の組み合わせで表す。
+| 型 | ファイル | 実装するトレイト |
+| --- | --- | --- |
+| `BevyPlacementService` | `placement.rs` | `PlacementService` |
+| `BevySpawnService` | `spawn.rs` | `SpawnService` |
+| `BevyHoldService` | `hold.rs` | `HoldService` |
+| `BevyNormalRotationService` | `normal_rotation.rs` | `RotationService`(通常の回転) |
+| `BevySuperRotationService` | `super_rotation.rs` | `RotationService`(SRS) |
+
+置けるかどうかは、どの型も `BevyPlacementService::is_valid` で確かめる。どのトレイトにも `Board` などの関連型があり、`Self::Board` では曖昧になるので、実装には具体的な型名を書く。
+
+- **ミノの補充:** `fill_next` は、`rand` の `choose_multiple` で、7種から7個を重複なしで選ぶ。選ばれる順番もランダムになる。
+- **出現位置:** 北向きで出す。`i` は `hidden_rows - 1`、`j` は `(width - 行列の一辺) / 2` とする。隠し行が1行以上必要。
+- **出現時の衝突:** `spawn` と `hold` は、出現位置が空いているかを確認しない。呼び出し側が `is_valid` で確かめる。
+- **通常の回転:** `BevyNormalRotationService` が行う。壁蹴りはなく、3方向とも、その場で置けるときだけ回る。置けなければ、元のミノを返す。
+- **回転(SRS):** `BevySuperRotationService` が `super_rotation.rs` に実装する。壁蹴りの表も、このファイルに置く。
+  - `Direction` の North・East・South・West を、SRS の 0・R・2・L とする。
+  - `rotate_cw` と `rotate_ccw` は、先にその場で回転し、J・L・S・T・Z 用と I 用の壁蹴りの表の候補を順に試して、最初に置けた位置を返す。どれも置けなければ、元のミノを返す。
+  - O は壁蹴りをしない。
+  - `rotate_half` は、SRS に表がないので、`BevyNormalRotationService::rotate_half` を呼ぶ。
+- **ハードドロップ:** 1マスずつ `is_valid` で確かめながら下げる。`LockDown` の有無では判定しない。`Commands` による Component の付与はすぐに反映されず、同じ system 内のループでは着地を検知できないため。
+
+## 6. CUI(`adapter_bevy/cui_new`)
+
+キーは Bevy のウィンドウで受け取り、画面はターミナルに表示する。ウィンドウには何も描画しない。
+
+`adapter_bevy/cui_old` は、古いルール(壁蹴りも自動移動もない)の CUI で、比較用に残している。`main.rs` からは使わず、編集しない。
+
+### models
+
+| 型 | 内容 | 文字での表示 |
+| --- | --- | --- |
+| `CuiMino` | `Mino` を包む Component | なし(盤面に重ねて表示する) |
+| `CuiBoard` | `Board` を包む Component | 隠し行を除いた盤面 |
+| `CuiNext` | `Next` を包む Component | `preview` で、先頭から指定した数を `I O T` のように表示 |
+| `CuiHold` | `Hold` を包む Component | 種類の1文字。空なら `-` |
+| `CuiGravity` | 自動落下のタイマー(Component) | なし |
+| `CuiShift` | 左右の自動移動(DAS・ARR・DCD)の状態(Component)。Bevy に依存せず、経過時間と `ShiftKeys`(左右キーの状態)から「動かす回数」を返す。`cut` で DCD を始める | なし |
+| `CuiSoftDrop` | ソフトドロップのキーが押されているか(Component。`bool` を包む。初期値は false) | なし |
+| `CuiRotationRule` | 有効な回転のルール(Component)。`Normal`(壁蹴りなし)か `Super`(SRS)。どちらか1つだけが有効で、値を書き換えて切り替える。初期値は `board.toml` の `rotation_rule` で決める | なし |
+| `CuiGameOver` | ゲームオーバーを表すマーカー(Component) | なし |
+| `CuiMinoKind` / `CuiCell` | `MinoKind` / `Cell` を包む表示用の型 | 種類の1文字 / 空のマスは `.` |
+
+### services
+
+- `CuiServices` は、`PlacementService`・`SpawnService`・`HoldService` を Cui の型で実装する。処理は core の `BevyPlacementService`・`BevySpawnService`・`BevyHoldService` に任せ、ルールを実装し直さない。`CuiMino` と `CuiBoard` も同じように、core の型に処理を任せる。
+- `CuiRotationService<S>` は、`RotationService<Board = Board, Mino = Mino>` を実装する core の型 `S` を、Cui の型で使えるようにする。
+- `RotationRuleService` は、core の回転の型と `CuiRotationRule` の値(`RULE`)を対応させる。`BevyNormalRotationService` は `Normal`、`BevySuperRotationService` は `Super`。
+- `finish_turn` は、固定、ライン消去、ホールドの解除、次のミノの出現を続けて行う。自動落下での固定とハードドロップの両方で使う。
+
+### systems
+
+system は `systems/` に置き、models や services を呼び出す。ルールは system に書かない。
+
+| system | 置き場所 | 動作 |
+| --- | --- | --- |
+| `setup_system` | `setup.rs` | 起動時に、1つの Entity に `CuiBoard`、`CuiMino`、`CuiNext`、`CuiHold`、`CuiGravity`、`CuiShift`、`CuiSoftDrop`、`CuiRotationRule`(設定の値)を付ける |
+| `quit_input_system` | `input.rs` | 終了キーでアプリを終了する。ゲームオーバー後も使える |
+| `shift_system` | `input.rs` | 左右キーに応じて、ミノを左右に動かす(DAS・ARR・DCD)。ミノを動かす前にホールドキーが押されていれば、動かさない。ミノは1マスずつ `is_valid` を確かめて動かす |
+| `hold_system` | `input.rs` | ホールドキーが押された更新で、`CuiServices::hold` を呼ぶ。ホールドが行われたときだけ、書き戻して `CuiShift::cut` を呼ぶ |
+| `rotate_system<S>` | `input.rs` | `CuiRotationRule` が `S::RULE` の Entity だけを、`CuiRotationService<S>` で回す。反時計回り、時計回り、180度回転の順に、押された操作だけを行う。置けるかは確かめない |
+| `hard_drop_system` | `input.rs` | ハードドロップキーが押された更新で、落として `finish_turn` を呼び、`CuiShift::cut` を呼ぶ |
+| `soft_drop_system` | `input.rs` | ソフトドロップのキーが押されているかを、`CuiSoftDrop` に書く |
+| `gravity_system` | `processor.rs` | 一定時間ごとに落とす。`CuiSoftDrop` が真の間は、間隔が短くなる。落とせなければ、猶予なしで `finish_turn` を呼び、`CuiShift::cut` を呼ぶ(書き戻しは、`hold_system`・`hard_drop_system` と同じ `turn.rs` の関数) |
+| `game_over_system` | `processor.rs` | 操作中のミノを置けなければ、`CuiGameOver` を付ける。それ以降は、入力も自動落下も止まる |
+| `refill_system` | `processor.rs` | Next が7個未満なら、1巡分を補充する |
+| `output_system` | `output.rs` | 表示する内容が変わったときだけ、画面全体を表示し直す。表示する文字列は `screen` で作る |
+
+`quit_input_system` 以外は、`CuiPlugin` で次の順に実行する。
 
 ```text
-Mino + Bag
-Mino + Next
-Mino + Active
-Mino + Hold
+game_over → shift → hold → [rotate<Normal> → rotate<Super> → hard_drop] → game_over → soft_drop → gravity → game_over → refill → output
 ```
 
-参考実装のように、固定済みブロックは Board の Matrix に集約する。固定後の Mino Entity は残さない。
+`[...]` は、順番を保った1つのグループで、`hold_not_pressed`(ホールドキーがこの更新で押されていない)を実行条件にする。
 
-初期実装では、独自 Event や大きな State 構造体を増やさず、`Move` / `Rotate` / 状態マーカー Component の付け替えで進める。
+- **ゲームオーバー判定:** 置けないミノを動かさないように、ミノが出る可能性のある system の直後に必ず行う。順番を指定した system の間では、`Commands` で付けた `CuiGameOver` が次の system までに反映される。
+- **Next の補充:** 1フレームにミノが出るのは、入力(ホールドかハードドロップ)と自動落下の最大2回なので、毎フレーム7個以上にしておけば空にならない。1フレームにミノが出る回数を増やすときは、補充の条件も見直す。
+- **書き戻し:** 必ず `set_if_neq` を使う。`output_system` は、変更された Component があるときだけ表示するため。
 
-疑問点:
+### 入力
 
-* `Move` / `Rotate` は ActiveMino に常時付与して0へ戻す方針でよいか、それとも入力時だけ付与して処理後に削除する方針にするか
-* `Fix` は固定対象マーカーとして追加してよいか、それとも `LockDown` の完了状態だけで FixMinoSystem に渡すか
+- ホールドキーを押したフレームでは、ほかの操作をしない。
+- 左右移動以外(回転、ホールド、ハードドロップ)は、キーを押した瞬間に1回だけ行う。長押しでは繰り返さない。
+- `hold_system`、`rotate_system`、`hard_drop_system` の順に処理する。回転とハードドロップには `hold_not_pressed` を付けるので、ホールドを押したフレームは、ホールドだけを行う。
+- 回転は、`CuiRotationRule` が `S::RULE` の Entity を、`CuiRotationService<S>` で回す。`rotate_system` は、置けるかの確認をしない。
+- ハードドロップは、回転した後のミノを落として固定する。
+- 次のミノが出たとき(ホールド、ハードドロップ、自動落下での固定)に、`CuiShift::cut` を呼ぶ。
+
+#### 左右の自動移動
+
+`shift_system` が、`CuiShift` と `HandlingConfig` で行う。
+
+- 左右キーを押した瞬間に1マス動く。DAS が過ぎると1回動き、そのあとは ARR の間隔で動く。
+- 左右を同時に押したときは、右を優先する。後から押した方向が優先され、その方向を離して反対が押されたままなら、反対方向を DAS から数え直す(動かない)。
+- DAS(Delayed Auto Shift)は、左右キーを押し続けてから、自動移動を始めるまでの時間。
+- ARR(Auto Repeat Rate)は、自動移動が始まった後の、1マス移動する間隔。0 なら壁まで一気に動く。
+- DCD(DAS Cut Delay)は、次のミノが出たときに、押し続けているキーの自動移動を止める時間。0 なら止めない。DCD が過ぎたら、すでに溜まった DAS から ARR で再開する。
+
+#### ソフトドロップ
+
+`soft_drop_system` がキーの状態を `CuiSoftDrop` に書き、`gravity_system` がそれを読んで落とす。キーを押した瞬間の1マスの移動はない。
+
+- `sdf` は、`CuiSoftDrop` が真の間(キーを押している間)の落下の速さの倍率。落下の間隔は `gravity_seconds / sdf` になる。
+- `sdf = 0` のときは、押している間は着地するまで一気に落ちる(固定はしない)。固定は、通常の落下の間隔で行う。
+- 1回の更新で複数マス落ちることがある。落とせなくなったら固定して、その更新の残りの落下は処理しない。
+- 接地後の猶予はないので、`sdf` が大きいと、着地のあとすぐ固定される。
+
+### 設定
+
+`board.toml`、`control.toml`、`handling.toml` の内容は、ビルド時に埋め込む。変更したら再ビルドする。`control.toml` のキーは、`bevy::input::keyboard::KeyCode` の名前で書く。
+
+`board.toml`(`BoardConfig`)の `rotation_rule` は、回転のルールの初期値で、`Normal`(壁蹴りなし)か `Super`(SRS)を書く。初期値は `Normal`。`setup_system` が、この値を `CuiRotationRule` として Entity に付ける。
+
+`handling.toml`(`HandlingConfig`)の項目。時間の単位はミリ秒。
+
+| 項目 | 初期値 | 内容 |
+| --- | --- | --- |
+| `das_ms` | 150 | DAS |
+| `arr_ms` | 30 | ARR。0 なら壁まで一気に動く |
+| `dcd_ms` | 0 | DCD。0 なら止めない |
+| `sdf` | 20.0 | ソフトドロップの倍率。0 なら着地まで一気に落ちる |
+
+初期設定のキー割り当て(`KeyCode` はキーの位置を表すので、表は US 配列での文字):
+
+| 操作 | キー |
+| --- | --- |
+| 左 / 右に移動 | `a` / `d` |
+| ソフトドロップ | `s` |
+| ハードドロップ | `w`、スペース |
+| 反時計回り / 時計回りに回転 | `j` / `k` |
+| 180度回転 | `l` |
+| ホールド | `h` |
+| 終了 | `Escape` |
+
+### 起動
+
+リポジトリの `tetrogue/` で `cargo run` を実行する。Bevy のウィンドウを選択した状態で操作する。
+
+Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要(依存する `libxcb-xkb1` も一緒に入る)。
+
+## 7. テスト
+
+- `tetrogue/` で `cargo test` を実行する。
+- テストは実装ファイルに書かず、`core/tests/` か `cui_new/tests/` に書く。新しいファイルは `tests/mod.rs` に追加する。
+- `tests/` は、`core/mod.rs` と `cui_new/mod.rs` の `#[cfg(test)] mod tests;` から読み込む。このクレートはバイナリだけなので、Cargo の統合テスト(`tetrogue/tests/`)からは内部のモジュールを参照できない。
+- `core/tests/super_rotation.rs` には SRS の壁蹴りのテストを、`core/tests/normal_rotation.rs` には通常の回転のテストを書く。
+- `cui_new/tests/` には、config、models、services、input(shift・quit・soft_drop)、hold、rotate、hard_drop、processor、output、setup、shift、plugin(プラグイン全体の流れと実行条件)のテストを書く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
+- `cui_old/tests/` は、編集せずに残す。`cargo test` で実行される。
+- models と services は、Bevy の `World` を使わずにテストする。
+- system は、ウィンドウを開かず、`World` と `Schedule` でテストする。
+
+## 8. 今後の実装
+
+以下は、まだ実装していない要件。実装するときに設計し、この文書に追記する。
+
+- **接地後の猶予:** 接地したら猶予時間を計り、時間が過ぎたら固定する。移動や回転をしたら計り直し、その回数を記録する。接地していない状態に戻ったら、猶予を解除する。猶予時間と、計り直せる回数は設定ファイルから読み込む。
+- **GUI:** core の型を包み、CUI と同じようにゲームの状態を変更せずに表示する。
+- **services の委譲を減らす(GUI を作るときに再検討する):** `CuiServices` の `placement.rs`・`spawn.rs`・`hold.rs` は、`BevyPlacementService`・`BevySpawnService`・`BevyHoldService` への委譲だけを書いていて、GUI にも同じ委譲が必要になる。回転の委譲は、`CuiRotationService<S>` の1つで済む。GUI が同じ委譲になるか、別の型や処理が必要かを確かめてから決める。
+  - サブトレイトのデフォルトメソッドでは、`tetris_core` のトレイトの必須メソッドを実装できない。
+  - 実現できる方法は、型の対応だけを宣言するトレイト(例: `BevyTypes`)を作り、`impl<T: BevyTypes + …> HoldService for T` の一括実装(blanket impl)に共通実装を置くこと。包む型ごとに `Borrow` と `From`(core の型への変換)が必要になる。コンパイルとテストが通ることは確認済み。
+  - 一括実装にすると、同じトレイトを個別の型に直接実装できなくなる。
+- **対戦:** プレイヤーごとに Entity を分ける。お邪魔ラインの追加と、攻撃を溜める `AttackQueue` は、対戦機能を作るときに追加する。`output_system` は Entity が1つの前提なので、複数人を表示できるようにする。

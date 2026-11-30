@@ -11,9 +11,6 @@ bevy = { version = "0.18.1", default-features = false, features = [
     "x11",
     "serialize",
 ] }
-controller_plugin = { path = "../controller_plugin" }
-ndarray = "0.17.2"
-num-complex = "0.4"
 rand = "0.9"
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"

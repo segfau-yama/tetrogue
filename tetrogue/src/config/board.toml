@@ -1,6 +1,0 @@
-[board]
-width = 10
-height = 20
-overflow_height = 4
-next_visible_count = 5
-lock_down_turns = 1
