@@ -1,4 +1,5 @@
 //! Bevy の system。キー入力、ゲームの進行、初期化、描画。
+mod effect_view;
 mod input;
 mod processor;
 mod setup;
@@ -6,6 +7,10 @@ mod text_view;
 mod turn;
 mod view;
 
+pub use effect_view::{
+    board_shake_system, clear_text_animate_system, effect_animate_system, lock_effect_system,
+    slide_view_system,
+};
 pub use input::{
     hard_drop_pressed, hard_drop_system, hold_not_pressed, hold_pressed, hold_system,
     quit_input_system, rotate_system, shift_system, soft_drop_system,

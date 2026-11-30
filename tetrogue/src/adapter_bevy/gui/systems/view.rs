@@ -5,11 +5,11 @@ use crate::adapter_bevy::gui::effects::FrameMaterial;
 use crate::adapter_bevy::gui::models::{GuiBoard, GuiGameOver, GuiHold, GuiMino, GuiNext};
 use crate::adapter_bevy::gui::services::GuiServices;
 use crate::adapter_bevy::gui::view::{
-    ActiveBlock, ActiveRoot, BACKGROUND_ASPECT, BACKGROUND_BRIGHTNESS, BACKGROUND_HEIGHT, BlockImages, BoardRoot, CELL,
-    FRAME_RADIUS, GHOST_ALPHA, GRID_ALPHA, GhostBlock, HOLD_HEIGHT, HoldBlock, LockedBlock,
-    MINI_CELL, NextBlock, PANEL, ShadeCover, cell_center, dimmed, hold_center, hold_mino_center,
-    layer, mini_offsets, mino_color, next_center, next_panel_center, next_panel_height,
-    panel_color, view_size,
+    ActiveBlock, ActiveRoot, BACKGROUND_ASPECT, BACKGROUND_BRIGHTNESS, BACKGROUND_HEIGHT,
+    BlockImages, BoardRoot, CELL, FRAME_RADIUS, GHOST_ALPHA, GRID_ALPHA, GhostBlock, HOLD_HEIGHT,
+    HoldBlock, LockedBlock, MINI_CELL, NextBlock, PANEL, ShadeCover, cell_center, dimmed,
+    hold_center, hold_mino_center, layer, mini_offsets, mino_color, next_center, next_panel_center,
+    next_panel_height, panel_color, view_size,
 };
 use crate::tetris_core::services::placement::PlacementService;
 use bevy::camera::ScalingMode;

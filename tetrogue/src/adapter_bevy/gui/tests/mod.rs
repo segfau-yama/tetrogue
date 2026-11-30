@@ -6,6 +6,7 @@ mod hold;
 mod input;
 mod lock_down;
 mod models;
+mod motion;
 mod plugin;
 mod processor;
 mod rotate;

@@ -1,6 +1,6 @@
 use super::effect::{
-    CLEAR_TEXT_POP_SCALE, CLEAR_TEXT_SPACING, STAT_LABEL_FONT, STAT_LABEL_RISE, STAT_PITCH,
-    STAT_VALUE_FONT, STREAK_WIDTH_RATIO, TEXT_ADVANCE, TEXT_DESCENT, TEXT_LINE_HEIGHT,
+    STAT_LABEL_FONT, STAT_LABEL_RISE, STAT_PITCH, STAT_VALUE_FONT, STREAK_WIDTH_RATIO,
+    TEXT_DESCENT, TEXT_LINE_HEIGHT,
 };
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
 use crate::adapter_bevy::gui::config::BoardConfig;
@@ -206,13 +206,4 @@ pub fn clear_label_point(config: &BoardConfig) -> Vec2 {
         stat_value_point(config, 2).x,
         (hold_bottom + stats_top) / 2.0,
     )
-}
-
-/// 消去の文字が、出始めの最も大きい状態で占める範囲の大きさ(幅、高さ)。
-/// `chars` は文字数、`font` は文字の大きさ。文字は等幅なので、幅は文字数から求める。
-pub fn clear_label_extent(chars: usize, font: f32) -> Vec2 {
-    Vec2::new(
-        chars as f32 * (font * TEXT_ADVANCE + CLEAR_TEXT_SPACING),
-        font * TEXT_LINE_HEIGHT,
-    ) * CLEAR_TEXT_POP_SCALE
 }

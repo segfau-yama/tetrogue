@@ -1,8 +1,8 @@
 use super::turn::{TurnQuery, apply_turn, count_lock};
 use crate::adapter_bevy::gui::config::{ControlConfig, HandlingConfig};
 use crate::adapter_bevy::gui::models::{
-    GuiBoard, GuiGameOver, GuiLockDown, GuiLocked, GuiMino, GuiRotationRule, GuiShift, GuiSoftDrop, ShiftKeys,
-    ShiftMove, Side,
+    GuiBoard, GuiGameOver, GuiLockDown, GuiLocked, GuiMino, GuiRotationRule, GuiShift, GuiSoftDrop,
+    ShiftKeys, ShiftMove, Side,
 };
 use crate::adapter_bevy::gui::services::{
     GuiRotationService, GuiServices, RotationRuleService, finish_turn,

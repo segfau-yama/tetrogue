@@ -13,10 +13,10 @@ pub use color::{
 };
 pub use effect::*;
 pub use layout::{
-    CELL, HEADER_HEIGHT, HOLD_HEIGHT, MINI_CELL, PANEL, cell_center, clear_label_extent,
-    clear_label_point, header_center, header_label_point, hold_center, hold_mino_center,
-    mini_offsets, next_center, next_panel_center, next_panel_height, row_bar, slide_delta,
-    stat_label_point, stat_value_point, streak_rects, view_size,
+    CELL, HEADER_HEIGHT, HOLD_HEIGHT, MINI_CELL, PANEL, cell_center, clear_label_point,
+    header_center, header_label_point, hold_center, hold_mino_center, mini_offsets, next_center,
+    next_panel_center, next_panel_height, row_bar, slide_delta, stat_label_point, stat_value_point,
+    streak_rects, view_size,
 };
 pub use marker::{
     ActiveBlock, ActiveRoot, ActiveSlide, BlockImages, BoardRoot, BoardShake, ClearText, Effect,
@@ -24,9 +24,9 @@ pub use marker::{
     StatLabel, StatSub, StatValue,
 };
 pub use motion::{
-    EffectKind, EffectLook, clear_label, clear_label_font, clear_text_style, effect_look,
-    effect_seconds, ease_out, is_slide, lock_flash_cells, particle_launch, particles_per_row,
-    progress, retarget_slide, shake_offset, slide_offset,
+    EffectKind, clear_label, clear_label_font, clear_text_style, effect_look, effect_seconds,
+    is_slide, lock_flash_cells, particle_launch, particles_per_row, retarget_slide, shake_offset,
+    slide_offset,
 };
 pub use text::{
     letter_spacing, line_height, stat_main, stat_sub, text_font, text_shadow, text_transform,

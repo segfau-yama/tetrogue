@@ -5,7 +5,7 @@ use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
 use crate::adapter_bevy::core::models::next::Next;
 use crate::adapter_bevy::gui::config::{BoardConfig, HandlingConfig};
 use crate::adapter_bevy::gui::models::{
-    GuiBoard, GuiGameOver, GuiGravity, GuiHold, GuiLockDown, GuiMino, GuiNext, GuiShift,
+    GuiBoard, GuiGameOver, GuiGravity, GuiHold, GuiLockDown, GuiLocked, GuiMino, GuiNext, GuiShift,
     GuiSoftDrop, ShiftKeys,
 };
 use crate::adapter_bevy::gui::systems::{game_over_system, gravity_system, refill_system};
@@ -50,6 +50,7 @@ impl Game {
         world.insert_resource(Time::<()>::default());
         world.insert_resource(HandlingConfig::load());
         world.init_resource::<Changes>();
+        world.init_resource::<Messages<GuiLocked>>();
         let mut schedule = Schedule::default();
         schedule.add_systems((systems, detect_changes).chain());
         Self { world, schedule }

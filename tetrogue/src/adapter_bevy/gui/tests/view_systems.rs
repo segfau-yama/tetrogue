@@ -9,8 +9,8 @@ use crate::adapter_bevy::gui::systems::{
     game_over_view_system, hold_view_system, locked_view_system, mino_view_system, next_view_system,
 };
 use crate::adapter_bevy::gui::view::{
-    ActiveBlock, BlockImages, GhostBlock, HoldBlock, LockedBlock, NextBlock, ShadeCover,
-    cell_center, dimmed, layer, mino_color,
+    ActiveBlock, ActiveRoot, BlockImages, BoardRoot, GhostBlock, HoldBlock, LockedBlock, NextBlock,
+    ShadeCover, cell_center, dimmed, layer, mino_color,
 };
 use bevy::prelude::*;
 use std::collections::HashSet;
@@ -19,6 +19,8 @@ fn setup() -> (World, Schedule, Entity) {
     let mut world = World::new();
     world.insert_resource(config());
     world.init_resource::<BlockImages>();
+    let root = world.spawn(BoardRoot).id();
+    world.spawn((ActiveRoot, ChildOf(root)));
     let game = world
         .spawn((
             GuiBoard(board()),

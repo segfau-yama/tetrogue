@@ -116,8 +116,6 @@ pub const CLEAR_TEXT_FONT: f32 = 64.0;
 pub const CLEAR_TEXT_QUAD_FONT: f32 = 84.0;
 /// 消去の文字の字間。
 pub const CLEAR_TEXT_SPACING: f32 = 3.0;
-/// 文字の幅が、文字の大きさに対して占める比。既定のフォント(等幅)の値。
-pub const TEXT_ADVANCE: f32 = 0.6;
 /// 文字が出るときに、素早く大きさと濃さが決まる時間。
 pub const CLEAR_TEXT_POP_SECONDS: f32 = 0.08;
 /// 出るときの最初の大きさ(最終の大きさに対する比)。

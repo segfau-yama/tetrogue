@@ -114,7 +114,8 @@ pub fn effect_look(kind: EffectKind, age: f32) -> EffectLook {
         EffectKind::Particle { velocity } => EffectLook {
             alpha: PARTICLE_ALPHA * fade,
             scale: Vec2::splat(1.0 - 0.5 * t),
-            offset: velocity * seconds + Vec2::new(0.0, -0.5 * PARTICLE_GRAVITY * seconds * seconds),
+            offset: velocity * seconds
+                + Vec2::new(0.0, -0.5 * PARTICLE_GRAVITY * seconds * seconds),
         },
     }
 }
@@ -129,7 +130,10 @@ fn hash_unit(seed: u32) -> f32 {
 
 /// 行 `row` の `n` 番目の粒の、(行の中心からの横のずれ、初速)。`width` は行の幅。
 pub fn particle_launch(row: usize, n: usize, width: f32) -> (f32, Vec2) {
-    let seed = (row as u32).wrapping_mul(64).wrapping_add(n as u32).wrapping_mul(4);
+    let seed = (row as u32)
+        .wrapping_mul(64)
+        .wrapping_add(n as u32)
+        .wrapping_mul(4);
     (
         (hash_unit(seed) - 0.5) * width,
         Vec2::new(

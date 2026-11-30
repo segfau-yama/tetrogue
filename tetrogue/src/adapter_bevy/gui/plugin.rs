@@ -1,5 +1,5 @@
-use super::models::GuiLocked;
 use super::config::{BoardConfig, ControlConfig, HandlingConfig};
+use super::models::GuiLocked;
 use super::systems::{
     game_over_system, gravity_system, hard_drop_pressed, hard_drop_system, hold_not_pressed,
     hold_pressed, hold_system, quit_input_system, refill_system, rotate_system, setup_system,

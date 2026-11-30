@@ -16,7 +16,7 @@ pub fn gravity_system(
     time: Res<Time>,
     handling: Res<HandlingConfig>,
     config: Res<BoardConfig>,
-    mut locked: MessageWriter<GuiLocked>,
+    mut lock_messages: MessageWriter<GuiLocked>,
     mut query: Query<(TurnQuery, &mut GuiGravity, &GuiSoftDrop), Without<GuiGameOver>>,
 ) {
     for (mut turn, mut gravity, soft_drop) in &mut query {
@@ -39,7 +39,7 @@ pub fn gravity_system(
         );
         if locked {
             let from = *turn.mino;
-            count_lock(&mut turn, &mut locked, &from, &new_mino, false);
+            count_lock(&mut turn, &mut lock_messages, &from, &new_mino, false);
             let new_turn =
                 finish_turn(turn.board.clone(), *turn.hold, turn.next.clone(), &new_mino);
             apply_turn(&mut turn, &handling, new_turn);

@@ -5,8 +5,8 @@ use crate::adapter_bevy::core::models::next::Next;
 use crate::adapter_bevy::core::services::{BevyNormalRotationService, BevySuperRotationService};
 use crate::adapter_bevy::gui::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::adapter_bevy::gui::models::{
-    GuiBoard, GuiGameOver, GuiHold, GuiLockDown, GuiMino, GuiNext, GuiRotationRule, GuiShift,
-    GuiSoftDrop, ShiftKeys,
+    GuiBoard, GuiGameOver, GuiHold, GuiLockDown, GuiLocked, GuiMino, GuiNext, GuiRotationRule,
+    GuiShift, GuiSoftDrop, ShiftKeys,
 };
 use crate::adapter_bevy::gui::systems::{
     hard_drop_pressed, hard_drop_system, hold_not_pressed, hold_pressed, hold_system,
@@ -107,6 +107,7 @@ pub(super) fn setup(mino: Mino, hold: Hold, game_over: bool) -> (World, Schedule
     world.insert_resource(HandlingConfig::load());
     world.insert_resource(Time::<()>::default());
     world.init_resource::<Changes>();
+    world.init_resource::<Messages<GuiLocked>>();
     let entity = world
         .spawn((
             GuiBoard(Board::new(10, 20, 2)),
