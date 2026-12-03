@@ -77,31 +77,40 @@ fn position(app: &mut App) -> Vec3 {
 
 #[test]
 fn 隠し行のマスは描かない() {
-    let mut app = app();
-    // 出現位置の T は、上の段(行 19)が隠し行、下の段(行 20)が見える行。
-    let world = app.world_mut();
-    let (mino, children) = world
-        .query::<(&Mino, &Children)>()
-        .iter(world)
-        .find(|(mino, _)| matches!(mino.state(), MinoState::Move { .. }))
-        .map(|(m, c)| (*m, c.to_vec()))
-        .unwrap();
-    let hidden = children
-        .iter()
-        .zip(mino.cells())
-        .map(|(child, cell)| {
-            (
-                cell.i < 20,
-                *world.get::<Visibility>(*child).unwrap() == Visibility::Hidden,
-            )
-        })
-        .collect::<Vec<_>>();
-    assert!(hidden.iter().any(|(is_hidden_row, _)| *is_hidden_row));
-    assert!(
-        hidden
+    // 種類を固定して、隠し行(行 19)にかかる位置に置く。出現するミノの種類には左右されない。
+    for kind in MinoKind::ALL {
+        let mut app = app();
+        put(&mut app, mino(kind, 19, 3, Direction::North));
+        frame(&mut app, 16, &[], &[]);
+        let world = app.world_mut();
+        let (mino, children) = world
+            .query::<(&Mino, &Children)>()
+            .iter(world)
+            .find(|(mino, _)| matches!(mino.state(), MinoState::Move { .. }))
+            .map(|(m, c)| (*m, c.to_vec()))
+            .unwrap();
+        let hidden = children
             .iter()
-            .all(|(is_hidden_row, hidden)| is_hidden_row == hidden)
-    );
+            .zip(mino.cells())
+            .map(|(child, cell)| {
+                (
+                    cell.i < 20,
+                    *world.get::<Visibility>(*child).unwrap() == Visibility::Hidden,
+                )
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            hidden
+                .iter()
+                .all(|(is_hidden_row, hidden)| is_hidden_row == hidden),
+            "{kind:?}"
+        );
+        if kind == MinoKind::T {
+            // T は上の段(行 19)が隠し行、下の段(行 20)が見える行。
+            assert!(hidden.iter().any(|(is_hidden_row, _)| *is_hidden_row));
+            assert!(hidden.iter().any(|(is_hidden_row, _)| !*is_hidden_row));
+        }
+    }
 }
 
 #[test]
