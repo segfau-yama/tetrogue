@@ -1,5 +1,5 @@
 use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::mino::{Index, LOCK_DOWN_RESETS, Mino, MinoKind, MinoState};
+use crate::adapter_bevy::core::models::mino::{Index, LOCK_DOWN_COUNT, Mino, MinoKind, MinoState};
 use crate::adapter_bevy::core::services::{BevyCollisionService, BevySpawnService, NEXT_LEN};
 use crate::tetris_core::services::collision::CollisionService;
 use crate::tetris_core::services::spawn::SpawnService;
@@ -75,11 +75,11 @@ fn next_moves_the_head_to_the_spawn_position_and_advances_the_queue() {
     ];
     let expected = vec![
         waiting(MinoKind::O, 0),
-        Mino::spawned(MinoKind::T, MinoState::Move, LOCK_DOWN_RESETS),
+        Mino::spawned(MinoKind::T, MinoState::Move, LOCK_DOWN_COUNT),
         waiting(MinoKind::I, 1),
     ];
     assert_eq!(BevySpawnService::next(queue), expected);
-    let spawned = Mino::spawned(MinoKind::T, MinoState::Move, LOCK_DOWN_RESETS);
+    let spawned = Mino::spawned(MinoKind::T, MinoState::Move, LOCK_DOWN_COUNT);
     assert_eq!(spawned.index, Index { i: 1, j: 3 });
 }
 

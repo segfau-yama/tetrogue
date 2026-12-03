@@ -1,4 +1,4 @@
-use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_RESETS, Mino, MinoState};
+use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_COUNT, Mino, MinoState};
 use crate::tetris_core::services::hold::HoldService;
 
 /// ホールドを行う。状態は持たない。
@@ -25,7 +25,7 @@ impl HoldService for BevyHoldService {
                     ..Mino::spawned(mino.kind, MinoState::Hold, 0)
                 },
                 // すでにあった hold 状態のミノは、出現位置で move 状態にする。
-                MinoState::Hold => Mino::spawned(mino.kind, MinoState::Move, LOCK_DOWN_RESETS),
+                MinoState::Hold => Mino::spawned(mino.kind, MinoState::Move, LOCK_DOWN_COUNT),
                 MinoState::Next => mino,
             })
             .collect()

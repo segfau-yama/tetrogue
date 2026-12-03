@@ -1,8 +1,9 @@
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::complex::Complex;
-use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
+use crate::adapter_bevy::core::models::mino::{Index, LOCK_DOWN_RESETS, Mino, MinoKind};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::core::services::{BevyCollisionService, BevyPlacementService};
+use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::services::collision::CollisionService;
 use crate::tetris_core::services::placement::PlacementService;
 
@@ -196,4 +197,17 @@ fn clear_without_lines_resets_the_combo() {
     };
     let (_, after) = BevyPlacementService::clear(Board::new(4, 4, 0), before, false);
     assert_eq!((after.combo, after.last_lines, after.score), (0, 0, 0));
+}
+
+#[test]
+fn lock_is_refused_after_fifteen_resets_and_allowed_on_the_next() {
+    let mut mino = Mino::new(MinoKind::I, Index { i: 2, j: 0 });
+    for _ in 0..LOCK_DOWN_RESETS {
+        mino = Mino::reset_lock_down(mino);
+    }
+    let board = || Board::new(4, 4, 0);
+    assert_eq!(BevyPlacementService::lock(&mino, board()), None);
+    let sixteenth = Mino::reset_lock_down(mino);
+    assert!(BevyPlacementService::lock(&sixteenth, board()).is_some());
+    assert!(BevyPlacementService::lock(&Mino::lock_down(mino), board()).is_some());
 }

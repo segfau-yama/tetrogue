@@ -1,6 +1,6 @@
 use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::{
-    Direction, Index, LOCK_DOWN_RESETS, Mino, MinoKind, MinoState,
+    Direction, Index, LOCK_DOWN_COUNT, LOCK_DOWN_RESETS, Mino, MinoKind, MinoState,
 };
 use crate::tetris_core::models::mino::MinoModel;
 use std::collections::HashSet;
@@ -81,11 +81,23 @@ fn rotation_is_recorded_until_the_next_move() {
 
 #[test]
 fn lock_down_confirms_and_reset_consumes_one_chance() {
-    assert_eq!(t().count, LOCK_DOWN_RESETS);
+    assert_eq!(t().count, LOCK_DOWN_COUNT);
     assert_eq!(Mino::lock_down(t()).count, 0);
-    assert_eq!(Mino::reset_lock_down(t()).count, LOCK_DOWN_RESETS - 1);
+    assert_eq!(Mino::reset_lock_down(t()).count, LOCK_DOWN_COUNT - 1);
     let spent = Mino { count: 0, ..t() };
     assert_eq!(Mino::reset_lock_down(spent).count, 0);
+}
+
+#[test]
+fn lock_down_allows_exactly_fifteen_resets() {
+    let mut mino = t();
+    for _ in 0..LOCK_DOWN_RESETS {
+        mino = Mino::reset_lock_down(mino);
+        assert_ne!(mino.count, 0, "15回目までは確定しない");
+    }
+    // 16回目のやり直しで確定する。
+    assert_eq!(Mino::reset_lock_down(mino).count, 0);
+    assert_eq!(Mino::lock_down(mino).count, 0);
 }
 
 #[test]

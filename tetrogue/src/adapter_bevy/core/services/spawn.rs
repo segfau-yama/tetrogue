@@ -1,4 +1,4 @@
-use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_RESETS, Mino, MinoKind, MinoState};
+use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_COUNT, Mino, MinoKind, MinoState};
 use crate::tetris_core::services::spawn::SpawnService;
 use rand::seq::IndexedRandom;
 
@@ -49,7 +49,7 @@ impl SpawnService for BevySpawnService {
         minos
             .into_iter()
             .map(|mino| match (mino.state, mino.count) {
-                (MinoState::Next, 0) => Mino::spawned(mino.kind, MinoState::Move, LOCK_DOWN_RESETS),
+                (MinoState::Next, 0) => Mino::spawned(mino.kind, MinoState::Move, LOCK_DOWN_COUNT),
                 (MinoState::Next, count) => Mino {
                     count: count - 1,
                     ..mino

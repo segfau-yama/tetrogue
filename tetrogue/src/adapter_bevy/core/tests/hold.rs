@@ -1,4 +1,4 @@
-use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_RESETS, Mino, MinoKind, MinoState};
+use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_COUNT, Mino, MinoKind, MinoState};
 use crate::adapter_bevy::core::services::BevyHoldService;
 use crate::tetris_core::services::hold::HoldService;
 
@@ -37,7 +37,7 @@ fn hold_swaps_with_the_held_mino_and_locks() {
         waiting(MinoKind::I, 0),
     ];
     let expected = vec![
-        Mino::spawned(MinoKind::S, MinoState::Move, LOCK_DOWN_RESETS),
+        Mino::spawned(MinoKind::S, MinoState::Move, LOCK_DOWN_COUNT),
         held(MinoKind::T, true),
         waiting(MinoKind::I, 0),
     ];

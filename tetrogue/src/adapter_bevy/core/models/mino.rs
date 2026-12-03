@@ -107,7 +107,7 @@ pub struct Index {
 pub enum MinoState {
     /// 次に出てくるミノ。`count` は待ち行列の順番(0 が次)。
     Next,
-    /// 操作中のミノ。`count` はロックダウンのやり直しの残り回数。
+    /// 操作中のミノ。`count` はロックダウン確定までの残り機会(やり直しの残り回数 + 1)。
     Move,
     /// ホールド中のミノ。`locked` が真の間は、ホールドできない。
     Hold,
@@ -119,6 +119,8 @@ pub const SPAWN_ROW: i32 = 1;
 pub const SPAWN_BOARD_WIDTH: i32 = 10;
 /// ロックダウンのやり直しの回数(Extended Placement)。
 pub const LOCK_DOWN_RESETS: u32 = 15;
+/// 操作中のミノの `count` の初期値。やり直しを使い切った後の、もう1回(固定の機会)を含む。
+pub const LOCK_DOWN_COUNT: u32 = LOCK_DOWN_RESETS + 1;
 
 /// ミノ。`index` は形状の左上の座標。セルは、実部のない虚数で表す。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,7 +129,7 @@ pub struct Mino {
     pub index: Index,
     pub direction: Direction,
     pub state: MinoState,
-    /// `Next` では待ち行列の順番、`Move` ではロックダウンのやり直しの残り回数(0 でロックダウン確定)。
+    /// `Next` では待ち行列の順番、`Move` ではロックダウン確定までの残り機会(`LOCK_DOWN_COUNT` から始まり、やり直しごとに 1 減る。0 でロックダウン確定。やり直せる回数は、`count - 1`)。
     pub count: u32,
     /// `Hold` で、ホールドを禁止している(ロックされている)とき真。
     pub locked: bool,
@@ -143,7 +145,7 @@ impl Mino {
             index,
             direction: Direction::North,
             state: MinoState::Move,
-            count: LOCK_DOWN_RESETS,
+            count: LOCK_DOWN_COUNT,
             locked: false,
             last_rotation: None,
         }

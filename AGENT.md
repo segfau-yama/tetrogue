@@ -115,7 +115,7 @@ tetrogue/src/
 | | `soft_drop` / `fall` | 1マス下げる(操作 / 重力)。回転の記録を解除する |
 | | `rotate_cw` / `rotate_ccw` | 90度回転する(補正位置は試さない)。直前の操作が回転だったことを記録する |
 | | `lock_down` | ロックダウンを確定させる(`count` を 0 にする) |
-| | `reset_lock_down` | 接地中の移動・回転で、やり直しを1回使う(`count` を 1 減らす。0 なら 0 のまま) |
+| | `reset_lock_down` | 接地中の移動・回転で、やり直しを1回使う(`count` を 1 減らす。0 なら 0 のまま。`count` が 1 のとき、つまり15回やり直した後の次のやり直しで、0 になって確定する) |
 | `BoardModel`(`type Board`) | `add_line` | せり上がり。最下段に1マス空いた行を足して、全体を1行上げる。押し出された最上段にブロックがあれば、上端を超えたことを記録する |
 | | `clear_line` | 揃った行を消して詰める |
 | | `check_top_out` | せり上がりで、ブロックが盤面の上端を超えたか |
@@ -160,7 +160,7 @@ check_spin → lock(固定しないときはここで終了) → check_lock_out 
 | --- | --- |
 | `Complex` | 自前の小さな複素数 `re`、`im`。`+` で足せる。`is_overlapped` は、実部・虚部がともに 0 でないかを返す |
 | `Mino` | `kind: MinoKind`、`index: Index`、`direction: Direction`、`state: MinoState`、`count`、`locked`、`last_rotation`。`MinoModel` を実装する |
-| `MinoState` | `Next`(待ち行列。`count` は順番)、`Move`(操作中。`count` はロックダウンのやり直しの残り回数)、`Hold`(ホールド中。`locked` が真ならホールドできない) |
+| `MinoState` | `Next`(待ち行列。`count` は順番)、`Move`(操作中。`count` はロックダウン確定までの残り機会。`LOCK_DOWN_COUNT`=16 から始まり、やり直せる回数は `count - 1`)、`Hold`(ホールド中。`locked` が真ならホールドできない) |
 | `Index` | 盤面上の座標。`i` は行(下が正)、`j` は列(右が正)。盤面の外も表せるように `i32` にする |
 | `Board` | セルの並び `cells: Vec<Vec<Complex>>`、幅 `width`、隠し行の数 `hidden_rows`、上端を超えたか `overflowed`。`BoardModel` を実装する |
 | `Cell` | 表示用。`Empty`、`Mino(MinoKind)`、`Garbage`。`Board::cell` で得る。`Complex` と相互に変換できる |
@@ -207,7 +207,7 @@ Next と Hold は、専用の型を持たない。`Vec<Mino>` を、状態で分
 
 - **ミノの補充:** `seven_bag` は、`rand` の `choose_multiple` で、7種を重複なしでシャッフルする。`fill_next` は、next 状態のミノが `NEXT_LEN`(7)個より少ないときだけ補充する。カウントは、待ち行列の順番になる。
 - **出現位置:** 北向きで出す。`i` は `SPAWN_ROW`(隠し行 2 行の盤面の、隠し行の最下段)、`j` は幅 `SPAWN_BOARD_WIDTH`(10)の盤面の中央(`Mino::spawn_index`)。`SpawnService` の引数に盤面がないので、出現位置は盤面の大きさに合わせず、固定する。
-- **ロックダウン:** `Mino::count` は、やり直しの残り回数(最大 `LOCK_DOWN_RESETS`=15)。`count` が 0 のミノだけを、`lock` で固定できる。`hard_drop` は 0 にする。接地時間(ロック遅延)の計測は、アプリ側で行う。
+- **ロックダウン:** `Mino::count` は、ロックダウン確定までの残り機会(最大 `LOCK_DOWN_COUNT` = `LOCK_DOWN_RESETS`+1 = 16)。`LOCK_DOWN_RESETS`=15 回までやり直せ、16回目のやり直しで 0 になる。`count` が 0 のミノだけを、`lock` で固定できる。`hard_drop` は 0 にする。接地時間(ロック遅延)の計測は、アプリ側で行う。
 - **回転:** `MinoModel::rotate_cw` / `rotate_ccw` が、回転前の向きを `last_rotation` に記録する。`BevySuperRotationService::super_rotation` は、その向きと回転後の向きから、SRS の壁蹴りの表の候補を順に試す。どれも置けなければ、受け取ったミノをそのまま返すので、呼び出し側が接触を確かめて捨てる。`BevySuperRotationService::rotate_cw` / `rotate_ccw` / `rotate_half` と、`BevyNormalRotationService` の同名のメソッドは、この確認まで行い、回転できなければ元のミノを返す(具象だけの便利関数)。180度回転(`Mino::rotate_half`)は、SRS に表がないので、壁蹴りをしない。
 - **スピン:** `check_spin` は、`last_rotation` が記録されていて、ミノが左右・下・上のすべてに動けないときに真。T 以外のミノも、Mini の区別なしで、同じに扱う。
 - **得点:** 点数にレベルを掛ける。消去の表は、1〜4 ライン(100・300・500・800)、スピン(400・800・1200・1600)。Back-to-Back(4 ライン消去と、1 ライン以上を消したスピンが続くとき)は 1.5 倍、コンボは 1 回につき 50 点、パーフェクトクリアは 800・1200・1800・2000(Back-to-Back の 4 ライン消去は 3200)。
