@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use tetrogue::adapter_bevy::{cui_new, gui};
+use tetrogue::classic::{cui_new, gui};
 
 /// 引数なしなら CUI、`gui` なら GUI を起動する。
 fn main() -> AppExit {

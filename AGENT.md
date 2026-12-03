@@ -14,19 +14,19 @@
 | 層 | 役割 | 依存してよいもの |
 | --- | --- | --- |
 | `tetris_core` | ルールの契約(トレイト)だけを定義する。型も実装も持たない | Rust の標準ライブラリだけ |
-| `adapter_bevy/core` | CUI / GUI で共有する具象と、共通の進行。`Mino`・`Board`・`ScoreBoard` は、そのまま Bevy の Component として使える(`#[derive(Component)]`)。共通の Component(`Shift`・`SoftDrop`・`Gravity`・`GameOver`)、設定、固定を知らせるメッセージ、入力と進行の system、それらを登録する `Plugin` を持つ。描画やエンジン固有の見た目は持たない | `tetris_core`、`rand`、`num-complex`、`serde`、`toml`、Bevy(ECS の `Component`・`Resource`・system・メッセージ、入力、時間。ウィンドウや描画には依存しない) |
-| `adapter_bevy/cui_new` | 今の CUI。`main.rs` が使う。`core::Plugin` に、見た目(`Display`)と画面の出力を加える薄い層 | `tetris_core`、`adapter_bevy/core`、Bevy |
-| `adapter_bevy/gui` | Bevy のウィンドウに描画する GUI。`main.rs` が `gui` 引数で使う。`core::Plugin` に、カメラ、見た目(`Display`)、盤面とミノの持続する Entity(world の `Sprite`)、HUD(Bevy UI)、ゴースト、演出(フラッシュ、ライン消去、粒子、残像、画面の揺れ、結果の文字)を加える層。ブロック画像・枠とグリッド・統計とレベルの表示を含む | `tetris_core`、`adapter_bevy/core`、Bevy(描画と UI を含む)、`num-complex` |
-| `adapter_bevy/cui_old` | 古いルール(壁蹴りも自動移動もない)の CUI。比較用に残していて、`main.rs` からは使わず、編集しない。構成は `cui_new` と同じ | `tetris_core`、`adapter_bevy/core`、Bevy、`serde`、`toml` |
+| `classic/core` | CUI / GUI で共有する具象と、共通の進行。`Mino`・`Board`・`ScoreBoard` は、そのまま Bevy の Component として使える(`#[derive(Component)]`)。共通の Component(`Shift`・`SoftDrop`・`Gravity`・`GameOver`)、設定、固定を知らせるメッセージ、入力と進行の system、それらを登録する `Plugin` を持つ。描画やエンジン固有の見た目は持たない | `tetris_core`、`rand`、`num-complex`、`serde`、`toml`、Bevy(ECS の `Component`・`Resource`・system・メッセージ、入力、時間。ウィンドウや描画には依存しない) |
+| `classic/cui_new` | 今の CUI。`main.rs` が使う。`core::Plugin` に、見た目(`Display`)と画面の出力を加える薄い層 | `tetris_core`、`classic/core`、Bevy |
+| `classic/gui` | Bevy のウィンドウに描画する GUI。`main.rs` が `gui` 引数で使う。`core::Plugin` に、カメラ、見た目(`Display`)、盤面とミノの持続する Entity(world の `Sprite`)、HUD(Bevy UI)、ゴースト、演出(フラッシュ、ライン消去、粒子、残像、画面の揺れ、結果の文字)を加える層。ブロック画像・枠とグリッド・統計とレベルの表示を含む | `tetris_core`、`classic/core`、Bevy(描画と UI を含む)、`num-complex` |
+| `classic/cui_old` | 古いルール(壁蹴りも自動移動もない)の CUI。比較用に残していて、`main.rs` からは使わず、編集しない。構成は `cui_new` と同じ | `tetris_core`、`classic/core`、Bevy、`serde`、`toml` |
 
-依存の向きは `adapter_bevy/cui_new` → `adapter_bevy/core` → `tetris_core` とし、逆向きには参照しない。`cui_new` から `tetris_core` を直接使うのはよい。`cui_old` も同じ向きで依存し、`cui_new` とは互いに参照しない。
+依存の向きは `classic/cui_new` → `classic/core` → `tetris_core` とし、逆向きには参照しない。`cui_new` から `tetris_core` を直接使うのはよい。`cui_old` も同じ向きで依存し、`cui_new` とは互いに参照しない。
 
 ほかのエンジンに対応するときは、`adapter_piston` のように `adapter_<エンジン名>` を追加する。
 
 ```text
 tetrogue/src/
 ├─ main.rs              起動(`tetrogue::...` を使う薄いバイナリ)
-├─ lib.rs               `tetris_core` と `adapter_bevy` を公開する
+├─ lib.rs               `tetris_core` と `classic` を公開する
 ├─ tetris_core/
 │  ├─ models/
 │  │  ├─ mino.rs          MinoModel
@@ -40,7 +40,7 @@ tetrogue/src/
 │     ├─ hold.rs          HoldService
 │     ├─ spin.rs          SpinService
 │     └─ game_over.rs     GameOverService
-└─ adapter_bevy/
+└─ classic/
    ├─ core/
    │  ├─ models/          Mino, Board, ScoreBoard
    │  ├─ services/        BevyCollisionService、BevyPlacementService、BevySuperRotationService(SRS)、BevyNormalRotationService、BevySpawnService、BevyHoldService、BevySpinService、BevyGameOverService
@@ -52,7 +52,7 @@ tetrogue/src/
    │  │  ├─ processor.rs  ゲームの進行(重力、固定、ゲームオーバー判定、Next の補充)
    │  │  └─ setup.rs      起動時の初期化(プレイヤーの Entity と、`Mino` だけのミノの Entity)
    │  ├─ plugin.rs        Plugin(設定とメッセージの登録、setup、system の実行順 `Set`)
-   │  └─ (テストは、クレートの `tests/adapter_bevy/core/` に置く)
+   │  └─ (テストは、クレートの `tests/classic/core/` に置く)
    ├─ cui_new/
    │  ├─ plugin.rs        Plugin(`core::Plugin` に、更新間隔、`display_system`、`output_system` を加える)
    │  ├─ systems/         (`components/` と `services/` はない。system が core の `Bevy*Service` を直接呼ぶ)
@@ -74,11 +74,11 @@ tetrogue/src/
 
 ```text
 tetrogue/tests/
-└─ adapter_bevy/
+└─ classic/
    ├─ main.rs             統合テストの入口(`mod core;` など)
    ├─ fixtures.rs         複数のテストで使う、モデル用のヘルパー
    ├─ game_fixtures.rs    system と Plugin のテストで使う、盤面・ミノ・World のヘルパー
-   └─ core/               `src/adapter_bevy/core/` と同じ構成
+   └─ core/               `src/classic/core/` と同じ構成
       ├─ models/          mino.rs, board.rs, score_board.rs
       ├─ services/        collision.rs, placement.rs, rotation.rs, spawn.rs, hold.rs, spin.rs, game_over.rs
       ├─ components/      shift.rs
@@ -198,7 +198,7 @@ tetrogue/tests/
 check_spin → lock(固定しないときはここで終了) → check_lock_out → clear → unlock_hold → fill_next → next → check_block_out
 ```
 
-## 5. 共有する具象(`adapter_bevy/core`)
+## 5. 共有する具象(`classic/core`)
 
 ### models
 
@@ -258,18 +258,18 @@ Next と Hold は、専用の型を持たない。`Vec<Mino>` を、状態で分
 - **得点:** 点数にレベルを掛ける。消去の表は、1〜4 ライン(100・300・500・800)、スピン(400・800・1200・1600)。Back-to-Back(4 ライン消去と、1 ライン以上を消したスピンが続くとき)は 1.5 倍、コンボは 1 回につき 50 点、パーフェクトクリアは 800・1200・1800・2000(Back-to-Back の 4 ライン消去は 3200)。
 - **落下間隔:** `fall_interval` は、ガイドラインの式 `(0.8 - (level - 1) * 0.007) ^ (level - 1)` 秒。レベルは 20 を上限とする。
 
-## 6. 共通の進行(`adapter_bevy/core`)と CUI(`adapter_bevy/cui_new`)
+## 6. 共通の進行(`classic/core`)と CUI(`classic/cui_new`)
 
 キーは Bevy のウィンドウで受け取り、画面はターミナルに表示する。ウィンドウには何も描画しない。
 
-進行と入力(Entity、Component、設定、入力、固定、実行順)は、`adapter_bevy/core` の `Plugin` にあり、GUI も同じものを使う。`cui_new` の `Plugin` は、`core::Plugin` を追加したうえで、次のものだけを加える。
+進行と入力(Entity、Component、設定、入力、固定、実行順)は、`classic/core` の `Plugin` にあり、GUI も同じものを使う。`cui_new` の `Plugin` は、`core::Plugin` を追加したうえで、次のものだけを加える。
 
 - `WinitSettings`(描画しない CUI の更新間隔。1秒に約60回)
 - `display_system`(`Added<Mino>` の Entity に、種類の `Display` を付ける)と `output_system`(画面の出力)。この順に、`core::Set::Refill` のあとに実行する。
 
-`core::Set`(`SpawnCheck → Operate → OperateCheck → Fall → Lock → FallCheck → Refill`)は公開していて、フロントエンドは、自分の system を `.after(core::Set::Refill)` などで並べる。`Plugin` と `Set` には、`Cui` や `Gui` の接頭辞を付けない(Bevy の `Plugin` と同名なので、`impl bevy::prelude::Plugin for Plugin` と完全修飾する)。以下の Entity、systems、入力、ロックダウン、設定は、`Display`・`display_system`・`output_system` を除いて、`adapter_bevy/core` にある。
+`core::Set`(`SpawnCheck → Operate → OperateCheck → Fall → Lock → FallCheck → Refill`)は公開していて、フロントエンドは、自分の system を `.after(core::Set::Refill)` などで並べる。`Plugin` と `Set` には、`Cui` や `Gui` の接頭辞を付けない(Bevy の `Plugin` と同名なので、`impl bevy::prelude::Plugin for Plugin` と完全修飾する)。以下の Entity、systems、入力、ロックダウン、設定は、`Display`・`display_system`・`output_system` を除いて、`classic/core` にある。
 
-`adapter_bevy/cui_old` は、古いルール(壁蹴りも自動移動もない)の CUI で、比較用に残している。`main.rs` からは使わず、編集しない。
+`classic/cui_old` は、古いルール(壁蹴りも自動移動もない)の CUI で、比較用に残している。`main.rs` からは使わず、編集しない。
 
 ### Entity と Component
 
@@ -445,7 +445,7 @@ pub struct LockResult {
 
 Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要(依存する `libxcb-xkb1` も一緒に入る)。
 
-### GUI の描画(`adapter_bevy/gui`)
+### GUI の描画(`classic/gui`)
 
 毎回全部を描き直さない。盤面のセルとミノを**持続する Entity**にして、`Changed<…>` のときだけ更新する。動きは、汎用の Component とその system で表す。
 
@@ -501,8 +501,8 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 ## 7. テスト
 
 - `tetrogue/` で `cargo test` を実行する。
-- core のテストは `tetrogue/tests/adapter_bevy/core/` に置く。`src/adapter_bevy/core/` と同じフォルダ構成にする(例: `src/.../models/mino.rs` → `tests/adapter_bevy/core/models/mino.rs`)。入口は `tests/adapter_bevy/main.rs` で、cargo が1つの統合テストとして実行する。新しいファイルは、そのフォルダの `mod.rs` に追加する。複数のファイルで使うヘルパーだけを `tests/adapter_bevy/` の `fixtures.rs`(モデル用)と `game_fixtures.rs`(system と Plugin のテスト用の、盤面・ミノ・World)に置く。
-- テストは、公開されたもの(`tetrogue::tetris_core`、`tetrogue::adapter_bevy`)だけで書く。そのために、クレートは `src/lib.rs` を持ち、`tetris_core` と `adapter_bevy` を公開する。`main.rs` は `tetrogue::...` を使う。
+- core のテストは `tetrogue/tests/classic/core/` に置く。`src/classic/core/` と同じフォルダ構成にする(例: `src/.../models/mino.rs` → `tests/classic/core/models/mino.rs`)。入口は `tests/classic/main.rs` で、cargo が1つの統合テストとして実行する。新しいファイルは、そのフォルダの `mod.rs` に追加する。複数のファイルで使うヘルパーだけを `tests/classic/` の `fixtures.rs`(モデル用)と `game_fixtures.rs`(system と Plugin のテスト用の、盤面・ミノ・World)に置く。
+- テストは、公開されたもの(`tetrogue::tetris_core`、`tetrogue::classic`)だけで書く。そのために、クレートは `src/lib.rs` を持ち、`tetris_core` と `classic` を公開する。`main.rs` は `tetrogue::...` を使う。
 - core のテストの内訳: models(mino、board、score_board)、services(collision、placement、rotation(通常と SRS の両方)、spawn、hold、spin、game_over)、components(shift)、config(board、control、handling)、events(locked)、systems(input: shift・quit・soft_drop・hold・rotate・hard_drop と実行条件、processor: 重力・`lock_system` の固定の流れと `Locked`・ゲームオーバー・補充、setup)、plugin(プラグイン全体の流れ)。ロックダウンのテストは、systems の `input`(接地中の移動・回転で `reset_lock_down`)、`processor`(接地中の `tick_lock_down` と、`lock_system` での固定)、`plugin`(15回のやり直しと16回目の固定、タイマー満了での固定)に置く。
 - `cui_new/tests/`、`gui/tests/`、`cui_old/tests/` は、各 adapter の `mod.rs` の `#[cfg(test)] mod tests;` から読み込むので、`src/` に置いたままにする。`cui_new/tests/` には、CUI だけのテスト(output: `Display`、`display_system`、画面の文字列、plugin: すべての `Mino` に `Display` が付くこと)を書く。`gui/tests/` には、GUI だけのテスト(output: `Display`、起動時の Entity、セルの色、ミノの見た目と目標位置、得点、ゲームオーバー、`UiScale`。animation: 各 Component と system。effects: ゴースト、各演出の生成、揺れ、結果の文字。plugin: 起動直後の Entity、盤面とセルが作り直されないこと、すべての `Mino` に見た目が付くこと)を、`MinimalPlugins` か `World` で書く。進行と入力のテストは、core の統合テストに置く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
 - `cui_old/tests/` は、編集せずに残す。`cargo test` で実行される。`cui_old/legacy/` は、旧 core と旧トレイトの写しで、新しい core の設計に追従しない。
@@ -576,7 +576,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 ### 実装の構成
 
 - `src/tetris_core/`: trait(変更なし)。
-- `src/classic/`: 旧 `adapter_bevy`(`core`、`cui_new`、`gui`)を改名する。参照用。`cui_old` は削除する。
+- `src/classic/`: 旧 `adapter_bevy`(`core`、`cui_new`、`gui`)を改名した。改名は済んでいる。参照用。`cui_old` は残す。
 - `src/game/`:
   - `core/`: `tetris_core` の trait の実装と、規則の型。
   - 関心事のフォルダ: `mino/`、`board/`、`next/`、`hold/`、`battle/`、`enemy/`、`card/`、`relic/`、`shop/`、`ui/`。各フォルダは `mod.rs`(Plugin)、`component.rs`、`system.rs` を持つ。
