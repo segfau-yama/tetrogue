@@ -4,15 +4,16 @@ use crate::adapter_bevy::core::config::BoardConfig;
 use crate::adapter_bevy::core::events::{LockResult, Locked};
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::gui::components::{Fade, Lifetime, Smooth, Trauma, Velocity};
-use crate::adapter_bevy::gui::style::{
-    CELL, GHOST_ALPHA, HARD_DROP_TRAUMA, LINE_TRAUMA, PERFECT_CLEAR_TRAUMA, SPIN_TRAUMA,
-    cell_center,
+use crate::adapter_bevy::gui::components::{
+    Display, Fade, Ghost, Lifetime, ResultLog, Smooth, Trauma, Velocity,
 };
-use crate::adapter_bevy::gui::systems::effects::labels;
+use crate::adapter_bevy::gui::style::{
+    CELL, GHOST_ALPHA, HARD_DROP_TRAUMA, LINE_TRAUMA, SPIN_TRAUMA, cell_center,
+};
+use crate::adapter_bevy::gui::systems::effects::{labels, name};
 use crate::adapter_bevy::gui::systems::{
-    Display, Ghost, ResultLog, flash_system, ghost_system, line_system, particle_system,
-    result_system, setup_effects_system, shake_system, trail_system,
+    flash_system, ghost_setup_system, ghost_system, line_system, particle_system, result_system,
+    shake_system, trail_system,
 };
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -30,7 +31,7 @@ fn world() -> World {
     world.init_resource::<Messages<Locked>>();
     world.spawn((Camera2d, Trauma::default()));
     world.spawn(ResultLog);
-    world.run_system_once(setup_effects_system).unwrap();
+    world.run_system_once(ghost_setup_system).unwrap();
     world
 }
 
@@ -296,7 +297,6 @@ fn shake_grows_with_lines_spin_and_perfect_clear() {
         ),
     );
     assert_eq!(trauma(&mut world), 1.0);
-    assert!(PERFECT_CLEAR_TRAUMA > 0.0);
 }
 
 #[test]
@@ -446,4 +446,13 @@ fn trail_is_not_made_when_the_mino_locks_where_it_was() {
     world.write_message(locked(vec![], LockResult::default()));
     schedule.run(&mut world);
     assert_eq!(count::<Lifetime>(&mut world), 0);
+}
+
+#[test]
+fn every_kind_has_its_display_name() {
+    let names = MinoKind::ALL.map(name);
+    assert_eq!(names, ["I", "O", "T", "S", "Z", "J", "L"]);
+    // `MinoKind::ALL` の順に関わらず、種類ごとに対応する。
+    assert_eq!(name(MinoKind::T), "T");
+    assert_eq!(name(MinoKind::S), "S");
 }

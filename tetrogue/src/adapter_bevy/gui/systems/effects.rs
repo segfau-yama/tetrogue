@@ -6,31 +6,14 @@ use crate::adapter_bevy::core::events::Locked;
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use crate::adapter_bevy::core::services::BevyPlacementService;
-use crate::adapter_bevy::gui::components::{Fade, Lifetime, Scale, Smooth, Trauma, Velocity};
+use crate::adapter_bevy::gui::components::{
+    Display, Fade, Ghost, Lifetime, ResultLog, Scale, Smooth, Trauma, Velocity,
+};
 use crate::adapter_bevy::gui::style::*;
-use crate::adapter_bevy::gui::systems::output::{Display, ResultLog};
 use crate::tetris_core::services::placement::PlacementService;
 use bevy::prelude::*;
 use bevy::text::FontSize;
 use std::collections::BTreeMap;
-
-/// ゴースト(着地位置)。4マスぶんの子のスプライトを持つ、持続する Entity。
-#[derive(Component)]
-pub struct Ghost;
-
-/// 起動時に、ゴーストを作る。
-pub fn setup_effects_system(mut commands: Commands) {
-    commands
-        .spawn((Ghost, Transform::default(), Visibility::Hidden))
-        .with_children(|ghost| {
-            for _ in 0..4 {
-                ghost.spawn((
-                    Sprite::from_color(Color::NONE, Vec2::splat(CELL)),
-                    Transform::default(),
-                ));
-            }
-        });
-}
 
 /// 操作中のミノの着地位置を、ミノの色で薄く出す。盤面か操作中のミノの位置・向きが変わったときだけ更新する。
 /// 操作中のミノがないとき(ゲームオーバーを含む)は、隠す。
@@ -165,8 +148,8 @@ pub fn particle_system(
                         Vec2::new(0.0, -PARTICLE_GRAVITY),
                     ),
                     Lifetime::new(PARTICLE_SECONDS),
-                    Fade::new(PARTICLE_ALPHA, 0.3),
-                    Scale::new(Vec2::ONE, Vec2::splat(0.3)),
+                    Fade::new(PARTICLE_ALPHA, PARTICLE_FADE_HOLD),
+                    Scale::new(Vec2::ONE, Vec2::splat(PARTICLE_END_SCALE)),
                 ));
             }
         }
@@ -190,6 +173,19 @@ pub fn shake_system(mut locked: MessageReader<Locked>, mut trauma: Single<&mut T
     }
 }
 
+/// ミノの種類の表示名。
+pub fn name(kind: MinoKind) -> &'static str {
+    match kind {
+        MinoKind::I => "I",
+        MinoKind::O => "O",
+        MinoKind::T => "T",
+        MinoKind::S => "S",
+        MinoKind::Z => "Z",
+        MinoKind::J => "J",
+        MinoKind::L => "L",
+    }
+}
+
 /// 結果の文字。パーフェクトクリア、スピンとライン数、Back-to-Back、REN の順。
 pub fn labels(locked: &Locked) -> Vec<String> {
     let result = locked.result;
@@ -205,8 +201,8 @@ pub fn labels(locked: &Locked) -> Vec<String> {
         labels.push("PERFECT CLEAR".to_owned());
     }
     match (result.spin, lines) {
-        (true, Some(lines)) => labels.push(format!("{:?}-SPIN {lines}", locked.mino.kind())),
-        (true, None) => labels.push(format!("{:?}-SPIN", locked.mino.kind())),
+        (true, Some(lines)) => labels.push(format!("{}-SPIN {lines}", name(locked.mino.kind()))),
+        (true, None) => labels.push(format!("{}-SPIN", name(locked.mino.kind()))),
         (false, Some(lines)) => labels.push(lines.to_owned()),
         (false, None) => {}
     }
@@ -232,7 +228,7 @@ pub fn result_system(
                 TextFont::from_font_size(FontSize::Px(RESULT_FONT)),
                 TextColor(RESULT_COLOR),
                 Lifetime::new(RESULT_SECONDS),
-                Fade::new(1.0, RESULT_HOLD),
+                Fade::new(RESULT_ALPHA, RESULT_HOLD),
             ));
         }
     }

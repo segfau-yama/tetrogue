@@ -2,7 +2,7 @@
 use crate::adapter_bevy::core::models::mino::{Mino, MinoState};
 use crate::adapter_bevy::gui;
 use crate::adapter_bevy::gui::components::Smooth;
-use crate::adapter_bevy::gui::systems::{Cell, Display, Field};
+use crate::adapter_bevy::gui::components::{Cell, Display, Field};
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -130,8 +130,7 @@ fn minos_spawned_by_lock_and_refill_have_a_look() {
 
 #[test]
 fn camera_has_trauma_and_one_ghost_exists() {
-    use crate::adapter_bevy::gui::components::Trauma;
-    use crate::adapter_bevy::gui::systems::Ghost;
+    use crate::adapter_bevy::gui::components::{Ghost, Trauma};
     let mut app = app();
     for _ in 0..3 {
         app.update();

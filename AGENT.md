@@ -61,6 +61,16 @@ tetrogue/src/
    ├─ gui/
    │  ├─ plugin.rs        Plugin(`core::Plugin` に、起動時の作成と、`Set::Sync`・`Set::Effect`・`Set::Animate` の system を加える)と、`gui::Set`
    │  ├─ style.rs         寸法・位置・色・演出の時間と強さの定数(調整はここ)と、`Index` から world 座標を求める式
+   │  ├─ components/      描画の Entity に付ける Component(system は置かない)。見た目 `Display`、盤面 `Field`・`Cell`、HUD `ScoreText`・`ResultLog`・`GameOverCover`、`Look`、`Ghost`、動きの汎用 `Smooth`・`Lifetime`・`Fade`・`Scale`・`Velocity`・`Trauma`
+   │  ├─ systems/         system だけを置く
+   │  │  ├─ setup.rs      起動時の組み立て。作るものごとの Startup system(`camera_setup_system`・`field_setup_system`・`panel_setup_system`・`hud_setup_system`・`ghost_setup_system`)
+   │  │  ├─ output.rs     描画の同期(毎フレーム、`Changed` などで必要なものだけ)。`board_system`・`spawn_system`・`mino_system`・`score_system`・`game_over_system`・`ui_scale_system`
+   │  │  ├─ effects.rs    演出。`Locked` と `Smooth` の変化から、一時的な Entity を作る(`flash_system`・`line_system`・`particle_system`・`shake_system`・`result_system`・`trail_system`)。ゴースト(`ghost_system`)は、持続する Entity を更新する。ミノの表示名 `name`
+   │  │  └─ animation.rs  汎用の Component を動かす(`smooth_system`・`velocity_system`・`scale_system`・`fade_system`・`lifetime_system`・`trauma_system`)
+   │  └─ tests/           output(Display、display_system、画面表示)、Plugin(`Display` が付くこと)
+   ├─ gui/
+   │  ├─ plugin.rs        Plugin(`core::Plugin` に、起動時の作成と、`Set::Sync`・`Set::Effect`・`Set::Animate` の system を加える)と、`gui::Set`
+   │  ├─ style.rs         寸法・位置・色・演出の時間と強さの定数(調整はここ)と、`Index` から world 座標を求める式
    │  ├─ components/      描画の Entity に付ける、動きの汎用 Component。`Smooth`(目標の位置と大きさ)、`Lifetime`、`Fade`、`Scale`、`Velocity`、`Trauma`
    │  ├─ systems/
    │  │  ├─ output.rs     描画の同期。`Display`(見た目)、起動時の作成 `setup_system`、状態の反映(`board_system`・`spawn_system`・`mino_system`・`score_system`・`game_over_system`)、`ui_scale_system`
@@ -454,12 +464,12 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 | Entity | Component | 内容 |
 | --- | --- | --- |
 | カメラ(1つ) | `Camera2d`、`Projection`(`ScalingMode::AutoMin`)、`Trauma` | 設計解像度(`design_size`: 盤面、左右の枠、余白を含む)が収まるように拡縮する。ウィンドウの大きさによらず、world の座標は固定。画面の揺れは、このカメラの `Transform` で表す(盤面・ミノ・演出が一緒に揺れ、UI は揺れない) |
-| 盤面の親(1つ) | `Field` | 盤面の地(`Sprite`)とセルの親 |
+| 盤面の親(1つ) | `Field` | 盤面の地(`Sprite`)とセルの親(揺れはカメラで表すので、この Entity は揺らさない) |
 | セル(見える行 × 幅。10×20) | `Cell`(`Index`)、`Sprite` | 起動時に1回だけ作る。隠し行のセルは作らない。`board_system` が、`Changed<Board>` のとき、変わった色だけ更新する |
 | HOLD・NEXT の枠の地(2つ) | `Sprite` | world に置く(ミノが UI に隠れないように) |
 | ミノごと | `Mino`(core)、`Display`、`Smooth`、`Look`、`Transform`、子の `Sprite` 4つ | `spawn_system` が `Added<Mino>` で付け、`mino_system` が `Changed<Mino>` で、形(子の位置)・色・目標(`Smooth`)・可視を更新する。ロックダウンのタイマーだけの変化は、`Look` と比べて処理しない。固定されて Entity が消えると、子も消える |
 | ゴースト(1つ) | `Ghost`、子の `Sprite` 4つ | 起動時に作る。`ghost_system` が、盤面か操作中のミノの位置・向きが変わったときだけ、着地位置(`PlacementService::ghost`)に動かし、ミノの色を薄く(`GHOST_ALPHA`)する。操作中のミノがないとき(ゲームオーバーを含む)は隠す |
-| HUD(UI) | `Node`、`Text`、`TextShadow` | 設計解像度の `Node` の中に、HOLD・NEXT の見出しの帯(`BackgroundColor`)、SCORE の見出しと数字(`ScoreText`)、結果の文字の枠(`ResultLog`。HOLD の枠の下)、ゲームオーバーの覆い(`GameOverCover`。起動時は `Visibility::Hidden`)を置く。`score_system` が `Changed<ScoreBoard>`、`game_over_system` が `Added<GameOver>` で更新する |
+| HUD(UI) | `Node`、`Text`、`TextShadow` | 設計解像度の `Node` の中に、HOLD・NEXT の見出しの帯(`BackgroundColor`)、SCORE の見出しと数字(`ScoreText`)、結果の文字の枠(`ResultLog`。HOLD の枠の下)、ゲームオーバーの覆い(`GameOverCover`。起動時は `Visibility::Hidden`)を置く。`score_system` が `Changed<ScoreBoard>` で更新する。`game_over_system` は、`GameOver` の有無で覆いの表示・非表示を決める |
 
 - **ミノの位置:** 操作中・Hold・Next を、状態から決まる目標(位置と大きさ。`Smooth`)として統一する。操作中は、形の左上のマスの盤面上の位置(実寸)。Hold は HOLD の枠の中央、Next は順番(`count`)の位置に、形の中心を合わせて縮小(`MINI_CELL / CELL`)する。Next の `count` が減ると、目標が変わって自動で繰り上がる。`next_visible_count` 以降の Next と、操作中のミノの隠し行のマスは、非表示。Hold が `locked` のときは、色を暗くする(`DIM`)。Hold と Next の専用の system はない。
 - **滑り:** `smooth_system` が、`Transform` の位置と大きさを、`Smooth` の目標に、1秒あたり `RATE`(60)の速さで近づける(指数的。時定数は約 17 ミリ秒で、1マスは約 70 ミリ秒で追いつく)。出現した直後と、見えない状態から見える状態になったとき(Next の6個目など)は、目標に直接置く。`Smooth` は、目標を変える前の目標(`previous`)も持つ。
@@ -480,6 +490,8 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 | 画面の揺れ | 残像を出すとき(`HARD_DROP_TRAUMA`)と、`Locked`(消去ライン数 `LINE_TRAUMA`、スピン、パーフェクトクリアで足す) | カメラの `Trauma` に足す。`trauma_system` が `TRAUMA_DECAY` で減らし、強さの2乗に比例して揺らす | 強さが 0 になると、元の位置に戻る |
 | 結果の文字 | `Locked`(`LockResult`): PERFECT CLEAR、`T-SPIN` とライン名(SINGLE から TETRIS)、BACK-TO-BACK、`REN n` | `ResultLog` の子の `Text`(`Lifetime`・`Fade`。寿命の `RESULT_HOLD` まで保ってから消える) | `RESULT_SECONDS` |
 
+- **起動時の登録:** `Plugin` が、`camera_setup_system`・`field_setup_system`・`panel_setup_system`・`hud_setup_system`・`ghost_setup_system` を Startup に1つの組で登録し、`ClearColor` も入れる。
+- **結果の文字の種類名:** `effects::name` が、`MinoKind` から表示名を返す(明示的な `match`。core には足さない)。
 - **実行順:** `core::Set::Refill` の後に、`gui::Set::Sync`(状態を Entity に反映。ゴーストを含む)→ `gui::Set::Effect`(演出の生成)→ `gui::Set::Animate`(`smooth_system`、`trauma_system`、`velocity_system` → `scale_system` → `fade_system` → `lifetime_system`)。
 - **`Lifetime` の遅れ:** `scale_system` と `fade_system` は、寿命を進める前の割合で動くので、1フレーム遅れる。
 

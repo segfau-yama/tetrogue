@@ -4,13 +4,15 @@ use crate::adapter_bevy::core::config::BoardConfig;
 use crate::adapter_bevy::core::models::board::{Board, GARBAGE};
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
-use crate::adapter_bevy::gui::components::Smooth;
+use crate::adapter_bevy::gui::components::{
+    Cell, Display, Field, GameOverCover, ScoreText, Smooth,
+};
 use crate::adapter_bevy::gui::style::{
     CELL, DIM, MINI_CELL, Z_ACTIVE, cell_center, design_size, hold_slot, next_slot,
 };
 use crate::adapter_bevy::gui::systems::{
-    Cell, Display, Field, GameOverCover, ScoreText, board_system, game_over_system, mino_system,
-    score_system, setup_system, spawn_system, ui_scale_system,
+    board_system, camera_setup_system, field_setup_system, game_over_system, hud_setup_system,
+    mino_system, panel_setup_system, score_system, spawn_system, ui_scale_system,
 };
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -27,7 +29,10 @@ fn world(minos: Vec<Mino>) -> World {
     ));
     world.insert_resource(config);
     world.init_resource::<UiScale>();
-    world.run_system_once(setup_system).unwrap();
+    world.run_system_once(camera_setup_system).unwrap();
+    world.run_system_once(field_setup_system).unwrap();
+    world.run_system_once(panel_setup_system).unwrap();
+    world.run_system_once(hud_setup_system).unwrap();
     for mino in minos {
         world.spawn(mino);
     }
@@ -456,7 +461,7 @@ fn score_text_follows_the_score_board() {
 }
 
 #[test]
-fn game_over_cover_appears_when_game_over_is_added() {
+fn game_over_cover_follows_game_over() {
     let mut world = world(vec![]);
     let mut schedule = sync();
     let cover = |world: &mut World| {
@@ -474,6 +479,10 @@ fn game_over_cover_appears_when_game_over_is_added() {
     world.entity_mut(player).insert(GameOver);
     schedule.run(&mut world);
     assert_eq!(cover(&mut world), Visibility::Inherited);
+    // `GameOver` が外れると、また隠れる(リスタートへの備え)。
+    world.entity_mut(player).remove::<GameOver>();
+    schedule.run(&mut world);
+    assert_eq!(cover(&mut world), Visibility::Hidden);
 }
 
 #[test]

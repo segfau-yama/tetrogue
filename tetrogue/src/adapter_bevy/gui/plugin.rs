@@ -1,8 +1,10 @@
+use super::style::BACKGROUND;
 use super::systems::{
-    board_system, fade_system, flash_system, game_over_system, ghost_system, lifetime_system,
-    line_system, mino_system, particle_system, result_system, scale_system, score_system,
-    setup_effects_system, setup_system, shake_system, smooth_system, spawn_system, trail_system,
-    trauma_system, ui_scale_system, velocity_system,
+    board_system, camera_setup_system, fade_system, field_setup_system, flash_system,
+    game_over_system, ghost_setup_system, ghost_system, hud_setup_system, lifetime_system,
+    line_system, mino_system, panel_setup_system, particle_system, result_system, scale_system,
+    score_system, shake_system, smooth_system, spawn_system, trail_system, trauma_system,
+    ui_scale_system, velocity_system,
 };
 use crate::adapter_bevy::core;
 use bevy::prelude::*;
@@ -14,7 +16,18 @@ impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(core::Plugin)
             .init_resource::<UiScale>()
-            .add_systems(Startup, (setup_system, setup_effects_system))
+            .insert_resource(ClearColor(BACKGROUND))
+            // 起動時の組み立て。作るものごとの system。
+            .add_systems(
+                Startup,
+                (
+                    camera_setup_system,
+                    field_setup_system,
+                    panel_setup_system,
+                    hud_setup_system,
+                    ghost_setup_system,
+                ),
+            )
             .configure_sets(
                 Update,
                 (Set::Sync, Set::Effect, Set::Animate)

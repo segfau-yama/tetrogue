@@ -89,6 +89,17 @@ mod components {
     use bevy::prelude::*;
 
     #[test]
+    fn look_reports_only_changes() {
+        use super::super::fixtures::mino_at;
+        use crate::adapter_bevy::core::models::mino::MinoKind;
+        use crate::adapter_bevy::gui::components::Look;
+        let mut look = Look::default();
+        assert!(look.update(mino_at(MinoKind::O, 20, 3)));
+        assert!(!look.update(mino_at(MinoKind::O, 20, 3)));
+        assert!(look.update(mino_at(MinoKind::O, 21, 3)));
+    }
+
+    #[test]
     fn smooth_remembers_the_previous_target_only_when_the_position_changes() {
         let a = Smooth::new(Vec3::ZERO, 1.0);
         let b = a.retargeted(Vec3::new(0.0, -800.0, 0.0), 1.0);

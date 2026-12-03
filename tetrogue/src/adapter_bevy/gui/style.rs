@@ -19,7 +19,11 @@ pub const HEADER: f32 = 56.0;
 const HOLD_BODY: f32 = 200.0;
 /// NEXT の1つ分の高さ。
 const SLOT: f32 = 120.0;
-/// 見出しと得点の文字の大きさ。
+/// 見出しの帯の、文字の左の余白(UI)。
+pub const HEADER_PADDING: f32 = 20.0;
+/// 得点の数字の大きさ。
+pub const SCORE_FONT: f32 = 60.0;
+/// 見出しの文字の大きさ。
 pub const FONT: f32 = 40.0;
 /// ゲームオーバーの文字の大きさ。
 pub const GAME_OVER_FONT: f32 = 80.0;
@@ -126,6 +130,11 @@ pub const TRAIL_MIN: f32 = 2.0 * CELL;
 pub const TRAIL_ALPHA: f32 = 0.35;
 pub const TRAIL_SECONDS: f32 = 0.3;
 
+/// 滑り: 目標に近づく速さ(1秒あたり。時定数は約 17 ミリ秒で、1マスは約 70 ミリ秒)、位置と大きさの、目標に合わせる許容。
+pub const SMOOTH_RATE: f32 = 60.0;
+pub const SMOOTH_EPSILON: f32 = 1.0;
+pub const SMOOTH_SCALE_EPSILON: f32 = 0.01;
+
 /// 画面の揺れ。ハードドロップ、消去ライン数(0〜4)、スピン、パーフェクトクリアで足す強さ。
 pub const HARD_DROP_TRAUMA: f32 = 0.25;
 pub const LINE_TRAUMA: [f32; 5] = [0.0, 0.2, 0.3, 0.45, 0.7];
@@ -137,9 +146,13 @@ pub const TRAUMA_DECAY: f32 = 1.2;
 pub const SHAKE_OFFSET: f32 = 40.0;
 /// 揺れの速さ(1秒あたりの周期の係数)。x と y で変える。
 pub const SHAKE_SPEED: Vec2 = Vec2::new(41.0, 57.0);
+/// 揺れの波形。2つ目の波の周期の比と、位相(x と y)。
+pub const SHAKE_DETUNE: Vec2 = Vec2::new(0.37, 0.41);
+pub const SHAKE_PHASE: Vec2 = Vec2::new(1.0, 2.0);
 
 /// 結果の文字の大きさ、色、秒数、消え始めるまでの寿命の割合。
 pub const RESULT_FONT: f32 = 44.0;
+pub const RESULT_ALPHA: f32 = 1.0;
 pub const RESULT_COLOR: Color = Color::srgb(1.0, 0.92, 0.5);
 pub const RESULT_SECONDS: f32 = 1.8;
 pub const RESULT_HOLD: f32 = 0.6;
@@ -152,3 +165,6 @@ pub const PARTICLE_SPEED: (f32, f32) = (200.0, 700.0);
 pub const PARTICLE_GRAVITY: f32 = 1600.0;
 pub const PARTICLE_ALPHA: f32 = 0.9;
 pub const PARTICLE_SECONDS: f32 = 0.7;
+/// 粒子が消え始めるまでの寿命の割合と、最後の大きさ(倍率)。
+pub const PARTICLE_FADE_HOLD: f32 = 0.3;
+pub const PARTICLE_END_SCALE: f32 = 0.3;

@@ -1,22 +1,18 @@
 //! 汎用の Component を動かす system。何の演出かは知らない(演出の Entity を作るのは `effects.rs`)。
 use crate::adapter_bevy::gui::components::{Fade, Lifetime, Scale, Smooth, Trauma, Velocity};
-use crate::adapter_bevy::gui::style::{SHAKE_OFFSET, SHAKE_SPEED, TRAUMA_DECAY};
+use crate::adapter_bevy::gui::style::{
+    SHAKE_DETUNE, SHAKE_OFFSET, SHAKE_PHASE, SHAKE_SPEED, SMOOTH_EPSILON, SMOOTH_RATE,
+    SMOOTH_SCALE_EPSILON, TRAUMA_DECAY,
+};
 use bevy::prelude::*;
-
-/// 目標に近づく速さ(1秒あたり)。時定数は約 17 ミリ秒で、1マス(80)の移動は約 70 ミリ秒で追いつく。
-const RATE: f32 = 60.0;
-/// 位置(world の長さ)の差がこれより小さければ、目標に合わせる。
-const EPSILON: f32 = 1.0;
-/// 大きさの差がこれより小さければ、目標に合わせる。
-const SCALE_EPSILON: f32 = 0.01;
 
 /// `Transform` の位置と大きさを、`Smooth` の目標に近づける。経過時間によらず、同じ軌道をたどる。
 pub fn smooth_system(time: Res<Time>, mut query: Query<(&Smooth, &mut Transform)>) {
-    let ratio = 1.0 - (-RATE * time.delta_secs()).exp();
+    let ratio = 1.0 - (-SMOOTH_RATE * time.delta_secs()).exp();
     for (smooth, mut transform) in &mut query {
         let delta = smooth.target() - transform.translation;
         if delta != Vec3::ZERO {
-            transform.translation = if delta.length() < EPSILON {
+            transform.translation = if delta.length() < SMOOTH_EPSILON {
                 smooth.target()
             } else {
                 transform.translation + delta * ratio
@@ -24,7 +20,7 @@ pub fn smooth_system(time: Res<Time>, mut query: Query<(&Smooth, &mut Transform)
         }
         let delta = smooth.scale() - transform.scale.x;
         if delta != 0.0 {
-            let scale = if delta.abs() < SCALE_EPSILON {
+            let scale = if delta.abs() < SMOOTH_SCALE_EPSILON {
                 smooth.scale()
             } else {
                 transform.scale.x + delta * ratio
@@ -85,8 +81,12 @@ pub fn trauma_system(time: Res<Time>, mut query: Query<(&mut Trauma, &mut Transf
         let strength = trauma.value().powi(2) * SHAKE_OFFSET;
         let t = time.elapsed_secs();
         let offset = Vec2::new(
-            ((t * SHAKE_SPEED.x).sin() + (t * SHAKE_SPEED.x * 0.37 + 1.0).sin()) / 2.0,
-            ((t * SHAKE_SPEED.y).sin() + (t * SHAKE_SPEED.y * 0.41 + 2.0).sin()) / 2.0,
+            ((t * SHAKE_SPEED.x).sin()
+                + (t * SHAKE_SPEED.x * SHAKE_DETUNE.x + SHAKE_PHASE.x).sin())
+                / 2.0,
+            ((t * SHAKE_SPEED.y).sin()
+                + (t * SHAKE_SPEED.y * SHAKE_DETUNE.y + SHAKE_PHASE.y).sin())
+                / 2.0,
         ) * strength;
         if transform.translation.truncate() != offset {
             transform.translation.x = offset.x;
