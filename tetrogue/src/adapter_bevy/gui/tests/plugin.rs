@@ -1,6 +1,7 @@
 //! プラグイン全体を、手で進めた時間とキーで動かす。
-use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
+use super::fixtures::held;
+use crate::adapter_bevy::core::models::board::Board;
+use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
 use crate::adapter_bevy::gui::GuiPlugin;
 use crate::adapter_bevy::gui::config::{ControlConfig, HandlingConfig};
@@ -9,7 +10,6 @@ use crate::adapter_bevy::gui::models::{
 };
 use crate::adapter_bevy::gui::services::GuiServices;
 use crate::adapter_bevy::gui::systems::{hard_drop_pressed, hold_not_pressed, hold_pressed};
-use crate::tetris_core::services::placement::PlacementService;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -70,7 +70,7 @@ fn is_locked(app: &mut App) -> bool {
         .cells
         .iter()
         .flatten()
-        .any(|&cell| cell != Cell::Empty)
+        .any(|&cell| cell != Complex::ZERO)
 }
 
 /// 左右のどちらかに1マス動かす更新と、キーを離す更新の1組(合わせて400ms)。
@@ -146,7 +146,7 @@ fn soft_drop_is_faster_and_infinite_does_not_lock() {
             .cells
             .iter()
             .flatten()
-            .all(|&cell| cell == Cell::Empty)
+            .all(|&cell| cell == Complex::ZERO)
     );
     // 着地してから500msが過ぎると、固定される。
     frame(&mut app, 200, &[], &[]);
@@ -223,7 +223,7 @@ fn random_play_never_panics_and_keeps_invariants() {
                 .query::<(&GuiBoard, &GuiMino, &GuiNext, Has<GuiGameOver>)>()
                 .single(world)
                 .unwrap();
-            assert!(next.0.0.len() >= 7, "seed {seed} step {step}");
+            assert!(next.0.len() >= 7, "seed {seed} step {step}");
             if game_over {
                 break;
             }
@@ -252,13 +252,7 @@ fn hold_pressed_frame_only_holds() {
         .query::<(&GuiBoard, &GuiMino, &GuiHold)>()
         .single(world)
         .unwrap();
-    assert_eq!(
-        hold.0,
-        Hold {
-            kind: Some(MinoKind::T),
-            used: true
-        }
-    );
+    assert_eq!(hold.0, held(MinoKind::T, true));
     // ハードドロップは行われず、新しいミノは回っていない。
     assert_eq!(board.0, empty);
     assert_eq!(mino.0.direction, Direction::North);

@@ -1,40 +1,28 @@
-use super::fixtures::{changes, dcd_handling, press, setup, shift, state, t_at};
+use super::fixtures::{QUEUE, changes, dcd_handling, held, next, press, setup, shift, state, t_at};
 use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::hold::Hold;
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
 use crate::adapter_bevy::gui::models::GuiShift;
 use crate::adapter_bevy::gui::systems::*;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::input::keyboard::KeyCode;
-use bevy::prelude::*;
 
 #[test]
 fn hold_ignores_other_operations() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(5, 3), None, false);
     press(&mut world, &[KeyCode::KeyL, KeyCode::KeyK, KeyCode::KeyW]);
     schedule.run(&mut world);
-    let (board, mino, next, hold) = state(&mut world);
+    let (board, mino, queue, hold) = state(&mut world);
     assert_eq!(mino.0, Mino::new(MinoKind::I, Index { i: 1, j: 3 }));
-    assert_eq!(next.0, Next(vec![MinoKind::O, MinoKind::T]));
-    assert_eq!(
-        hold.0,
-        Hold {
-            kind: Some(MinoKind::T),
-            used: true
-        }
-    );
+    assert_eq!(queue.0, next(&QUEUE[1..]));
+    // 入れたミノは出現位置に戻り、固定するまでホールドできない。
+    assert_eq!(hold.0, held(MinoKind::T, true));
     // ハードドロップは行われず、盤面は空のまま。
     assert_eq!(board.0, Board::new(10, 20, 2));
 }
 
 #[test]
-fn used_hold_changes_nothing_and_skips_other_operations() {
-    let used = Hold {
-        kind: Some(MinoKind::O),
-        used: true,
-    };
-    let (mut world, mut schedule) = setup(t_at(5, 3), used, false);
+fn locked_hold_changes_nothing_and_skips_other_operations() {
+    let (mut world, mut schedule) = setup(t_at(5, 3), held(MinoKind::O, true), false);
     schedule.run(&mut world);
     let before = state(&mut world);
     press(&mut world, &[KeyCode::KeyL, KeyCode::KeyK, KeyCode::KeyW]);
@@ -46,7 +34,7 @@ fn used_hold_changes_nothing_and_skips_other_operations() {
 #[test]
 fn hold_and_hard_drop_cut_shift() {
     for key in [KeyCode::KeyL, KeyCode::KeyW] {
-        let (mut world, _) = setup(t_at(5, 3), Hold::default(), false);
+        let (mut world, _) = setup(t_at(5, 3), None, false);
         let (handling, started) = dcd_handling();
         world.insert_resource(handling);
         *world
@@ -65,13 +53,9 @@ fn hold_and_hard_drop_cut_shift() {
 }
 
 #[test]
-fn used_hold_does_not_cut_shift() {
-    let used = Hold {
-        kind: Some(MinoKind::O),
-        used: true,
-    };
+fn locked_hold_does_not_cut_shift() {
     let (handling, started) = dcd_handling();
-    for (hold, cut) in [(used, false), (Hold::default(), true)] {
+    for (hold, cut) in [(held(MinoKind::O, true), false), (None, true)] {
         let (mut world, _) = setup(t_at(5, 3), hold, false);
         world.insert_resource(handling.clone());
         *world
@@ -80,7 +64,7 @@ fn used_hold_does_not_cut_shift() {
             .unwrap() = started;
         press(&mut world, &[KeyCode::KeyL]);
         world.run_system_once(hold_system).unwrap();
-        // 使用済みのホールドでは変わらず、ホールドできるときは止まる。
+        // ホールドできないときは変わらず、ホールドできるときは止まる。
         assert_eq!(shift(&mut world) != started, cut);
     }
 }

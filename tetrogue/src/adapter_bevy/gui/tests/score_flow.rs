@@ -1,14 +1,12 @@
 //! 判定と加点を、実際の system を通して確かめる。プラグイン全体を、手で進めた時間とキーで動かす。
 use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
-use crate::adapter_bevy::core::models::last_operation::LastOperation;
+use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::score::{Chain, Score};
-use crate::adapter_bevy::core::models::spin::TSpin;
+use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::gui::GuiPlugin;
 use crate::adapter_bevy::gui::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::adapter_bevy::gui::models::{
-    GuiBoard, GuiChain, GuiHold, GuiLocked, GuiMino, GuiNext, GuiOperation, GuiScore, GuiStats,
+    GuiBoard, GuiHold, GuiLocked, GuiMino, GuiNext, GuiScore, GuiStats,
 };
 use crate::adapter_bevy::gui::plugin::GuiSet;
 use bevy::input::keyboard::KeyCode;
@@ -59,13 +57,15 @@ fn until_the_next_fall(app: &mut App, pressed: &[KeyCode]) {
     frame(app, 110, pressed, &[]);
 }
 
-fn set_operation(app: &mut App, operation: LastOperation) {
+/// 直前の操作が回転だったことにする(回転する前の向きは北)。
+fn set_rotated(app: &mut App) {
     let world = app.world_mut();
     world
-        .query::<&mut GuiOperation>()
+        .query::<&mut GuiMino>()
         .single_mut(world)
         .unwrap()
-        .0 = operation;
+        .0
+        .last_rotation = Some(Direction::North);
 }
 
 fn control() -> ControlConfig {
@@ -82,9 +82,15 @@ fn set_mino(app: &mut App, mino: Mino) {
     world.query::<&mut GuiMino>().single_mut(world).unwrap().0 = mino;
 }
 
-fn set_chain(app: &mut App, chain: Chain) {
+/// Back-to-Back と、消去が続いた回数を設定する。
+fn set_chain(app: &mut App, back_to_back: bool, combo: u32) {
     let world = app.world_mut();
-    world.query::<&mut GuiChain>().single_mut(world).unwrap().0 = chain;
+    let mut score = world.query::<&mut GuiScore>().single_mut(world).unwrap();
+    score.0 = ScoreBoard {
+        back_to_back,
+        combo,
+        ..score.0
+    };
 }
 
 fn mino(app: &mut App) -> Mino {
@@ -94,17 +100,19 @@ fn mino(app: &mut App) -> Mino {
 
 fn score(app: &mut App) -> u64 {
     let world = app.world_mut();
-    world.query::<&GuiScore>().single(world).unwrap().0.0
+    world.query::<&GuiScore>().single(world).unwrap().0.score
 }
 
-fn chain(app: &mut App) -> Chain {
+/// (Back-to-Back, 消去が続いた回数)。
+fn chain(app: &mut App) -> (bool, u32) {
     let world = app.world_mut();
-    world.query::<&GuiChain>().single(world).unwrap().0
+    let score = world.query::<&GuiScore>().single(world).unwrap().0;
+    (score.back_to_back, score.combo)
 }
 
-fn operation(app: &mut App) -> LastOperation {
-    let world = app.world_mut();
-    world.query::<&GuiOperation>().single(world).unwrap().0
+/// 直前の操作が回転だったとき、回転する前の向き。
+fn rotation(app: &mut App) -> Option<Direction> {
+    mino(app).last_rotation
 }
 
 fn pieces(app: &mut App) -> u32 {
@@ -131,9 +139,9 @@ fn board_with(filled: &[Index]) -> Board {
                         i: i as i32,
                         j: j as i32,
                     }) {
-                        Cell::Mino(MinoKind::Z)
+                        Complex::from(Cell::Mino(MinoKind::Z))
                     } else {
-                        Cell::Empty
+                        Complex::ZERO
                     }
                 })
                 .collect()
@@ -163,9 +171,8 @@ fn quad_perfect_board() -> Board {
 /// 左端の列に立てた I(East の I は列 `j + 2` を使う)。
 fn vertical_i() -> Mino {
     Mino {
-        kind: MinoKind::I,
-        index: Index { i: 10, j: -2 },
         direction: Direction::East,
+        ..Mino::new(MinoKind::I, Index { i: 10, j: -2 })
     }
 }
 
@@ -178,14 +185,13 @@ fn plain_drop() -> (Board, Mino) {
     )
 }
 
-/// T-Spin Triple の盤面。North の T (8, 4) を時計回りに回すと、5 番目の候補で East の (10, 3) に入る。
+/// スピン Triple の盤面。North の T (8, 4) を時計回りに回すと、5 番目の候補で East の (10, 3) に入る。
 /// 10〜12 行目は、T のマス以外すべて埋まっている。ほかの行は、揃わないように左端を空けておく。
 fn triple_board() -> Board {
     let start = Mino::new(MinoKind::T, Index { i: 8, j: 4 }).cells();
     let goal = Mino {
-        kind: MinoKind::T,
-        index: Index { i: 10, j: 3 },
         direction: Direction::East,
+        ..Mino::new(MinoKind::T, Index { i: 10, j: 3 })
     }
     .cells();
     let open: Vec<Index> = start
@@ -339,7 +345,7 @@ fn soft_drop_points_are_counted_once_when_the_lock_happens_in_the_same_update() 
     assert_eq!(score(&mut app), 18);
 }
 
-// --- T-Spin と、最後の操作 ---
+// --- スピンと、最後の操作 ---
 
 #[test]
 fn real_srs_t_spin_triple_through_the_systems() {
@@ -350,34 +356,24 @@ fn real_srs_t_spin_triple_through_the_systems() {
     assert_eq!(
         mino(&mut app),
         Mino {
-            kind: MinoKind::T,
-            index: Index { i: 10, j: 3 },
             direction: Direction::East,
+            last_rotation: Some(Direction::North),
+            ..Mino::new(MinoKind::T, Index { i: 10, j: 3 })
         }
-    );
-    assert_eq!(
-        operation(&mut app),
-        LastOperation::Rotation { fifth_kick: true }
     );
     // 0 マスのハードドロップでは、記録は消えない。
     frame(&mut app, 16, &[control().hard_drop[0]], &[]);
     let locks = locks(&app);
     assert_eq!(locks.len(), 1);
     let result = locks[0].result;
-    assert_eq!((result.spin, result.lines), (TSpin::Full, 3));
+    assert_eq!((result.spin, result.lines), (true, 3));
     assert_eq!(locks[0].rows, [10, 11, 12]);
     assert_eq!(result.points, 1600);
     assert!(!result.back_to_back && !result.perfect_clear);
     assert_eq!(score(&mut app), 1600);
     // 次のミノが出て、記録は消える。
-    assert_eq!(operation(&mut app), LastOperation::None);
-    assert_eq!(
-        chain(&mut app),
-        Chain {
-            back_to_back: true,
-            combo: 1
-        }
-    );
+    assert_eq!(rotation(&mut app), None);
+    assert_eq!(chain(&mut app), (true, 1));
 }
 
 #[test]
@@ -388,19 +384,17 @@ fn rotation_and_fall_in_the_same_update_clear_the_record() {
     // 回転して、同じ更新で自然落下する(1 秒たまる)。
     until_the_next_fall(&mut app, &[control().rotate_cw[0]]);
     assert_eq!(mino(&mut app).index.i, 6);
-    assert_eq!(operation(&mut app), LastOperation::None);
+    assert_eq!(rotation(&mut app), None);
     // 回転だけなら、記録が残る。
     frame(&mut app, 16, &[control().rotate_cw[0]], &[]);
-    assert_eq!(
-        operation(&mut app),
-        LastOperation::Rotation { fifth_kick: false }
-    );
+    // 最初の回転で東向きになっているので、回転する前の向きは東。
+    assert_eq!(rotation(&mut app), Some(Direction::East));
 }
 
 #[test]
 fn a_fall_after_a_rotation_removes_the_spin_from_the_lock() {
     // 床に接した T を回してから、同じ更新ではなく、あとの更新で落ちて固定された場合と、
-    // 回転と同じ更新で落ちて固定された場合は、どちらも T-Spin にならない。
+    // 回転と同じ更新で落ちて固定された場合は、どちらもスピンにならない。
     let mut app = app();
     app.insert_resource(HandlingConfig {
         sdf: 0.0,
@@ -417,32 +411,24 @@ fn a_fall_after_a_rotation_removes_the_spin_from_the_lock() {
     (0..60).for_each(|_| frame(&mut app, 16, &[], &[]));
     let locks = locks(&app);
     assert_eq!(locks.len(), 1);
-    assert_eq!(locks[0].result.spin, TSpin::None);
+    assert!(!locks[0].result.spin);
 }
 
 #[test]
 fn shifting_clears_the_record_and_a_failed_shift_keeps_it() {
-    let rotated = LastOperation::Rotation { fifth_kick: false };
     let mut app = app();
     set_board(&mut app, board_with(&[]));
     set_mino(&mut app, Mino::new(MinoKind::T, Index { i: 5, j: 3 }));
-    set_operation(&mut app, rotated);
+    set_rotated(&mut app);
     frame(&mut app, 16, &[control().shift_right[0]], &[]);
     assert_eq!(mino(&mut app).index.j, 4);
-    assert_eq!(operation(&mut app), LastOperation::None);
+    assert_eq!(rotation(&mut app), None);
     // 左の壁に接した、East の T(j = -1)は、左に動けない。記録は残る。
-    set_mino(
-        &mut app,
-        Mino {
-            kind: MinoKind::T,
-            index: Index { i: 5, j: -1 },
-            direction: Direction::East,
-        },
-    );
-    set_operation(&mut app, rotated);
+    set_mino(&mut app, east_t_at(5));
+    set_rotated(&mut app);
     frame(&mut app, 16, &[control().shift_left[0]], &[]);
     assert_eq!(mino(&mut app).index.j, -1);
-    assert_eq!(operation(&mut app), rotated);
+    assert_eq!(rotation(&mut app), Some(Direction::North));
 }
 
 #[test]
@@ -451,13 +437,13 @@ fn a_failed_rotation_keeps_the_record() {
     set_board(&mut app, triple_board());
     set_mino(&mut app, triple_start());
     frame(&mut app, 16, &[control().rotate_cw[0]], &[]);
-    let after_kick = operation(&mut app);
-    assert_eq!(after_kick, LastOperation::Rotation { fifth_kick: true });
+    let after_kick = rotation(&mut app);
+    assert_eq!(after_kick, Some(Direction::North));
     // 時計回りに続けても、どの候補も置けず、回転できない。
     let before = mino(&mut app);
     frame(&mut app, 16, &[control().rotate_cw[0]], &[]);
     assert_eq!(mino(&mut app), before);
-    assert_eq!(operation(&mut app), after_kick);
+    assert_eq!(rotation(&mut app), after_kick);
 }
 
 #[test]
@@ -472,10 +458,7 @@ fn several_rotations_in_one_update_are_recorded_one_by_one() {
         &[control().rotate_cw[0], control().rotate_half[0]],
         &[],
     );
-    assert_eq!(
-        operation(&mut app),
-        LastOperation::Rotation { fifth_kick: true }
-    );
+    assert_eq!(rotation(&mut app), Some(Direction::North));
 }
 
 #[test]
@@ -483,16 +466,12 @@ fn hold_clears_the_record_and_does_not_touch_the_score_or_the_chain() {
     let mut app = app();
     set_board(&mut app, board_with(&[]));
     set_mino(&mut app, Mino::new(MinoKind::T, Index { i: 5, j: 3 }));
-    let state = Chain {
-        back_to_back: true,
-        combo: 3,
-    };
-    set_chain(&mut app, state);
+    set_chain(&mut app, true, 3);
     frame(&mut app, 16, &[control().rotate_cw[0]], &[]);
-    assert_ne!(operation(&mut app), LastOperation::None);
+    assert_ne!(rotation(&mut app), None);
     frame(&mut app, 16, &[control().hold[0]], &[]);
-    assert_eq!(operation(&mut app), LastOperation::None);
-    assert_eq!(chain(&mut app), state);
+    assert_eq!(rotation(&mut app), None);
+    assert_eq!(chain(&mut app), (true, 3));
     assert_eq!(score(&mut app), 0);
     assert!(locks(&app).is_empty());
 }
@@ -530,19 +509,13 @@ fn ren_survives_a_hold_and_ends_with_a_lock_without_clearing() {
     let mut app = app();
     quad(&mut app);
     frame(&mut app, 16, &[control().hold[0]], &[]);
-    assert_eq!(chain(&mut app).combo, 1);
+    assert_eq!(chain(&mut app).1, 1);
     // 消去のない固定で途切れる。Back-to-Back は続く。
     let (board, o) = plain_drop();
     set_board(&mut app, board);
     set_mino(&mut app, o);
     frame(&mut app, 16, &[control().hard_drop[0]], &[]);
-    assert_eq!(
-        chain(&mut app),
-        Chain {
-            back_to_back: true,
-            combo: 0
-        }
-    );
+    assert_eq!(chain(&mut app), (true, 0));
     // 続けて Quad を消すと、倍率が付き、REN は 0。
     quad(&mut app);
     let locks = locks(&app);
@@ -588,13 +561,7 @@ fn a_perfect_clear_is_reported_and_scored() {
 #[test]
 fn back_to_back_quad_perfect_clear_scores_4400_through_the_systems() {
     let mut app = app();
-    set_chain(
-        &mut app,
-        Chain {
-            back_to_back: true,
-            combo: 0,
-        },
-    );
+    set_chain(&mut app, true, 0);
     set_board(&mut app, quad_perfect_board());
     set_mino(&mut app, vertical_i());
     frame(&mut app, 16, &[control().hard_drop[0]], &[]);
@@ -607,19 +574,19 @@ fn back_to_back_quad_perfect_clear_scores_4400_through_the_systems() {
 }
 
 #[test]
-fn score_and_chain_are_written_back_only_when_they_change() {
+fn score_board_is_written_back_only_when_it_changes() {
     let mut app = app();
     app.update();
     let world = app.world_mut();
     let changed = world
-        .query_filtered::<(), Or<(Changed<GuiScore>, Changed<GuiChain>)>>()
+        .query_filtered::<(), Changed<GuiScore>>()
         .iter(world)
         .count();
     // 起動直後の 1 回を除いて、何もなければ変わらない。
     frame(&mut app, 16, &[], &[]);
     let world = app.world_mut();
     let after = world
-        .query_filtered::<(), Or<(Changed<GuiScore>, Changed<GuiChain>)>>()
+        .query_filtered::<(), Changed<GuiScore>>()
         .iter(world)
         .count();
     assert!(changed <= 1);
@@ -630,73 +597,81 @@ fn score_and_chain_are_written_back_only_when_they_change() {
 fn game_state_types_have_the_defaults_at_start() {
     let mut app = app();
     assert_eq!(score(&mut app), 0);
-    assert_eq!(chain(&mut app), Chain::default());
-    assert_eq!(operation(&mut app), LastOperation::None);
+    assert_eq!(chain(&mut app), (false, 0));
+    assert_eq!(rotation(&mut app), None);
     let world = app.world_mut();
     assert_eq!(
         world.query::<&GuiScore>().single(world).unwrap().0,
-        Score(0)
+        ScoreBoard::default()
     );
-    assert_eq!(
-        world.query::<&GuiHold>().single(world).unwrap().0,
-        Hold::default()
-    );
+    assert_eq!(world.query::<&GuiHold>().single(world).unwrap().0, None);
     assert!(world.query::<&GuiNext>().single(world).is_ok());
 }
 
-/// 左の壁に沿って落ちる East の T。(19, -1) に着地すると、左の 2 つの角は壁、右下の角は (21, 1) のブロックで、
-/// 角が 3 つ埋まる。前側(右上・右下)は右下だけなので、Mini になる。
+/// 左の壁に沿って落ちる East の T。(19, -1) に着地すると、左は壁、右は (21, 1) のブロック、下は床、
+/// 上は (18, 0) のブロックで、上下左右のどこにも動けない。
 fn wall_slot() -> Board {
-    board_with(&[Index { i: 21, j: 1 }])
+    board_with(&[Index { i: 21, j: 1 }, Index { i: 18, j: 0 }])
 }
 
 fn east_t_at(i: i32) -> Mino {
     Mino {
-        kind: MinoKind::T,
-        index: Index { i, j: -1 },
         direction: Direction::East,
+        ..Mino::new(MinoKind::T, Index { i, j: -1 })
     }
 }
 
 #[test]
 fn hard_drop_of_zero_cells_keeps_the_spin_and_one_or_more_cells_clear_it() {
-    let rotated = LastOperation::Rotation { fifth_kick: false };
-    // 0 マス: 回転のあとそのまま固定すると、T-Spin Mini。
+    // 0 マス: 回転のあとそのまま固定すると、スピン(動けないので)。
     let mut app = app();
     set_board(&mut app, wall_slot());
     set_mino(&mut app, east_t_at(19));
-    set_operation(&mut app, rotated);
+    set_rotated(&mut app);
     frame(&mut app, 16, &[control().hard_drop[0]], &[]);
     let locks = locks(&app);
-    assert_eq!(locks[0].result.spin, TSpin::Mini);
-    assert_eq!(locks[0].result.points, 100);
-    assert_eq!(score(&mut app), 100);
-    // 1 マス以上: 同じ位置に固定されても、落ちたので T-Spin ではない。
+    assert!(locks[0].result.spin);
+    assert_eq!(locks[0].landed.last_rotation, Some(Direction::North));
+    // 消去のないスピンは 400 点。
+    assert_eq!(locks[0].result.points, 400);
+    assert_eq!(score(&mut app), 400);
+    // 1 マス以上: 落ちたので、回転の記録が消え、スピンではない。
     let mut app = self::app();
-    set_board(&mut app, wall_slot());
-    set_mino(&mut app, east_t_at(14));
-    set_operation(&mut app, rotated);
+    set_board(&mut app, board_with(&[]));
+    set_mino(&mut app, Mino::new(MinoKind::T, Index { i: 14, j: 3 }));
+    set_rotated(&mut app);
     frame(&mut app, 16, &[control().hard_drop[0]], &[]);
     let locks = self::locks(&app);
-    assert_eq!(locks[0].landed.index.i, 19);
-    assert_eq!(locks[0].result.spin, TSpin::None);
-    assert_eq!(score(&mut app), 2 * 5);
+    assert_eq!(locks[0].landed.index.i, 20);
+    assert_eq!(locks[0].landed.last_rotation, None);
+    assert!(!locks[0].result.spin);
+    assert_eq!(score(&mut app), 2 * 6);
+}
+
+#[test]
+fn spin_needs_the_mino_to_be_unable_to_move() {
+    // 回転のあとでも、上下左右のどこかに動けるなら、スピンではない。
+    let mut app = app();
+    set_board(&mut app, board_with(&[Index { i: 21, j: 1 }]));
+    set_mino(&mut app, east_t_at(19));
+    set_rotated(&mut app);
+    frame(&mut app, 16, &[control().hard_drop[0]], &[]);
+    assert!(!locks(&app)[0].result.spin);
 }
 
 #[test]
 fn time_passing_while_grounded_keeps_the_record() {
-    let rotated = LastOperation::Rotation { fifth_kick: false };
     let mut app = app();
     set_board(&mut app, wall_slot());
     set_mino(&mut app, east_t_at(19));
-    set_operation(&mut app, rotated);
+    set_rotated(&mut app);
     // 猶予(500ms)より短い間、接地したまま時間が過ぎる。
     (0..20).for_each(|_| frame(&mut app, 16, &[], &[]));
     assert!(locks(&app).is_empty());
-    assert_eq!(operation(&mut app), rotated);
-    // 猶予が過ぎて固定されると、T-Spin として数える。
+    assert_eq!(rotation(&mut app), Some(Direction::North));
+    // 猶予が過ぎて固定されると、スピンとして数える。
     (0..20).for_each(|_| frame(&mut app, 16, &[], &[]));
     let locks = locks(&app);
     assert_eq!(locks.len(), 1);
-    assert_eq!(locks[0].result.spin, TSpin::Mini);
+    assert!(locks[0].result.spin);
 }

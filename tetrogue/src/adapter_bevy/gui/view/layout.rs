@@ -211,7 +211,7 @@ pub fn clear_label_point(config: &BoardConfig) -> Vec2 {
 /// 消去の文字の行のうち、`clear_label_point`(SINGLE〜QUAD)の上下に並べるもの。上から順に、Spin、(SINGLE〜QUAD)、BackToBack、Ren。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResultRow {
-    /// T-SPIN / T-SPIN MINI。
+    /// SPIN。
     Spin,
     /// BACK-TO-BACK。
     BackToBack,
@@ -252,7 +252,7 @@ pub fn perfect_clear_point() -> Vec2 {
     Vec2::ZERO
 }
 
-/// T の中心(`Mino::index` の (i+1, j+1))のマスの中心。隠し行なら `None`。T-Spin の光の中心。
+/// ミノの中心(`Mino::index` の (i+1, j+1))のマスの中心。隠し行なら `None`。スピンの光の中心。
 pub fn spin_center(config: &BoardConfig, mino: &Mino) -> Option<Vec2> {
     cell_center(
         config,

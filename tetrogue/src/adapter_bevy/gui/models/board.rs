@@ -1,5 +1,5 @@
 use crate::adapter_bevy::core::models::board::Board;
-use crate::tetris_core::models::board::BoardService;
+use crate::tetris_core::models::board::BoardModel;
 use bevy::prelude::{Component, Deref};
 
 /// 盤面。
@@ -12,8 +12,22 @@ impl From<Board> for GuiBoard {
     }
 }
 
-impl BoardService for GuiBoard {
-    fn clear_lines(self) -> Self {
-        Self(self.0.clear_lines())
+impl BoardModel for GuiBoard {
+    type Board = GuiBoard;
+
+    fn add_line(board: GuiBoard) -> GuiBoard {
+        Self(<Board as BoardModel>::add_line(board.0))
+    }
+
+    fn clear_line(board: GuiBoard) -> GuiBoard {
+        Self(<Board as BoardModel>::clear_line(board.0))
+    }
+
+    fn check_top_out(board: &GuiBoard) -> bool {
+        <Board as BoardModel>::check_top_out(&board.0)
+    }
+
+    fn check_perfect_clear(board: &GuiBoard) -> bool {
+        <Board as BoardModel>::check_perfect_clear(&board.0)
     }
 }

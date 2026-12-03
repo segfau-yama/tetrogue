@@ -1,8 +1,6 @@
 //! 見出しの帯と統計の文字。ウィンドウも GPU も使わず、World と Schedule で動かす。
-use super::fixtures::{board, config, t_at};
-use crate::adapter_bevy::core::models::hold::Hold;
+use super::fixtures::{board, config, next as queue, t_at};
 use crate::adapter_bevy::core::models::mino::MinoKind;
-use crate::adapter_bevy::core::models::next::Next;
 use crate::adapter_bevy::gui::models::{GuiBoard, GuiHold, GuiMino, GuiNext, GuiStats};
 use crate::adapter_bevy::gui::systems::{
     game_over_view_system, hold_view_system, locked_view_system, mino_view_system,
@@ -365,8 +363,8 @@ fn view_world() -> (World, Schedule, Entity) {
         .spawn((
             GuiBoard(board()),
             GuiMino(t_at(5, 3)),
-            GuiNext(Next(vec![MinoKind::I, MinoKind::O, MinoKind::S])),
-            GuiHold(Hold::default()),
+            GuiNext(queue(&[MinoKind::I, MinoKind::O, MinoKind::S])),
+            GuiHold(None),
         ))
         .id();
     world.run_system_once(setup_text_view_system).unwrap();

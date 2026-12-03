@@ -2,14 +2,13 @@
 mod gravity;
 mod gui_services;
 mod hold;
-mod placement;
 mod rotation;
-mod spawn;
 pub mod stats;
 mod turn;
 
 pub use gravity::fall;
 pub use gui_services::GuiServices;
 pub use rotation::{GuiRotationService, RotationRuleService};
+#[cfg(test)]
 pub use stats::lock_result;
-pub use turn::finish_turn;
+pub use turn::{FinishedTurn, finish_turn};

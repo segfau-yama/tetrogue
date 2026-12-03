@@ -3,7 +3,6 @@ use super::effect::*;
 use super::layout::CELL;
 use super::text::fit_font;
 use crate::adapter_bevy::core::models::mino::{Index, Mino};
-use crate::adapter_bevy::core::models::spin::TSpin;
 use bevy::prelude::Vec2;
 
 /// `age` 秒が `seconds` 秒のうちどこまでかを、0〜1 で返す。長いフレームでも 1 を超えない。
@@ -69,10 +68,10 @@ pub enum EffectKind {
     ClearBar,
     /// 消えるときの粒。`velocity` は初速(ワールド座標/秒、y は上が正)。
     Particle { velocity: Vec2 },
-    /// T-Spin の枠の1辺。`direction` は T の中心から見た向き(軸に沿った単位ベクトル)。
-    /// `strength` は演出の強さ(通常の T-Spin が 1、Mini はそれより小さい)。
+    /// スピンの枠の1辺。`direction` は ミノの中心から見た向き(軸に沿った単位ベクトル)。
+    /// `strength` は演出の強さ(スピンが 1)。
     SpinFrame { direction: Vec2, strength: f32 },
-    /// T-Spin の中心の光。
+    /// スピンの中心の光。
     SpinGlow { strength: f32 },
 }
 
@@ -214,7 +213,7 @@ pub fn clear_text_style(age: f32) -> Option<(f32, f32)> {
     })
 }
 
-/// T-Spin の枠の4辺の、(最初の中心、大きさ、向き)。`center` は T の中心。
+/// スピンの枠の4辺の、(最初の中心、大きさ、向き)。`center` は ミノの中心。
 /// 向きは軸に沿った単位ベクトルで、`EffectKind::SpinFrame` の `direction` に使う。
 pub fn spin_frame_bars(center: Vec2) -> [(Vec2, Vec2, Vec2); 4] {
     let long = 2.0 * SPIN_FRAME_START + SPIN_FRAME_THICKNESS;
@@ -228,25 +227,17 @@ pub fn spin_frame_bars(center: Vec2) -> [(Vec2, Vec2, Vec2); 4] {
     })
 }
 
-/// T-Spin の演出の強さ。通常が 1、Mini はそれより小さい。T-Spin でなければ 0。
-pub fn spin_strength(spin: TSpin) -> f32 {
-    match spin {
-        TSpin::None => 0.0,
-        TSpin::Mini => SPIN_MINI_STRENGTH,
-        TSpin::Full => 1.0,
-    }
+/// スピンの演出の強さ。スピンなら 1、スピンでなければ 0。
+pub fn spin_strength(spin: bool) -> f32 {
+    if spin { 1.0 } else { 0.0 }
 }
 
-/// T-Spin で飛ばす粒の数。Mini は少ない。
-pub fn spin_particle_count(spin: TSpin) -> usize {
-    match spin {
-        TSpin::None => 0,
-        TSpin::Mini => SPIN_MINI_PARTICLES,
-        TSpin::Full => SPIN_PARTICLES,
-    }
+/// スピンで飛ばす粒の数。スピンでなければ 0。
+pub fn spin_particle_count(spin: bool) -> usize {
+    if spin { SPIN_PARTICLES } else { 0 }
 }
 
-/// T-Spin の `count` 個の粒のうち `n` 番目の初速。中心から、全方向へ均等に近く散る。
+/// スピンの `count` 個の粒のうち `n` 番目の初速。中心から、全方向へ均等に近く散る。
 pub fn spin_particle_launch(n: usize, count: usize) -> Vec2 {
     let seed = (n as u32).wrapping_mul(8).wrapping_add(1000);
     let angle = std::f32::consts::TAU * (n as f32 + hash_unit(seed)) / count.max(1) as f32;
@@ -268,13 +259,9 @@ pub fn perfect_clear_particle_launch(n: usize, width: f32) -> (Vec2, Vec2) {
     )
 }
 
-/// T-Spin の文字。T-Spin でなければ `None`。
-pub fn spin_label(spin: TSpin) -> Option<&'static str> {
-    match spin {
-        TSpin::None => None,
-        TSpin::Mini => Some("T-SPIN MINI"),
-        TSpin::Full => Some("T-SPIN"),
-    }
+/// スピンの文字。スピンでなければ `None`。
+pub fn spin_label(spin: bool) -> Option<&'static str> {
+    spin.then_some("SPIN")
 }
 
 /// Back-to-Back の文字。

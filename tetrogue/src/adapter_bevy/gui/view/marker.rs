@@ -113,7 +113,7 @@ pub struct ClearText {
     pub lines: usize,
 }
 
-/// T-SPIN / T-SPIN MINI の文字。`ClearText` と同じ寿命で、続けて演出が起きたら置き換える。
+/// SPIN の文字。`ClearText` と同じ寿命で、続けて演出が起きたら置き換える。
 #[derive(Component)]
 pub struct SpinText;
 

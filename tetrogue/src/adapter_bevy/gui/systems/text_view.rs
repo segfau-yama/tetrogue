@@ -49,7 +49,7 @@ pub fn setup_text_view_system(mut commands: Commands, config: Res<BoardConfig>) 
     }
 
     // スコア。盤面の右で、NEXT の下の空いたところに、盤面側に左寄せで置く。
-    let score = GuiScore::default().0.0;
+    let score = GuiScore::default().0.score;
     let font = score_font(score);
     commands.spawn((
         ScoreLabel,
@@ -152,9 +152,9 @@ pub fn score_view_system(
     >,
 ) {
     let (text, font, spacing, transform) = &mut *value;
-    let new = format_score(score.0.0);
+    let new = format_score(score.0.score);
     if text.as_str() != new {
-        let size = score_font(score.0.0);
+        let size = score_font(score.0.score);
         text.0 = new;
         **font = text_font(size);
         **spacing = letter_spacing(score_spacing(size));

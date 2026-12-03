@@ -92,7 +92,7 @@ pub fn clear_text_color(lines: usize) -> Color {
     }
 }
 
-/// T-SPIN の文字と光の色。T ミノの色。
+/// スピンの文字と光の色。T ミノの色。
 pub fn spin_color() -> Color {
     mino_color(MinoKind::T)
 }

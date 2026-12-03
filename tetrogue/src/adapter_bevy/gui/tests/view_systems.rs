@@ -1,9 +1,8 @@
 //! 描画の system を、ウィンドウも GPU も使わずに、World と Schedule で動かす。
-use super::fixtures::{board, config, t_at};
+use super::fixtures::{board, config, held, next as queue, t_at};
 use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
+use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::{Index, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
 use crate::adapter_bevy::gui::models::{GuiBoard, GuiGameOver, GuiHold, GuiMino, GuiNext};
 use crate::adapter_bevy::gui::systems::{
     game_over_view_system, hold_view_system, locked_view_system, mino_view_system, next_view_system,
@@ -25,8 +24,8 @@ fn setup() -> (World, Schedule, Entity) {
         .spawn((
             GuiBoard(board()),
             GuiMino(t_at(5, 3)),
-            GuiNext(Next(vec![MinoKind::I, MinoKind::O, MinoKind::S])),
-            GuiHold(Hold::default()),
+            GuiNext(queue(&[MinoKind::I, MinoKind::O, MinoKind::S])),
+            GuiHold(None),
         ))
         .id();
     let mut schedule = Schedule::default();
@@ -74,7 +73,7 @@ fn first_run_draws_ghost_active_and_next() {
 #[test]
 fn next_is_limited_to_next_visible_count() {
     let (mut world, mut schedule, game) = setup();
-    world.get_mut::<GuiNext>(game).unwrap().0 = Next(MinoKind::ALL.to_vec());
+    world.get_mut::<GuiNext>(game).unwrap().0 = queue(&MinoKind::ALL);
     schedule.run(&mut world);
     assert_eq!(entities::<NextBlock>(&mut world).len(), 5 * 4);
 }
@@ -169,7 +168,7 @@ fn ghost_stops_on_locked_blocks() {
                 line.into_iter()
                     .map(|cell| {
                         if i == 21 {
-                            Cell::Mino(MinoKind::Z)
+                            Complex::from(Cell::Mino(MinoKind::Z))
                         } else {
                             cell
                         }
@@ -203,8 +202,8 @@ fn locked_blocks_use_the_kind_color_and_skip_hidden_rows() {
             line.into_iter()
                 .enumerate()
                 .map(|(j, cell)| match (i, j) {
-                    (0, 0) => Cell::Mino(MinoKind::I),
-                    (21, 4) => Cell::Mino(MinoKind::L),
+                    (0, 0) => Complex::from(Cell::Mino(MinoKind::I)),
+                    (21, 4) => Complex::from(Cell::Mino(MinoKind::L)),
                     _ => cell,
                 })
                 .collect()
@@ -231,12 +230,9 @@ fn z_order_is_locked_below_ghost_below_active() {
 }
 
 #[test]
-fn used_hold_is_dimmed() {
+fn locked_hold_is_dimmed() {
     let (mut world, mut schedule, game) = setup();
-    world.get_mut::<GuiHold>(game).unwrap().0 = Hold {
-        kind: Some(MinoKind::J),
-        used: false,
-    };
+    world.get_mut::<GuiHold>(game).unwrap().0 = held(MinoKind::J, false);
     schedule.run(&mut world);
     let hold = entities::<HoldBlock>(&mut world);
     assert_eq!(hold.len(), 4);
@@ -244,7 +240,7 @@ fn used_hold_is_dimmed() {
         hold.iter()
             .all(|&entity| color_of(&world, entity) == mino_color(MinoKind::J))
     );
-    world.get_mut::<GuiHold>(game).unwrap().0.used = true;
+    world.get_mut::<GuiHold>(game).unwrap().0 = held(MinoKind::J, true);
     schedule.run(&mut world);
     let hold = entities::<HoldBlock>(&mut world);
     assert_eq!(hold.len(), 4);
@@ -257,9 +253,9 @@ fn used_hold_is_dimmed() {
 #[test]
 fn emptied_hold_removes_its_blocks() {
     let (mut world, mut schedule, game) = setup();
-    world.get_mut::<GuiHold>(game).unwrap().0.kind = Some(MinoKind::O);
+    world.get_mut::<GuiHold>(game).unwrap().0 = held(MinoKind::O, false);
     schedule.run(&mut world);
-    world.get_mut::<GuiHold>(game).unwrap().0.kind = None;
+    world.get_mut::<GuiHold>(game).unwrap().0 = None;
     schedule.run(&mut world);
     assert_eq!(entities::<HoldBlock>(&mut world).len(), 0);
 }

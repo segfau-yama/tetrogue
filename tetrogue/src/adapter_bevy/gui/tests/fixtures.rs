@@ -1,7 +1,6 @@
 use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
-use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
+use crate::adapter_bevy::core::models::complex::Complex;
+use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind, MinoState};
 use crate::adapter_bevy::core::services::{BevyNormalRotationService, BevySuperRotationService};
 use crate::adapter_bevy::gui::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::adapter_bevy::gui::models::{
@@ -33,7 +32,7 @@ pub(super) fn board_with_bottom_six() -> Board {
                 .enumerate()
                 .map(|(j, &cell)| {
                     if i == 21 && j < 6 {
-                        Cell::Mino(MinoKind::Z)
+                        Complex::from(Cell::Mino(MinoKind::Z))
                     } else {
                         cell
                     }
@@ -49,8 +48,43 @@ pub(super) fn bottom_i() -> Mino {
     Mino::new(MinoKind::I, Index { i: 20, j: 6 })
 }
 
-pub(super) fn next(kinds: &[MinoKind]) -> Next {
-    Next(kinds.to_vec())
+/// 出てくる順の Next。`count` は 0 から順に振る。
+pub(super) fn next(kinds: &[MinoKind]) -> Vec<Mino> {
+    kinds
+        .iter()
+        .zip(0..)
+        .map(|(&kind, count)| Mino::spawned(kind, MinoState::Next, count))
+        .collect()
+}
+
+/// `setup` の Next。補充が起きない 7 個。
+pub(super) const QUEUE: [MinoKind; 7] = [
+    MinoKind::I,
+    MinoKind::O,
+    MinoKind::T,
+    MinoKind::S,
+    MinoKind::Z,
+    MinoKind::J,
+    MinoKind::L,
+];
+
+/// T が先頭の Next。補充が起きない 7 個。
+pub(super) const QUEUE_T: [MinoKind; 7] = [
+    MinoKind::T,
+    MinoKind::O,
+    MinoKind::I,
+    MinoKind::S,
+    MinoKind::Z,
+    MinoKind::J,
+    MinoKind::L,
+];
+
+/// ホールド中のミノ。`locked` が真なら、固定するまでホールドできない。
+pub(super) fn held(kind: MinoKind, locked: bool) -> Option<Mino> {
+    Some(Mino {
+        locked,
+        ..Mino::spawned(kind, MinoState::Hold, 0)
+    })
 }
 
 pub(super) fn spawned(kind: MinoKind) -> Mino {
@@ -99,8 +133,8 @@ pub(super) fn t_at(i: i32, j: i32) -> Mino {
     Mino::new(MinoKind::T, Index { i, j })
 }
 
-/// 10x20(隠し行2)の空の盤面と、`mino`、Next(I, O, T)、空のホールドを持つ Entity を作る。
-pub(super) fn setup(mino: Mino, hold: Hold, game_over: bool) -> (World, Schedule) {
+/// 10x20(隠し行2)の空の盤面と、`mino`、Next(`QUEUE`)、`hold`を持つ Entity を作る。
+pub(super) fn setup(mino: Mino, hold: Option<Mino>, game_over: bool) -> (World, Schedule) {
     let mut world = World::new();
     world.insert_resource(ButtonInput::<KeyCode>::default());
     world.insert_resource(ControlConfig::load());
@@ -112,7 +146,7 @@ pub(super) fn setup(mino: Mino, hold: Hold, game_over: bool) -> (World, Schedule
         .spawn((
             GuiBoard(Board::new(10, 20, 2)),
             GuiMino(mino),
-            GuiNext(Next(vec![MinoKind::I, MinoKind::O, MinoKind::T])),
+            GuiNext(next(&QUEUE)),
             GuiHold(hold),
             GuiShift::default(),
             GuiSoftDrop::default(),
@@ -197,9 +231,9 @@ pub(super) fn board_filled_except(mino: Mino) -> Board {
                         i: i as i32,
                         j: j as i32,
                     }) {
-                        Cell::Empty
+                        Complex::ZERO
                     } else {
-                        Cell::Mino(MinoKind::Z)
+                        Complex::from(Cell::Mino(MinoKind::Z))
                     }
                 })
                 .collect()
@@ -233,7 +267,7 @@ pub(super) fn dcd_handling() -> (HandlingConfig, GuiShift) {
 }
 
 pub(super) fn mino_after(mino: Mino, keys: &[KeyCode]) -> Mino {
-    let (mut world, mut schedule) = setup(mino, Hold::default(), false);
+    let (mut world, mut schedule) = setup(mino, None, false);
     schedule.run(&mut world);
     press(&mut world, keys);
     schedule.run(&mut world);

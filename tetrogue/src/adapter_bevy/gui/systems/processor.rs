@@ -1,27 +1,24 @@
-use super::turn::{TurnQuery, apply_turn, count_lock};
-use crate::adapter_bevy::core::models::mino::MinoKind;
-use crate::adapter_bevy::core::services::{BevyScoreService, BevySpinService};
+use super::turn::{TurnQuery, apply_finished};
+use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::gui::config::{BoardConfig, HandlingConfig};
 use crate::adapter_bevy::gui::models::{
-    GuiBoard, GuiGameOver, GuiGravity, GuiLocked, GuiMino, GuiNext, GuiOperation, GuiScore,
-    GuiSoftDrop, GuiStats,
+    GuiBoard, GuiGameOver, GuiGravity, GuiLocked, GuiMino, GuiNext, GuiScore, GuiSoftDrop, GuiStats,
 };
 use crate::adapter_bevy::gui::services::{GuiServices, fall, finish_turn};
-use crate::tetris_core::services::placement::PlacementService;
-use crate::tetris_core::services::score::ScoreService;
-use crate::tetris_core::services::spawn::SpawnService;
-use crate::tetris_core::services::spin::SpinService;
+use crate::tetris_core::models::mino::MinoModel;
+use crate::tetris_core::models::score_board::ScoreBoardModel;
 use bevy::prelude::*;
 
 /// タイマーが満了した回数だけ、操作中のミノを1マスずつ落とす。落とせなければ、残りは処理しない。
 /// `GuiSoftDrop` が真の間は、タイマーを `sdf` 倍の速さで進める。`sdf` が 0 なら、先に着地まで落とす。
 /// 落としたあとに接地していれば、実時間でロックタイマーを進め、満了したら `finish_turn` を呼ぶ。
-/// 実際に落ちたら、最後の操作の記録を消す。`GuiSoftDrop` が真の間に実際に落ちたマス数だけ、ソフトドロップの点を加える
+/// `GuiSoftDrop` が真の間に実際に落ちたマス数だけ、ソフトドロップの点を加える
 /// (自然落下には点がない)。
 pub fn gravity_system(
     time: Res<Time>,
     handling: Res<HandlingConfig>,
     config: Res<BoardConfig>,
+    mut commands: Commands,
     mut lock_messages: MessageWriter<GuiLocked>,
     mut query: Query<(TurnQuery, &mut GuiGravity, &GuiSoftDrop), Without<GuiGameOver>>,
 ) {
@@ -45,17 +42,33 @@ pub fn gravity_system(
         );
         let from = *turn.mino;
         if soft_drop {
-            let score = BevyScoreService::soft_drop(turn.score.0, &from, &new_mino);
+            // 落ちたマス数だけ、1 マスにつき 1 点を加える。
+            let cells = (new_mino.index.i - from.index.i).max(0);
+            let score = (0..cells).fold(turn.score.0, |score, _| {
+                <ScoreBoard as ScoreBoardModel>::add_soft_drop(score)
+            });
             turn.score.set_if_neq(GuiScore(score));
         }
         if locked {
-            count_lock(&mut turn, &mut lock_messages, &from, &new_mino, false);
-            let new_turn =
-                finish_turn(turn.board.clone(), *turn.hold, turn.next.clone(), &new_mino);
-            apply_turn(&mut turn, &handling, new_turn);
+            let landed = GuiMino::lock_down(new_mino);
+            let finished = finish_turn(
+                &turn.board,
+                *turn.hold,
+                turn.next.clone(),
+                &landed,
+                *turn.score,
+            );
+            apply_finished(
+                &mut turn,
+                &mut commands,
+                &mut lock_messages,
+                &handling,
+                &from,
+                &landed,
+                false,
+                finished,
+            );
         } else {
-            let operation = BevySpinService::moved(turn.operation.0, &from, &new_mino);
-            turn.operation.set_if_neq(GuiOperation(operation));
             turn.mino.set_if_neq(new_mino);
             turn.lock_down.set_if_neq(new_lock_down);
         }
@@ -65,10 +78,8 @@ pub fn gravity_system(
 /// Next が7個未満なら、`fill_next` で1巡分を追加する。
 pub fn refill_system(mut query: Query<&mut GuiNext>) {
     for mut next in &mut query {
-        if next.0.0.len() < MinoKind::ALL.len() {
-            let filled = GuiServices::fill_next(next.clone());
-            next.set_if_neq(filled);
-        }
+        let filled = GuiServices::fill_next(next.clone());
+        next.set_if_neq(filled);
     }
 }
 

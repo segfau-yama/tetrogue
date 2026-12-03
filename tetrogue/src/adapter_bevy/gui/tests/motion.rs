@@ -1,13 +1,12 @@
 //! 動きと演出。ウィンドウも GPU も使わず、時間は手で進める。
-use super::fixtures::{board, board_with_bottom_six, bottom_i, config, t_at};
+use super::fixtures::{board, board_with_bottom_six, bottom_i, config, held, next as queue, t_at};
 use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::hold::Hold;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
-use crate::adapter_bevy::core::models::score::LockScore;
 use crate::adapter_bevy::gui::GuiPlugin;
 use crate::adapter_bevy::gui::config::ControlConfig;
-use crate::adapter_bevy::gui::models::{GuiBoard, GuiHold, GuiLocked, GuiMino, GuiNext, GuiStats};
+use crate::adapter_bevy::gui::models::{
+    GuiBoard, GuiHold, GuiLocked, GuiMino, GuiNext, GuiStats, LockResult,
+};
 use crate::adapter_bevy::gui::plugin::GuiSet;
 use crate::adapter_bevy::gui::services::lock_result;
 use crate::adapter_bevy::gui::systems::{
@@ -16,6 +15,7 @@ use crate::adapter_bevy::gui::systems::{
     perfect_clear_animate_system, ren_view_system, result_text_animate_system, slide_view_system,
 };
 use crate::adapter_bevy::gui::view::*;
+use crate::tetris_core::models::mino::MinoModel;
 use bevy::ecs::message::MessageCursor;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -253,7 +253,7 @@ fn hard_drop_sends_one_message_with_cells_and_cleared_rows() {
     assert_eq!(sent.len(), 1);
     let lock = &sent[0];
     assert!(lock.hard_drop);
-    assert_eq!(lock.landed.0, bottom_i());
+    assert_eq!(lock.landed.0, locked(bottom_i()));
     assert_eq!(lock.cells, bottom_i().cells());
     assert_eq!(lock.rows, [21]);
     assert_eq!(lock.from.0, bottom_i());
@@ -271,7 +271,7 @@ fn hard_drop_message_keeps_the_position_before_the_drop() {
     frame(&mut app, 16, &[hard_drop]);
     let lock = locks(&mut app, &mut cursor).remove(0);
     assert_eq!(lock.from.0, t_at(2, 3));
-    assert_eq!(lock.landed.0, t_at(20, 3));
+    assert_eq!(lock.landed.0, locked(t_at(20, 3)));
     assert!(lock.rows.is_empty());
 }
 
@@ -288,7 +288,7 @@ fn locking_after_landing_sends_one_message_without_hard_drop() {
     let sent = locks(&mut app, &mut cursor);
     assert_eq!(sent.len(), 1);
     assert!(!sent[0].hard_drop);
-    assert_eq!(sent[0].landed.0, t_at(20, 3));
+    assert_eq!(sent[0].landed.0, locked(t_at(20, 3)));
     frame(&mut app, 16, &[]);
     assert!(locks(&mut app, &mut cursor).is_empty());
 }
@@ -314,6 +314,11 @@ fn message_matches_lock_result() {
     assert_eq!((lock.cells, lock.rows), expected);
 }
 
+/// ロックダウンが確定した(固定された)ミノ。
+fn locked(mino: Mino) -> Mino {
+    <Mino as MinoModel>::lock_down(mino)
+}
+
 // --- 滑り ---
 
 struct Rig {
@@ -335,8 +340,8 @@ impl Rig {
             .spawn((
                 GuiBoard(board()),
                 GuiMino(t_at(5, 3)),
-                GuiNext(Next(vec![MinoKind::I, MinoKind::O, MinoKind::S])),
-                GuiHold(Hold::default()),
+                GuiNext(queue(&[MinoKind::I, MinoKind::O, MinoKind::S])),
+                GuiHold(None),
             ))
             .id();
         let mut schedule = Schedule::default();
@@ -412,9 +417,9 @@ fn lock_of(from: Mino, landed: Mino, hard_drop: bool, rows: Vec<usize>) -> GuiLo
         landed: GuiMino(landed),
         hard_drop,
         cells: landed.cells(),
-        result: LockScore {
+        result: LockResult {
             lines: rows.len(),
-            ..LockScore::default()
+            ..LockResult::default()
         },
         rows,
     }
@@ -499,10 +504,7 @@ fn spawn_hold_rotation_and_same_kind_after_lock_do_not_slide() {
     assert_eq!(rig.offset(), Vec2::ZERO);
     // ホールドで同じ種類と入れ替わる。ホールドの変化と同じ更新なので、滑らせない。
     let mut rig = Rig::new();
-    rig.world.get_mut::<GuiHold>(rig.game).unwrap().0 = Hold {
-        kind: Some(MinoKind::T),
-        used: true,
-    };
+    rig.world.get_mut::<GuiHold>(rig.game).unwrap().0 = held(MinoKind::T, true);
     rig.set_mino(t_at(1, 3));
     rig.step(16);
     assert_eq!(rig.offset(), Vec2::ZERO);
@@ -814,7 +816,7 @@ fn play(app: &mut App) -> Vec<Snapshot> {
     ];
     let world = app.world_mut();
     world.query::<&mut GuiNext>().single_mut(world).unwrap().0 =
-        Next(kinds.iter().cycle().take(21).copied().collect());
+        queue(&kinds.iter().cycle().take(21).copied().collect::<Vec<_>>());
     set_board(app, board_with_bottom_six());
     set_mino(app, bottom_i());
     let script: [(u64, Vec<KeyCode>); 8] = [

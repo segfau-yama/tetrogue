@@ -1,25 +1,15 @@
-use super::chain::GuiChain;
 use super::hold::GuiHold;
-use super::operation::GuiOperation;
 use super::score::GuiScore;
 use super::shift::GuiShift;
 use super::soft_drop::GuiSoftDrop;
 use super::stats::GuiStats;
 use crate::adapter_bevy::core::models::mino::Mino;
-use crate::tetris_core::models::mino::MinoService;
+use crate::tetris_core::models::mino::MinoModel;
 use bevy::prelude::{Component, Deref};
 
-/// 操作中のミノ。付けると、空の `GuiHold`、初期状態の `GuiShift`・`GuiSoftDrop`・`GuiStats`・`GuiScore`・`GuiChain`・`GuiOperation` も付く。
+/// 操作中のミノ(`MinoState::Move`)。付けると、空の `GuiHold`、初期状態の `GuiShift`・`GuiSoftDrop`・`GuiStats`・`GuiScore` も付く。
 #[derive(Component, Deref, Clone, Copy, Debug, PartialEq, Eq)]
-#[require(
-    GuiHold,
-    GuiShift,
-    GuiSoftDrop,
-    GuiStats,
-    GuiScore,
-    GuiChain,
-    GuiOperation
-)]
+#[require(GuiHold, GuiShift, GuiSoftDrop, GuiStats, GuiScore)]
 pub struct GuiMino(pub Mino);
 
 impl From<Mino> for GuiMino {
@@ -28,39 +18,38 @@ impl From<Mino> for GuiMino {
     }
 }
 
-impl GuiMino {
-    /// ミノが占める最も低い行(`Index::i` の最大値)。
-    pub fn lowest_row(&self) -> i32 {
-        self.cells()
-            .iter()
-            .map(|cell| cell.i)
-            .max()
-            .unwrap_or(self.index.i)
-    }
-}
+impl MinoModel for GuiMino {
+    type Mino = GuiMino;
 
-impl MinoService for GuiMino {
-    fn shift_left(self) -> Self {
-        Self(self.0.shift_left())
+    fn left_shift(mino: GuiMino) -> GuiMino {
+        Self(<Mino as MinoModel>::left_shift(mino.0))
     }
 
-    fn shift_right(self) -> Self {
-        Self(self.0.shift_right())
+    fn right_shift(mino: GuiMino) -> GuiMino {
+        Self(<Mino as MinoModel>::right_shift(mino.0))
     }
 
-    fn rotate_cw(self) -> Self {
-        Self(self.0.rotate_cw())
+    fn soft_drop(mino: GuiMino) -> GuiMino {
+        Self(<Mino as MinoModel>::soft_drop(mino.0))
     }
 
-    fn rotate_ccw(self) -> Self {
-        Self(self.0.rotate_ccw())
+    fn fall(mino: GuiMino) -> GuiMino {
+        Self(<Mino as MinoModel>::fall(mino.0))
     }
 
-    fn rotate_half(self) -> Self {
-        Self(self.0.rotate_half())
+    fn rotate_cw(mino: GuiMino) -> GuiMino {
+        Self(<Mino as MinoModel>::rotate_cw(mino.0))
     }
 
-    fn soft_drop(self) -> Self {
-        Self(self.0.soft_drop())
+    fn rotate_ccw(mino: GuiMino) -> GuiMino {
+        Self(<Mino as MinoModel>::rotate_ccw(mino.0))
+    }
+
+    fn lock_down(mino: GuiMino) -> GuiMino {
+        Self(<Mino as MinoModel>::lock_down(mino.0))
+    }
+
+    fn reset_lock_down(mino: GuiMino) -> GuiMino {
+        Self(<Mino as MinoModel>::reset_lock_down(mino.0))
     }
 }
