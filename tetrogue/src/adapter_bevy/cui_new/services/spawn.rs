@@ -1,19 +1,21 @@
 use super::CuiServices;
+use crate::adapter_bevy::core::models::mino::Mino;
 use crate::adapter_bevy::core::services::BevySpawnService;
-use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiMino, CuiNext};
 use crate::tetris_core::services::spawn::SpawnService;
 
+/// ミノの配列(`join` でまとめたもの)を、そのまま core に渡す。
 impl SpawnService for CuiServices {
-    type Board = CuiBoard;
-    type Next = CuiNext;
-    type Mino = CuiMino;
+    type Minos = Vec<Mino>;
 
-    fn fill_next(next: CuiNext) -> CuiNext {
-        BevySpawnService::fill_next(next.0).into()
+    fn seven_bag() -> Vec<Mino> {
+        BevySpawnService::seven_bag()
     }
 
-    fn spawn(board: &CuiBoard, next: CuiNext) -> (CuiNext, CuiMino) {
-        let (next, mino) = BevySpawnService::spawn(board, next.0);
-        (next.into(), mino.into())
+    fn fill_next(minos: Vec<Mino>) -> Vec<Mino> {
+        BevySpawnService::fill_next(minos)
+    }
+
+    fn next(minos: Vec<Mino>) -> Vec<Mino> {
+        BevySpawnService::next(minos)
     }
 }

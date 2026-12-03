@@ -1,6 +1,7 @@
 use super::CuiServices;
 use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiLockDown, CuiMino};
-use crate::tetris_core::models::mino::MinoService;
+use crate::tetris_core::models::mino::MinoModel;
+use crate::tetris_core::services::collision::CollisionService;
 use crate::tetris_core::services::placement::PlacementService;
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ pub fn fall(
     delay: Duration,
 ) -> (CuiMino, CuiLockDown, bool) {
     let start = if to_ground {
-        CuiServices::hard_drop(board, mino)
+        CuiServices::ghost(mino, board)
     } else {
         mino
     };
@@ -29,15 +30,15 @@ pub fn fall(
     };
     let (new_mino, new_lock_down) = (0..times)
         .try_fold((start, first_lock_down), |(current, lock), _| {
-            let dropped = current.soft_drop();
-            if CuiServices::is_valid(board, &dropped) {
-                Ok((dropped, lock.fell(dropped.lowest_row())))
-            } else {
+            let dropped = CuiMino::fall(current);
+            if CuiServices::check_collide(&dropped, board) {
                 Err((current, lock))
+            } else {
+                Ok((dropped, lock.fell(dropped.lowest_row())))
             }
         })
         .unwrap_or_else(|stopped| stopped);
-    let grounded = !CuiServices::is_valid(board, &new_mino.soft_drop());
+    let grounded = CuiServices::check_collide(&CuiMino::fall(new_mino), board);
     let (new_lock_down, locked) = new_lock_down.tick(grounded, delta, delay);
     (new_mino, new_lock_down, locked)
 }

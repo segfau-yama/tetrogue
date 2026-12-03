@@ -1,6 +1,7 @@
 use crate::adapter_bevy::cui_new::config::BoardConfig;
 use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiGameOver, CuiHold, CuiMino, CuiNext};
 use crate::adapter_bevy::cui_new::services::CuiServices;
+use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::services::placement::PlacementService;
 use bevy::prelude::*;
 use std::io::{Write, stdout};
@@ -16,7 +17,9 @@ pub(in crate::adapter_bevy::cui_new) fn screen(
     game_over: bool,
 ) -> String {
     let frame = format!("+{}+", "-".repeat(board.0.width * 2 + 1));
-    let rows = CuiServices::lock(board.clone(), mino)
+    // 固定できるように、ロックダウンを確定させたミノを重ねる。
+    let rows = CuiServices::lock(&CuiMino::lock_down(*mino), board.clone())
+        .unwrap_or_else(|| board.clone())
         .to_string()
         .lines()
         .map(|line| format!("| {line} |\n"))

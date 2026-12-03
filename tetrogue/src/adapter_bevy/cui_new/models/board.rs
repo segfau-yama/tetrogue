@@ -1,6 +1,6 @@
 use super::mino::CuiMinoKind;
 use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::tetris_core::models::board::BoardService;
+use crate::tetris_core::models::board::BoardModel;
 use bevy::prelude::{Component, Deref};
 use std::fmt;
 
@@ -8,12 +8,13 @@ use std::fmt;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CuiCell(pub Cell);
 
-/// 空のマスは `.`、固定済みのミノは種類を表す1文字で表示する。
+/// 空のマスは `.`、固定済みのミノは種類を表す1文字、せり上がりのブロックは `#` で表示する。
 impl fmt::Display for CuiCell {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
             Cell::Empty => write!(f, "."),
             Cell::Mino(kind) => write!(f, "{}", CuiMinoKind(kind)),
+            Cell::Garbage => write!(f, "#"),
         }
     }
 }
@@ -39,7 +40,7 @@ impl fmt::Display for CuiBoard {
             .skip(self.0.hidden_rows)
             .map(|line| {
                 line.iter()
-                    .map(|&cell| CuiCell(cell).to_string())
+                    .map(|&cell| CuiCell(cell.into()).to_string())
                     .collect::<Vec<_>>()
                     .join(" ")
             })
@@ -49,8 +50,22 @@ impl fmt::Display for CuiBoard {
     }
 }
 
-impl BoardService for CuiBoard {
-    fn clear_lines(self) -> Self {
-        Self(self.0.clear_lines())
+impl BoardModel for CuiBoard {
+    type Board = CuiBoard;
+
+    fn add_line(board: CuiBoard) -> CuiBoard {
+        Self(Board::add_line(board.0))
+    }
+
+    fn clear_line(board: CuiBoard) -> CuiBoard {
+        Self(Board::clear_line(board.0))
+    }
+
+    fn check_top_out(board: &CuiBoard) -> bool {
+        Board::check_top_out(&board.0)
+    }
+
+    fn check_perfect_clear(board: &CuiBoard) -> bool {
+        Board::check_perfect_clear(&board.0)
     }
 }

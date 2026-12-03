@@ -1,6 +1,6 @@
 //! プラグイン全体を、手で進めた時間とキーで動かす。
-use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
+use crate::adapter_bevy::core::models::board::Board;
+use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
 use crate::adapter_bevy::cui_new::CuiPlugin;
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
@@ -9,7 +9,7 @@ use crate::adapter_bevy::cui_new::models::{
 };
 use crate::adapter_bevy::cui_new::services::CuiServices;
 use crate::adapter_bevy::cui_new::systems::{hard_drop_pressed, hold_not_pressed, hold_pressed};
-use crate::tetris_core::services::placement::PlacementService;
+use crate::tetris_core::services::collision::CollisionService;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -70,7 +70,7 @@ fn is_locked(app: &mut App) -> bool {
         .cells
         .iter()
         .flatten()
-        .any(|&cell| cell != Cell::Empty)
+        .any(|&cell| cell != Complex::ZERO)
 }
 
 /// 左右のどちらかに1マス動かす更新と、キーを離す更新の1組(合わせて400ms)。
@@ -139,14 +139,14 @@ fn soft_drop_is_faster_and_infinite_does_not_lock() {
         .query::<(&CuiBoard, &CuiMino)>()
         .single(world)
         .unwrap();
-    assert!(CuiServices::is_valid(board, mino));
+    assert!(!CuiServices::check_collide(mino, board));
     assert!(
         board
             .0
             .cells
             .iter()
             .flatten()
-            .all(|&cell| cell == Cell::Empty)
+            .all(|&cell| cell == Complex::ZERO)
     );
     // 着地してから500msが過ぎると、固定される。
     frame(&mut app, 200, &[], &[]);
@@ -223,12 +223,12 @@ fn random_play_never_panics_and_keeps_invariants() {
                 .query::<(&CuiBoard, &CuiMino, &CuiNext, Has<CuiGameOver>)>()
                 .single(world)
                 .unwrap();
-            assert!(next.0.0.len() >= 7, "seed {seed} step {step}");
+            assert!(next.0.len() >= 7, "seed {seed} step {step}");
             if game_over {
                 break;
             }
             assert!(
-                CuiServices::is_valid(board, mino),
+                !CuiServices::check_collide(mino, board),
                 "seed {seed} step {step}: 置けないミノ"
             );
         }
@@ -252,13 +252,8 @@ fn hold_pressed_frame_only_holds() {
         .query::<(&CuiBoard, &CuiMino, &CuiHold)>()
         .single(world)
         .unwrap();
-    assert_eq!(
-        hold.0,
-        Hold {
-            kind: Some(MinoKind::T),
-            used: true
-        }
-    );
+    assert_eq!(hold.0.len(), 1);
+    assert_eq!((hold.0[0].kind, hold.0[0].locked), (MinoKind::T, true));
     // ハードドロップは行われず、新しいミノは回っていない。
     assert_eq!(board.0, empty);
     assert_eq!(mino.0.direction, Direction::North);
