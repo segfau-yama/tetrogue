@@ -1,44 +1,85 @@
+use super::fixtures::{held, next};
 use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
+use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
-use crate::adapter_bevy::gui::models::{GuiBoard, GuiHold, GuiMino, GuiNext};
-use crate::tetris_core::models::board::BoardService;
-use crate::tetris_core::models::mino::MinoService;
+use crate::adapter_bevy::core::models::score_board::ScoreBoard;
+use crate::adapter_bevy::gui::models::{GuiBoard, GuiHold, GuiMino, GuiNext, GuiScore, LockResult};
+use crate::tetris_core::models::board::BoardModel;
+use crate::tetris_core::models::mino::MinoModel;
 
 fn mino() -> Mino {
     Mino {
-        kind: MinoKind::T,
         index: Index { i: 3, j: 4 },
         direction: Direction::East,
+        ..Mino::new(MinoKind::T, Index { i: 3, j: 4 })
     }
 }
 
 #[test]
 fn mino_operations_match_core() {
     let m = mino();
-    assert_eq!(GuiMino(m).shift_left(), GuiMino(m.shift_left()));
-    assert_eq!(GuiMino(m).shift_right(), GuiMino(m.shift_right()));
-    assert_eq!(GuiMino(m).rotate_cw(), GuiMino(m.rotate_cw()));
-    assert_eq!(GuiMino(m).rotate_ccw(), GuiMino(m.rotate_ccw()));
-    assert_eq!(GuiMino(m).rotate_half(), GuiMino(m.rotate_half()));
-    assert_eq!(GuiMino(m).soft_drop(), GuiMino(m.soft_drop()));
+    assert_eq!(
+        GuiMino::left_shift(GuiMino(m)),
+        GuiMino(<Mino as MinoModel>::left_shift(m))
+    );
+    assert_eq!(
+        GuiMino::right_shift(GuiMino(m)),
+        GuiMino(<Mino as MinoModel>::right_shift(m))
+    );
+    assert_eq!(
+        GuiMino::rotate_cw(GuiMino(m)),
+        GuiMino(<Mino as MinoModel>::rotate_cw(m))
+    );
+    assert_eq!(
+        GuiMino::rotate_ccw(GuiMino(m)),
+        GuiMino(<Mino as MinoModel>::rotate_ccw(m))
+    );
+    assert_eq!(
+        GuiMino::soft_drop(GuiMino(m)),
+        GuiMino(<Mino as MinoModel>::soft_drop(m))
+    );
+    assert_eq!(
+        GuiMino::fall(GuiMino(m)),
+        GuiMino(<Mino as MinoModel>::fall(m))
+    );
+    assert_eq!(
+        GuiMino::lock_down(GuiMino(m)),
+        GuiMino(<Mino as MinoModel>::lock_down(m))
+    );
+    assert_eq!(
+        GuiMino::reset_lock_down(GuiMino(m)),
+        GuiMino(<Mino as MinoModel>::reset_lock_down(m))
+    );
 }
 
 #[test]
-fn board_clear_lines_matches_core() {
+fn board_operations_match_core() {
     let board = Board {
         cells: vec![
-            vec![Cell::Empty, Cell::Mino(MinoKind::O)],
-            vec![Cell::Mino(MinoKind::I); 2],
+            vec![Complex::ZERO, Complex::from(Cell::Mino(MinoKind::O))],
+            vec![Complex::from(Cell::Mino(MinoKind::I)); 2],
         ],
         width: 2,
         hidden_rows: 0,
+        overflowed: false,
     };
     assert_eq!(
-        GuiBoard(board.clone()).clear_lines(),
-        GuiBoard(board.clear_lines())
+        GuiBoard::clear_line(GuiBoard(board.clone())),
+        GuiBoard(<Board as BoardModel>::clear_line(board.clone()))
     );
+    assert_eq!(
+        GuiBoard::check_perfect_clear(&GuiBoard(board.clone())),
+        <Board as BoardModel>::check_perfect_clear(&board)
+    );
+    assert_eq!(
+        GuiBoard::check_top_out(&GuiBoard(board.clone())),
+        <Board as BoardModel>::check_top_out(&board)
+    );
+    // せり上がりは、乱数で穴の位置が決まるので、形だけ確かめる。
+    let raised = GuiBoard::add_line(GuiBoard(board.clone()));
+    assert_eq!(raised.cells.len(), board.cells.len());
+    assert_eq!(raised.cells[0], board.cells[1]);
+    assert!(raised.overflowed);
 }
 
 #[test]
@@ -55,8 +96,52 @@ fn wrappers_convert_from_and_deref_to_core_types() {
     let kind = |mino: &Mino| mino.kind;
     assert_eq!(kind(&wrapped), MinoKind::T);
 
-    let next = Next(vec![MinoKind::I]);
-    assert_eq!(GuiNext::from(next.clone()).0, next);
-    let hold = Hold::default();
-    assert_eq!(GuiHold::from(hold).0, hold);
+    let queue = next(&[MinoKind::I]);
+    assert_eq!(GuiNext::from(queue.clone()).0, queue);
+    let hold = held(MinoKind::L, true).unwrap();
+    assert_eq!(GuiHold::from(hold).0, Some(hold));
+    assert_eq!(GuiHold::default().0, None);
+    let score_board = ScoreBoard {
+        score: 100,
+        ..ScoreBoard::default()
+    };
+    assert_eq!(GuiScore::from(score_board).0, score_board);
+}
+
+#[test]
+fn lock_result_reads_clear_record_and_score_difference() {
+    let before = ScoreBoard {
+        score: 100,
+        combo: 1,
+        back_to_back: true,
+        ..ScoreBoard::default()
+    };
+    // スピンで2ライン消し、Back-to-Back と REN 1 が付いた。
+    let after = ScoreBoard {
+        score: 1900,
+        lines: 2,
+        combo: 2,
+        back_to_back: true,
+        last_lines: 2,
+        spin: true,
+        ..before
+    };
+    assert_eq!(
+        LockResult::new(&before, &after),
+        LockResult {
+            spin: true,
+            lines: 2,
+            back_to_back: true,
+            ren: 1,
+            perfect_clear: false,
+            points: 1800,
+        }
+    );
+    // 消去のない固定は、REN も Back-to-Back も 0 / 偽で、Perfect Clear にもならない。
+    let none = ScoreBoard {
+        combo: 0,
+        perfect_clear: true,
+        ..before
+    };
+    assert_eq!(LockResult::new(&before, &none), LockResult::default());
 }

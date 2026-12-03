@@ -1,18 +1,15 @@
 use super::fixtures::{
-    board_filled_except, changes, dcd_handling, lock_down, mino_after, next_frame, press, release,
-    set_lock_down, setup, shift, state, t_at,
+    board_filled_except, changes, dcd_handling, lock_down, mino_after, next as queue, next_frame,
+    press, release, set_lock_down, setup, shift, state, t_at,
 };
 use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::hold::Hold;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
 use crate::adapter_bevy::core::services::{BevyNormalRotationService, BevySuperRotationService};
 use crate::adapter_bevy::gui::models::{
     GuiBoard, GuiHold, GuiLockDown, GuiMino, GuiNext, GuiRotationRule, GuiShift,
 };
 use crate::adapter_bevy::gui::services::GuiServices;
 use crate::adapter_bevy::gui::systems::*;
-use crate::tetris_core::services::placement::PlacementService;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -41,7 +38,7 @@ fn rotation_uses_wall_kick() {
 #[test]
 fn rotation_that_cannot_be_placed_keeps_mino() {
     let mino = t_at(5, 3);
-    let (mut world, mut schedule) = setup(mino, Hold::default(), false);
+    let (mut world, mut schedule) = setup(mino, None, false);
     world
         .query::<&mut GuiBoard>()
         .single_mut(&mut world)
@@ -59,13 +56,17 @@ fn rotations_run_in_order() {
     // 反時計回りのあとに時計回りで、元の向きに戻る。
     assert_eq!(
         mino_after(t_at(5, 3), &[KeyCode::KeyK, KeyCode::KeyJ]),
-        t_at(5, 3)
+        // 向きは戻るが、回転した記録(直前の向きは西)は残る。
+        Mino {
+            last_rotation: Some(Direction::West),
+            ..t_at(5, 3)
+        }
     );
 }
 
 #[test]
 fn rotation_does_not_cut_shift() {
-    let (mut world, _) = setup(t_at(5, 3), Hold::default(), false);
+    let (mut world, _) = setup(t_at(5, 3), None, false);
     let (handling, started) = dcd_handling();
     world.insert_resource(handling);
     *world
@@ -86,13 +87,13 @@ fn rotation_rule_differs_per_entity_and_changes_at_runtime() {
         direction: Direction::East,
         ..t_at(10, -1)
     };
-    let (mut world, mut schedule) = setup(at_wall, Hold::default(), false);
+    let (mut world, mut schedule) = setup(at_wall, None, false);
     let normal = world
         .spawn((
             GuiBoard(Board::new(10, 20, 2)),
             GuiMino(at_wall),
-            GuiNext(Next(vec![MinoKind::I])),
-            GuiHold(Hold::default()),
+            GuiNext(queue(&[MinoKind::I])),
+            GuiHold(None),
             GuiShift::default(),
             GuiLockDown::new(GuiMino(at_wall).lowest_row(), 15),
             GuiRotationRule::Normal,
@@ -125,8 +126,8 @@ fn spawn_with_rule(world: &mut World, mino: Mino, rule: GuiRotationRule) -> Enti
         .spawn((
             GuiBoard(Board::new(10, 20, 2)),
             GuiMino(mino),
-            GuiNext(Next(vec![MinoKind::I])),
-            GuiHold(Hold::default()),
+            GuiNext(queue(&[MinoKind::I])),
+            GuiHold(None),
             GuiShift::default(),
             GuiLockDown::new(GuiMino(mino).lowest_row(), 15),
             rule,
@@ -148,7 +149,7 @@ fn at_wall() -> Mino {
 
 #[test]
 fn rotate_system_handles_only_its_own_rule() {
-    let (mut world, _) = setup(at_wall(), Hold::default(), false);
+    let (mut world, _) = setup(at_wall(), None, false);
     let super_rule = world
         .query_filtered::<Entity, With<GuiRotationRule>>()
         .single(&world)
@@ -171,7 +172,7 @@ fn rotate_system_handles_only_its_own_rule() {
 
 #[test]
 fn rotate_system_applies_rule_change_from_next_run() {
-    let (mut world, _) = setup(at_wall(), Hold::default(), false);
+    let (mut world, _) = setup(at_wall(), None, false);
     let entity = spawn_with_rule(&mut world, at_wall(), GuiRotationRule::Normal);
     press(&mut world, &[KeyCode::KeyK]);
     let run_normal = |world: &mut World| {
@@ -193,7 +194,7 @@ fn rotate_system_applies_rule_change_from_next_run() {
 
 #[test]
 fn rotate_systems_rotate_each_entity_exactly_once() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(5, 3), None, false);
     let normal = spawn_with_rule(&mut world, t_at(5, 3), GuiRotationRule::Normal);
     let super_rule = world
         .query::<(Entity, &GuiRotationRule)>()
@@ -210,7 +211,7 @@ fn rotate_systems_rotate_each_entity_exactly_once() {
 #[test]
 fn rotate_onto_ground_starts_lock_timer_without_using_a_reset() {
     // 北向きの T は最下段の2行上で空中にあり、東向きに回ると接地する。
-    let (mut world, mut schedule) = setup(t_at(19, 3), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(19, 3), None, false);
     let before = lock_down(&mut world);
     press(&mut world, &[KeyCode::KeyK]);
     schedule.run(&mut world);
@@ -220,7 +221,7 @@ fn rotate_onto_ground_starts_lock_timer_without_using_a_reset() {
 
 #[test]
 fn rotate_on_ground_resets_lock_timer_and_uses_a_reset() {
-    let (mut world, mut schedule) = setup(t_at(19, 3), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(19, 3), None, false);
     let grounded = lock_down(&mut world).moved(true);
     set_lock_down(&mut world, grounded);
     press(&mut world, &[KeyCode::KeyK]);
@@ -230,7 +231,7 @@ fn rotate_on_ground_resets_lock_timer_and_uses_a_reset() {
 
 #[test]
 fn rotate_in_air_does_not_change_lock_down() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(5, 3), None, false);
     let before = lock_down(&mut world);
     press(&mut world, &[KeyCode::KeyK]);
     schedule.run(&mut world);

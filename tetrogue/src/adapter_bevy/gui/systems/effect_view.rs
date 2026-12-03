@@ -1,7 +1,6 @@
 use super::result_view::{
     perfect_clear_particles, spawn_perfect_clear_text, spawn_result_texts, spin_effects,
 };
-use crate::adapter_bevy::core::models::spin::TSpin;
 use crate::adapter_bevy::gui::config::BoardConfig;
 use crate::adapter_bevy::gui::models::{GuiHold, GuiLocked, GuiMino};
 use crate::adapter_bevy::gui::view::{
@@ -67,9 +66,9 @@ pub fn slide_view_system(
 }
 
 /// 固定の通知を受けて、演出を作る。ハードドロップの光の筋と揺れ、固定したマスの光、消える行の光と粒と文字、
-/// T-Spin の光と粒と文字、BACK-TO-BACK の文字、Perfect Clear の粒と文字。
+/// スピン の光と粒と文字、BACK-TO-BACK の文字、Perfect Clear の粒と文字。
 /// 判定と加点は通知の `result` を使い、ゲームの状態は読まない。
-/// 続けて起きたときは、前の文字(SINGLE など、T-SPIN、BACK-TO-BACK、PERFECT CLEAR)を新しい文字に置き換える。
+/// 続けて起きたときは、前の文字(SINGLE など、SPIN、BACK-TO-BACK、PERFECT CLEAR)を新しい文字に置き換える。
 pub fn lock_effect_system(
     mut commands: Commands,
     config: Res<BoardConfig>,
@@ -138,7 +137,7 @@ pub fn lock_effect_system(
                 alive += 1;
             }
         }
-        if lock.result.spin != TSpin::None
+        if lock.result.spin
             && let Some(center) = spin_center(&config, &lock.landed.0)
         {
             spin_effects(&mut commands, root, center, lock.result.spin, &mut alive);

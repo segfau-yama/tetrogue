@@ -1,10 +1,9 @@
-//! T-Spin、REN、Perfect Clear の演出。固定の通知 `GuiLocked` の結果を使い、判定や加点は繰り返さない。
+//! スピン、REN、Perfect Clear の演出。固定の通知 `GuiLocked` の結果を使い、判定や加点は繰り返さない。
 use super::effect_view::effect;
 use crate::adapter_bevy::core::models::mino::MinoKind;
-use crate::adapter_bevy::core::models::score::LockScore;
-use crate::adapter_bevy::core::models::spin::TSpin;
 use crate::adapter_bevy::gui::config::BoardConfig;
 use crate::adapter_bevy::gui::models::GuiLocked;
+use crate::adapter_bevy::gui::models::LockResult;
 use crate::adapter_bevy::gui::view::{
     BACK_TO_BACK_FONT, BACK_TO_BACK_LABEL, BACK_TO_BACK_SPACING, BackToBackText, CELL, EffectKind,
     PARTICLE_SIZE, PARTICLES_ALIVE_MAX, PERFECT_CLEAR_FONT, PERFECT_CLEAR_PARTICLES,
@@ -20,13 +19,13 @@ use bevy::prelude::*;
 use bevy::sprite::{Anchor, Text2dShadow};
 use bevy::text::{Justify, LetterSpacing, TextLayout};
 
-/// T-Spin の演出。T の中心 `center` から、枠と中心の光が広がり、粒が飛ぶ。Mini は控えめ。
+/// スピンの演出。ミノの中心 `center` から、枠と中心の光が広がり、粒が飛ぶ。
 /// 粒は、画面に同時にある数 `alive` が `PARTICLES_ALIVE_MAX` を超えないように出し、出した数を `alive` に足す。
 pub(super) fn spin_effects(
     commands: &mut Commands,
     root: Entity,
     center: Vec2,
-    spin: TSpin,
+    spin: bool,
     alive: &mut usize,
 ) {
     let strength = spin_strength(spin);
@@ -39,21 +38,18 @@ pub(super) fn spin_effects(
         layer::SPIN_LIGHT,
         root,
     ));
-    // 枠は通常の T-Spin だけ。Mini は中心の光と少しの粒だけ。
-    if spin == TSpin::Full {
-        for (origin, size, direction) in spin_frame_bars(center) {
-            commands.spawn(effect(
-                EffectKind::SpinFrame {
-                    direction,
-                    strength,
-                },
-                color,
-                origin,
-                size,
-                layer::SPIN_LIGHT,
-                root,
-            ));
-        }
+    for (origin, size, direction) in spin_frame_bars(center) {
+        commands.spawn(effect(
+            EffectKind::SpinFrame {
+                direction,
+                strength,
+            },
+            color,
+            origin,
+            size,
+            layer::SPIN_LIGHT,
+            root,
+        ));
     }
     let count = spin_particle_count(spin);
     for n in 0..count.min(PARTICLES_ALIVE_MAX.saturating_sub(*alive)) {
@@ -93,11 +89,11 @@ pub(super) fn perfect_clear_particles(
     }
 }
 
-/// 消去の文字のうち、T-SPIN と BACK-TO-BACK を作る。SINGLE〜QUAD は `lock_effect_system` が作る。
+/// 消去の文字のうち、SPIN と BACK-TO-BACK を作る。SINGLE〜QUAD は `lock_effect_system` が作る。
 pub(super) fn spawn_result_texts(
     commands: &mut Commands,
     config: &BoardConfig,
-    result: &LockScore,
+    result: &LockResult,
 ) {
     if let Some(label) = spin_label(result.spin) {
         commands.spawn((
@@ -151,7 +147,7 @@ pub(super) fn spawn_perfect_clear_text(commands: &mut Commands) {
     ));
 }
 
-/// T-SPIN と BACK-TO-BACK の文字を、出るときは素早く、消えるときはなめらかに動かし、終わったら消す。
+/// SPIN と BACK-TO-BACK の文字を、出るときは素早く、消えるときはなめらかに動かし、終わったら消す。
 pub fn result_text_animate_system(
     mut commands: Commands,
     time: Res<Time>,

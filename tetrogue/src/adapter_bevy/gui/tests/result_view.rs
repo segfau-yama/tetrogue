@@ -1,9 +1,7 @@
-//! スコアの表示、T-Spin・REN・Perfect Clear の演出。ウィンドウも GPU も使わず、時間は手で進める。
+//! スコアの表示、スピン・REN・Perfect Clear の演出。ウィンドウも GPU も使わず、時間は手で進める。
 use super::fixtures::{config, t_at};
 use crate::adapter_bevy::core::models::mino::{Index, MinoKind};
-use crate::adapter_bevy::core::models::score::LockScore;
-use crate::adapter_bevy::core::models::spin::TSpin;
-use crate::adapter_bevy::gui::models::{GuiLocked, GuiMino, GuiScore};
+use crate::adapter_bevy::gui::models::{GuiLocked, GuiMino, GuiScore, LockResult};
 use crate::adapter_bevy::gui::systems::{
     board_shake_system, clear_text_animate_system, effect_animate_system, lock_effect_system,
     perfect_clear_animate_system, ren_view_system, result_text_animate_system, score_view_system,
@@ -122,7 +120,7 @@ fn perfect_clear_text_dims_quickly_and_ends_at_one_and_a_half_seconds() {
 }
 
 #[test]
-fn spin_effects_fade_without_flicker_and_mini_is_gentler() {
+fn spin_effects_fade_without_flicker() {
     let kinds = |strength| {
         [
             EffectKind::SpinGlow { strength },
@@ -136,7 +134,7 @@ fn spin_effects_fade_without_flicker_and_mini_is_gentler() {
             },
         ]
     };
-    for kind in kinds(1.0).into_iter().chain(kinds(SPIN_MINI_STRENGTH)) {
+    for kind in kinds(1.0) {
         assert_eq!(effect_seconds(kind), SPIN_SECONDS);
         let alphas: Vec<f32> = (0..=20)
             .map(|n| effect_look(kind, SPIN_SECONDS * n as f32 / 20.0).alpha)
@@ -145,13 +143,10 @@ fn spin_effects_fade_without_flicker_and_mini_is_gentler() {
         assert_eq!(*alphas.last().unwrap(), 0.0);
         assert!(alphas[0] <= SPIN_FRAME_ALPHA.max(SPIN_GLOW_ALPHA));
     }
-    for (full, mini) in kinds(1.0).into_iter().zip(kinds(SPIN_MINI_STRENGTH)) {
-        assert!(effect_look(mini, 0.05).alpha < effect_look(full, 0.05).alpha);
-    }
-    assert!(spin_particle_count(TSpin::Mini) < spin_particle_count(TSpin::Full));
-    assert_eq!(spin_particle_count(TSpin::None), 0);
-    assert_eq!(spin_strength(TSpin::None), 0.0);
-    assert!(spin_strength(TSpin::Mini) < spin_strength(TSpin::Full));
+    assert_eq!(spin_particle_count(true), SPIN_PARTICLES);
+    assert_eq!(spin_particle_count(false), 0);
+    assert_eq!(spin_strength(false), 0.0);
+    assert_eq!(spin_strength(true), 1.0);
 }
 
 #[test]
@@ -184,7 +179,7 @@ fn spin_frame_bars_surround_the_center_and_grow_to_meet_at_the_corners() {
 
 #[test]
 fn particle_launches_are_deterministic_and_inside_the_speed_limits() {
-    for count in [SPIN_MINI_PARTICLES, SPIN_PARTICLES] {
+    for count in [4, SPIN_PARTICLES] {
         for n in 0..count {
             let velocity = spin_particle_launch(n, count);
             assert_eq!(velocity, spin_particle_launch(n, count));
@@ -314,7 +309,7 @@ fn score_text_follows_the_score_and_never_leaves_the_screen() {
         123_456_789_012,
         u64::MAX,
     ] {
-        world.get_mut::<GuiScore>(entity).unwrap().0.0 = score;
+        world.get_mut::<GuiScore>(entity).unwrap().0.score = score;
         world.run_system_once(score_view_system).unwrap();
         assert_eq!(world.get::<Text2d>(value).unwrap().0, format_score(score));
         let rect = text_rect(&world, value, 1.0);
@@ -458,14 +453,14 @@ impl Rig {
 }
 
 /// 固定の通知。T は (10, 3) に固定され、中心は (11, 4)。`rows` の長さをライン数にする。
-fn lock(result: LockScore, rows: Vec<usize>) -> GuiLocked {
+fn lock(result: LockResult, rows: Vec<usize>) -> GuiLocked {
     let landed = t_at(10, 3);
     GuiLocked {
         from: GuiMino(landed),
         landed: GuiMino(landed),
         hard_drop: false,
         cells: landed.cells(),
-        result: LockScore {
+        result: LockResult {
             lines: rows.len(),
             ..result
         },
@@ -473,11 +468,11 @@ fn lock(result: LockScore, rows: Vec<usize>) -> GuiLocked {
     }
 }
 
-fn spin(spin: TSpin, lines: usize) -> GuiLocked {
+fn spin(spin: bool, lines: usize) -> GuiLocked {
     lock(
-        LockScore {
+        LockResult {
             spin,
-            ..LockScore::default()
+            ..LockResult::default()
         },
         (22 - lines..22).collect(),
     )
@@ -485,10 +480,10 @@ fn spin(spin: TSpin, lines: usize) -> GuiLocked {
 
 fn clear(lines: usize, back_to_back: bool, ren: u32) -> GuiLocked {
     lock(
-        LockScore {
+        LockResult {
             back_to_back,
             ren,
-            ..LockScore::default()
+            ..LockResult::default()
         },
         (22 - lines..22).collect(),
     )
@@ -496,20 +491,20 @@ fn clear(lines: usize, back_to_back: bool, ren: u32) -> GuiLocked {
 
 fn perfect_clear(lines: usize) -> GuiLocked {
     lock(
-        LockScore {
+        LockResult {
             perfect_clear: true,
-            ..LockScore::default()
+            ..LockResult::default()
         },
         (22 - lines..22).collect(),
     )
 }
 
 #[test]
-fn t_spin_spawns_a_text_in_the_t_color_and_light_at_the_center_of_the_t() {
+fn spin_spawns_a_text_in_the_t_color_and_light_at_the_center_of_the_t() {
     let mut rig = Rig::new();
-    rig.send(spin(TSpin::Full, 0));
+    rig.send(spin(true, 0));
     rig.step(16);
-    assert_eq!(rig.texts::<SpinText>(), ["T-SPIN"]);
+    assert_eq!(rig.texts::<SpinText>(), ["SPIN"]);
     // 0 ラインでは、SINGLE などの文字は出ない。
     assert_eq!(rig.count::<ClearText>(), 0);
     let text = rig.entity::<SpinText>();
@@ -546,17 +541,20 @@ fn t_spin_spawns_a_text_in_the_t_color_and_light_at_the_center_of_the_t() {
 }
 
 #[test]
-fn t_spin_mini_is_gentler_with_a_small_light_and_few_particles() {
+fn spin_with_a_clear_shows_both_texts_and_the_full_effect() {
     let mut rig = Rig::new();
-    rig.send(spin(TSpin::Mini, 1));
+    rig.send(spin(true, 1));
     rig.step(16);
-    assert_eq!(rig.texts::<SpinText>(), ["T-SPIN MINI"]);
+    assert_eq!(rig.texts::<SpinText>(), ["SPIN"]);
     assert_eq!(rig.texts::<ClearText>(), ["SINGLE"]);
-    assert_eq!(rig.particles(), SPIN_MINI_PARTICLES + particles_per_row(1));
-    assert!(
+    assert_eq!(rig.particles(), SPIN_PARTICLES + particles_per_row(1));
+    // 枠は4辺。スピン Mini の区別はなくなったので、控えめな演出はない。
+    assert_eq!(
         rig.kinds()
             .iter()
-            .all(|kind| !matches!(kind, EffectKind::SpinFrame { .. }))
+            .filter(|kind| matches!(kind, EffectKind::SpinFrame { .. }))
+            .count(),
+        4
     );
     let strength = rig
         .kinds()
@@ -566,7 +564,7 @@ fn t_spin_mini_is_gentler_with_a_small_light_and_few_particles() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(strength, SPIN_MINI_STRENGTH);
+    assert_eq!(strength, 1.0);
 }
 
 #[test]
@@ -592,8 +590,8 @@ fn back_to_back_text_appears_only_with_the_multiplier() {
     rig.step(16);
     assert_eq!(rig.texts::<BackToBackText>(), ["BACK-TO-BACK"]);
     assert_eq!(rig.texts::<ClearText>(), ["QUAD"]);
-    // 0 ラインの T-Spin には付かない。
-    rig.send(spin(TSpin::Full, 0));
+    // 0 ラインの スピン には付かない。
+    rig.send(spin(true, 0));
     rig.step(16);
     assert_eq!(rig.count::<BackToBackText>(), 0);
     assert_eq!(rig.count::<SpinText>(), 1);
@@ -602,16 +600,16 @@ fn back_to_back_text_appears_only_with_the_multiplier() {
 #[test]
 fn newer_texts_replace_older_ones() {
     let mut rig = Rig::new();
-    rig.send(spin(TSpin::Full, 2));
+    rig.send(spin(true, 2));
     rig.step(16);
     assert_eq!(rig.texts::<ClearText>(), ["DOUBLE"]);
     assert_eq!(rig.count::<SpinText>(), 1);
-    // 0 ラインの T-Spin は、前の SINGLE などを消して置き換える。
-    rig.send(spin(TSpin::Mini, 0));
+    // 0 ラインの スピン は、前の SINGLE などを消して置き換える。
+    rig.send(spin(true, 0));
     rig.step(16);
     assert_eq!(rig.count::<ClearText>(), 0);
-    assert_eq!(rig.texts::<SpinText>(), ["T-SPIN MINI"]);
-    // T-Spin でない消去は、T-SPIN の文字を消す。
+    assert_eq!(rig.texts::<SpinText>(), ["SPIN"]);
+    // スピンでない消去は、SPIN の文字を消す。
     rig.send(clear(1, false, 0));
     rig.step(16);
     assert_eq!(rig.count::<SpinText>(), 0);
@@ -625,13 +623,13 @@ fn newer_texts_replace_older_ones() {
 #[test]
 fn several_locks_in_one_update_show_the_last_text_and_all_lights() {
     let mut rig = Rig::new();
-    rig.send(spin(TSpin::Full, 0));
+    rig.send(spin(true, 0));
     rig.send(clear(4, true, 2));
     rig.step(16);
     assert_eq!(rig.texts::<ClearText>(), ["QUAD"]);
     assert_eq!(rig.count::<SpinText>(), 0);
     assert_eq!(rig.count::<BackToBackText>(), 1);
-    // T-Spin の光は、通知ごとに出る。
+    // スピン の光は、通知ごとに出る。
     assert_eq!(
         rig.kinds()
             .iter()
@@ -639,9 +637,9 @@ fn several_locks_in_one_update_show_the_last_text_and_all_lights() {
             .count(),
         1
     );
-    // 続けて T-Spin のあとに 0 ラインの固定が来ても、T-SPIN の文字は残る。
+    // 続けてスピンのあとに 0 ラインの固定が来ても、SPIN の文字は残る。
     let mut rig = Rig::new();
-    rig.send(spin(TSpin::Full, 0));
+    rig.send(spin(true, 0));
     rig.send(clear(0, false, 0));
     rig.step(16);
     assert_eq!(rig.count::<SpinText>(), 1);
@@ -650,7 +648,7 @@ fn several_locks_in_one_update_show_the_last_text_and_all_lights() {
 #[test]
 fn spin_effects_and_texts_end_and_leave_no_entities() {
     let mut rig = Rig::new();
-    rig.send(spin(TSpin::Full, 3));
+    rig.send(spin(true, 3));
     rig.step(16);
     assert!(rig.effects() > 0);
     rig.step(2000);
@@ -730,16 +728,16 @@ fn particles_never_exceed_the_alive_limit_even_with_everything_at_once() {
     let mut rig = Rig::new();
     for _ in 0..100 {
         rig.send(lock(
-            LockScore {
-                spin: TSpin::Full,
+            LockResult {
+                spin: true,
                 perfect_clear: true,
                 back_to_back: true,
                 ren: 3,
-                ..LockScore::default()
+                ..LockResult::default()
             },
             vec![18, 19, 20, 21],
         ));
-        rig.send(spin(TSpin::Full, 0));
+        rig.send(spin(true, 0));
         rig.step(16);
         assert!(rig.particles() <= PARTICLES_ALIVE_MAX);
     }
@@ -820,8 +818,8 @@ fn ren_text_fades_smoothly_when_the_combo_ends_and_then_disappears() {
     rig.send(clear(1, false, 3));
     rig.step(16);
     rig.step(1000);
-    // 消去のない固定で途切れる(ZERO ラインの T-Spin でも同じ)。
-    rig.send(spin(TSpin::Full, 0));
+    // 消去のない固定で途切れる(ZERO ラインの スピン でも同じ)。
+    rig.send(spin(true, 0));
     rig.step(16);
     assert_eq!(rig.count::<RenText>(), 1);
     let mut alphas = vec![rig.alpha::<RenText>()];
@@ -902,17 +900,17 @@ fn every_combination_of_result_texts_stays_apart_and_inside_the_left_margin() {
     let stats_top = stat_label_point(&config, 2).y + STAT_LABEL_FONT * TEXT_LINE_HEIGHT;
     let board_left = -5.0 * CELL;
     let mut checked = 0;
-    for spin_kind in [TSpin::None, TSpin::Mini, TSpin::Full] {
+    for spin_kind in [false, true] {
         for lines in 0..=4usize {
             for back_to_back in [false, true] {
                 for ren in [0, 1, 5, REN_LEVEL_MAX, 123, u32::MAX - 1] {
                     let mut rig = Rig::new();
                     rig.send(lock(
-                        LockScore {
+                        LockResult {
                             spin: spin_kind,
                             back_to_back: back_to_back && lines > 0,
                             ren: if lines > 0 { ren } else { 0 },
-                            ..LockScore::default()
+                            ..LockResult::default()
                         },
                         (22 - lines..22).collect(),
                     ));
@@ -935,7 +933,7 @@ fn every_combination_of_result_texts_stays_apart_and_inside_the_left_margin() {
             }
         }
     }
-    assert!(checked > 300);
+    assert!(checked > 200);
 }
 
 #[test]
@@ -957,12 +955,12 @@ fn result_rows_are_ordered_spin_clear_back_to_back_ren_from_the_top() {
 fn all_new_texts_are_on_the_text_layer_and_scaled_back_by_the_transform() {
     let mut rig = Rig::new();
     rig.send(lock(
-        LockScore {
-            spin: TSpin::Full,
+        LockResult {
+            spin: true,
             back_to_back: true,
             ren: 4,
             perfect_clear: true,
-            ..LockScore::default()
+            ..LockResult::default()
         },
         vec![20, 21],
     ));

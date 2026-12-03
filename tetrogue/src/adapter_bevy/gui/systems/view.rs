@@ -148,21 +148,17 @@ pub fn locked_view_system(
     old.iter()
         .for_each(|entity| commands.entity(entity).despawn());
     for (i, line) in board.cells.iter().enumerate() {
-        for (j, cell) in line.iter().enumerate() {
+        for j in 0..line.len() {
             let index = Index {
                 i: i as i32,
                 j: j as i32,
             };
-            if let (Cell::Mino(kind), Some(center)) = (cell, cell_center(&config, index)) {
+            if let (Cell::Mino(kind), Some(center)) =
+                (board.cell(index), cell_center(&config, index))
+            {
                 commands.spawn((
                     LockedBlock,
-                    block(
-                        &images.block,
-                        mino_color(*kind),
-                        center,
-                        CELL,
-                        layer::LOCKED,
-                    ),
+                    block(&images.block, mino_color(kind), center, CELL, layer::LOCKED),
                     ChildOf(*root),
                 ));
             }
@@ -171,7 +167,7 @@ pub fn locked_view_system(
 }
 
 /// ゴーストと操作中のミノを、盤面かミノが変わったときだけ作り直す。操作中のミノの滑りは `slide_view_system`。
-/// ゴーストは `hard_drop` で求めた着地位置で、盤面もミノも変えない。
+/// ゴーストは `ghost` で求めた着地位置で、盤面もミノも変えない。
 pub fn mino_view_system(
     mut commands: Commands,
     config: Res<BoardConfig>,
@@ -185,7 +181,7 @@ pub fn mino_view_system(
         .for_each(|entity| commands.entity(entity).despawn());
     let (board, mino) = *game;
     let color = mino_color(mino.kind).with_alpha(GHOST_ALPHA);
-    let ghost = GuiServices::hard_drop(board, *mino);
+    let ghost = GuiServices::ghost(*mino, board);
     for index in ghost.cells() {
         if let Some(center) = cell_center(&config, index) {
             commands.spawn((
@@ -222,8 +218,9 @@ pub fn hold_view_system(
 ) {
     old.iter()
         .for_each(|entity| commands.entity(entity).despawn());
-    if let Some(kind) = hold.0.kind {
-        let color = if hold.0.used {
+    if let Some(held) = hold.0 {
+        let kind = held.kind;
+        let color = if held.locked {
             dimmed(mino_color(kind))
         } else {
             mino_color(kind)
@@ -248,14 +245,15 @@ pub fn next_view_system(
 ) {
     old.iter()
         .for_each(|entity| commands.entity(entity).despawn());
-    for (slot, kind) in next.0.0.iter().take(config.next_visible_count).enumerate() {
-        for offset in mini_offsets(*kind) {
+    for (slot, mino) in next.0.iter().take(config.next_visible_count).enumerate() {
+        let kind = mino.kind;
+        for offset in mini_offsets(kind) {
             let center = next_center(&config, slot) + offset * MINI_CELL;
             commands.spawn((
                 NextBlock,
                 block(
                     &images.block,
-                    mino_color(*kind),
+                    mino_color(kind),
                     center,
                     MINI_CELL,
                     layer::LOCKED,

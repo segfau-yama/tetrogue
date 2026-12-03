@@ -1,13 +1,15 @@
 //! 統計(ミノ数、ライン数、経過時間)。ミノが固定された1回につき1度だけ数える。
 use super::fixtures::{board, board_with_bottom_six, bottom_i};
 use crate::adapter_bevy::core::models::board::{Board, Cell};
+use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
 use crate::adapter_bevy::gui::GuiPlugin;
 use crate::adapter_bevy::gui::config::ControlConfig;
 use crate::adapter_bevy::gui::models::{GuiBoard, GuiGameOver, GuiMino, GuiStats};
 use crate::adapter_bevy::gui::services::stats::{cleared_rows, locked_cells};
 use crate::adapter_bevy::gui::services::{GuiServices, lock_result};
-use crate::tetris_core::models::board::BoardService;
+use crate::tetris_core::models::board::BoardModel;
+use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::services::placement::PlacementService;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -75,7 +77,7 @@ fn bottom_rows_except_right(rows: usize) -> GuiBoard {
                 .enumerate()
                 .map(|(j, &cell)| {
                     if i >= 22 - rows && j < 9 {
-                        Cell::Mino(MinoKind::Z)
+                        Complex::from(Cell::Mino(MinoKind::Z))
                     } else {
                         cell
                     }
@@ -91,7 +93,7 @@ fn filled_count(board: &GuiBoard) -> usize {
         .cells
         .iter()
         .flatten()
-        .filter(|&&cell| cell != Cell::Empty)
+        .filter(|&&cell| cell != Complex::ZERO)
         .count()
 }
 
@@ -108,17 +110,18 @@ fn zero_to_four_lines_are_counted_with_their_row_numbers() {
 }
 
 #[test]
-fn cleared_rows_match_what_clear_lines_removes() {
+fn cleared_rows_match_what_clear_line_removes() {
     let mino = GuiMino(vertical_i_at_right_bottom());
     for lines in 0..=4 {
-        let locked = GuiServices::lock(bottom_rows_except_right(lines), &mino);
-        let removed = filled_count(&locked) - filled_count(&locked.clone().clear_lines());
+        let locked =
+            GuiServices::lock(&GuiMino::lock_down(mino), bottom_rows_except_right(lines)).unwrap();
+        let removed = filled_count(&locked) - filled_count(&GuiBoard::clear_line(locked.clone()));
         assert_eq!(removed, 10 * cleared_rows(&locked).len());
     }
 }
 
 #[test]
-fn a_full_hidden_row_is_treated_like_clear_lines_does() {
+fn a_full_hidden_row_is_treated_like_clear_line_does() {
     let empty = board();
     let cells = empty
         .cells
@@ -128,7 +131,7 @@ fn a_full_hidden_row_is_treated_like_clear_lines_does() {
             line.iter()
                 .map(|&cell| {
                     if i == 0 {
-                        Cell::Mino(MinoKind::T)
+                        Complex::from(Cell::Mino(MinoKind::T))
                     } else {
                         cell
                     }
@@ -138,7 +141,7 @@ fn a_full_hidden_row_is_treated_like_clear_lines_does() {
         .collect();
     let locked = GuiBoard(Board { cells, ..empty });
     assert_eq!(cleared_rows(&locked), vec![0]);
-    assert_eq!(filled_count(&locked.clone().clear_lines()), 0);
+    assert_eq!(filled_count(&GuiBoard::clear_line(locked.clone())), 0);
 }
 
 #[test]
@@ -257,7 +260,11 @@ fn time_stops_when_the_game_is_over() {
         cells: board()
             .cells
             .iter()
-            .map(|line| line.iter().map(|_| Cell::Mino(MinoKind::Z)).collect())
+            .map(|line| {
+                line.iter()
+                    .map(|_| Complex::from(Cell::Mino(MinoKind::Z)))
+                    .collect()
+            })
             .collect(),
         ..board()
     };

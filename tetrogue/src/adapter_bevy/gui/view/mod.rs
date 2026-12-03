@@ -52,7 +52,7 @@ pub mod layer {
     pub const CLEAR_BAR: f32 = 4.5;
     /// 消えるときの粒。操作中のミノの下。
     pub const PARTICLE: f32 = 4.6;
-    /// T-Spin の光(枠と中心の光)。固定済みのブロックの上、操作中のミノの下。
+    /// スピンの光(枠と中心の光)。固定済みのブロックの上、操作中のミノの下。
     pub const SPIN_LIGHT: f32 = 4.55;
     pub const ACTIVE: f32 = 5.0;
     pub const SHADE: f32 = 6.0;

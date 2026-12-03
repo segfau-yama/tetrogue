@@ -1,6 +1,6 @@
 use super::GuiServices;
 use crate::adapter_bevy::gui::models::{GuiBoard, GuiLockDown, GuiMino};
-use crate::tetris_core::models::mino::MinoService;
+use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::services::placement::PlacementService;
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ pub fn fall(
     delay: Duration,
 ) -> (GuiMino, GuiLockDown, bool) {
     let start = if to_ground {
-        GuiServices::hard_drop(board, mino)
+        GuiServices::ghost(mino, board)
     } else {
         mino
     };
@@ -29,7 +29,7 @@ pub fn fall(
     };
     let (new_mino, new_lock_down) = (0..times)
         .try_fold((start, first_lock_down), |(current, lock), _| {
-            let dropped = current.soft_drop();
+            let dropped = GuiMino::fall(current);
             if GuiServices::is_valid(board, &dropped) {
                 Ok((dropped, lock.fell(dropped.lowest_row())))
             } else {
@@ -37,7 +37,7 @@ pub fn fall(
             }
         })
         .unwrap_or_else(|stopped| stopped);
-    let grounded = !GuiServices::is_valid(board, &new_mino.soft_drop());
+    let grounded = !GuiServices::is_valid(board, &GuiMino::soft_drop(new_mino));
     let (new_lock_down, locked) = new_lock_down.tick(grounded, delta, delay);
     (new_mino, new_lock_down, locked)
 }

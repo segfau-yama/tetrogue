@@ -1,5 +1,4 @@
 use super::fixtures::{board, config, spawned};
-use crate::adapter_bevy::core::models::hold::Hold;
 use crate::adapter_bevy::core::models::mino::MinoKind;
 use crate::adapter_bevy::gui::config::BoardConfig;
 use crate::adapter_bevy::gui::models::{
@@ -30,10 +29,10 @@ fn setup_system_spawns_player_components() {
         query.single(&world).unwrap();
     assert_eq!(board.0, self::board());
     // 7個を補充して1個出したので、残りは6個。
-    assert_eq!(next.0.0.len(), MinoKind::ALL.len() - 1);
+    assert_eq!(next.0.len(), MinoKind::ALL.len() - 1);
     assert_eq!(mino.0, spawned(mino.0.kind));
-    assert!(!next.0.0.contains(&mino.0.kind));
-    assert_eq!(hold.0, Hold::default());
+    assert!(next.0.iter().all(|queued| queued.kind != mino.0.kind));
+    assert_eq!(hold.0, None);
     assert_eq!(gravity.0.mode(), TimerMode::Repeating);
     assert_eq!(gravity.0.duration(), Duration::from_secs(1));
     assert_eq!(*shift, GuiShift::default());
