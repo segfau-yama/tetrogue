@@ -1,9 +1,9 @@
 //! 盤面の描画。盤面の地、マス目の線、外枠、見える行ぶんのセル、敵の領域の枠、敗北の覆い。
 //! 持続する Entity を起動時に作り、盤面が変わったときだけ、セルの色を更新する。
+use crate::game::board::component::Display;
 use crate::game::board::component::{Cell, Defeated, DefeatedCover, EnemyPanel, Textures};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
-use crate::game::mino::component::Display;
 use crate::game::shared::layout::{
     BOARD_CENTER, CELL, ENEMY_PANEL, FRAME_COLOR, PANEL_COLOR, Z_BLOCK, Z_GRID, Z_PANEL,
     board_size, cell_center, frame_bars, ui_node,

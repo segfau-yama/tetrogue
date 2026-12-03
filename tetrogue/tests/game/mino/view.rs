@@ -5,10 +5,11 @@ use crate::fixtures::{
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetris_core::services::placement::PlacementService;
+use tetrogue::game::board::component::Display;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::placement::Placement;
-use tetrogue::game::mino::component::{Display, Ghost, Look};
+use tetrogue::game::mino::component::{Ghost, Look};
 use tetrogue::game::shared::layout::{Z_ACTIVE, Z_GHOST, cell_center};
 
 #[test]
@@ -107,11 +108,11 @@ fn 隠し行のマスは描かない() {
 fn ロックダウンのタイマーだけの変化では更新しない() {
     let mut look = Look::default();
     let key = mino(MinoKind::T, 5, 3, Direction::North);
-    assert!(look.update((key, 0)));
-    assert!(!look.update((key, 0)));
+    assert!(look.update(key, 0));
+    assert!(!look.update(key, 0));
     // 位置が変わる、または Next の表示数が変わると更新する。
-    assert!(look.update((mino(MinoKind::T, 6, 3, Direction::North), 0)));
-    assert!(look.update((mino(MinoKind::T, 6, 3, Direction::North), 3)));
+    assert!(look.update(mino(MinoKind::T, 6, 3, Direction::North), 0));
+    assert!(look.update(mino(MinoKind::T, 6, 3, Direction::North), 3));
 }
 
 #[test]

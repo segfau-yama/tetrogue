@@ -3,6 +3,7 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::services::spawn::random::RandomSpawn;
 use crate::game::mino::component::LockDown;
+use crate::game::next::component::NextVisible;
 use bevy::prelude::*;
 use tetris_core::services::spawn::SpawnService;
 
@@ -35,9 +36,9 @@ pub fn spawn_system(
                 new.index(),
                 new.direction(),
                 MinoState::Move {
-                    count: lock_down.count,
-                    timer: lock_down.time,
-                    lock_time: lock_down.time,
+                    count: lock_down.count(),
+                    timer: lock_down.time(),
+                    lock_time: lock_down.time(),
                     last_rotation,
                 },
             ),
@@ -45,4 +46,9 @@ pub fn spawn_system(
         };
         mino.set_if_neq(spawned);
     }
+}
+
+/// プレイヤー(`Board` の Entity)に、画面に出す Next の数を付ける。`Board` が追加されたときに動く。古典ルールは表示しない(0)。
+pub fn rule_setup_system(add: On<Add<Board>>, mut commands: Commands) {
+    commands.entity(add.entity).insert(NextVisible::default());
 }

@@ -1,7 +1,7 @@
 use super::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use super::shared::layout::{camera_setup_system, ui_scale_system};
 use super::shared::message::Locked;
-use super::shared::set::{Set, StartupSet};
+use super::shared::schedule::{Set, StartupSet};
 use super::{board, mino, next, score};
 use bevy::prelude::*;
 

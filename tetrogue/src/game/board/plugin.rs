@@ -3,7 +3,7 @@ use super::view::{
     board_setup_system, board_system, defeated_setup_system, defeated_system, enemy_setup_system,
     textures_setup_system,
 };
-use crate::game::shared::set::{Set, StartupSet};
+use crate::game::shared::schedule::{Set, StartupSet};
 use bevy::prelude::*;
 
 /// 起動時のプレイヤーの Entity の作成(`StartupSet::Player`)と、盤面の描画の Entity の作成(画像は `StartupSet::Assets`、そのほかは `StartupSet::View`)。

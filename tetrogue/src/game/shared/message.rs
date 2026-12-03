@@ -3,7 +3,7 @@ use crate::game::core::models::score_board::ScoreBoard;
 use bevy::prelude::Message;
 
 /// ミノが固定された1回につき1度だけ出る通知。ハードドロップと、接地後の固定のどちらでも、`lock_system` が出す。
-/// 段階4の戦闘(ダメージ)や、表示が読む。
+/// せり上がりの判定(ライン消去がなかったか)や、表示が読む。
 #[derive(Message, Clone, Debug, PartialEq, Eq)]
 pub struct Locked {
     /// 固定したミノ。
@@ -28,7 +28,7 @@ pub struct LockResult {
     /// REN。消去が続いた回数から 1 を引いた数。消去がなければ 0。
     pub ren: u32,
     pub perfect_clear: bool,
-    /// この固定で加えた点数(ドロップの点は含まない)。レベルの倍率を含む。段階4では、これがダメージになる。
+    /// この固定で加えた点数。ドロップの点を含まない、固定1回の得点。レベルの倍率を含む。
     pub points: u64,
 }
 

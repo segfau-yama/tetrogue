@@ -1,33 +1,24 @@
 use crate::fixtures::{
     app, block, edited, empty_board, frame, is_defeated, moving, remove_moving, set_board,
 };
-use std::time::Duration;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::Mino;
 use tetrogue::game::core::models::score_board::ScoreBoard;
-use tetrogue::game::mino::component::{Gravity, LockDown, Shift, SoftDrop};
-use tetrogue::game::next::component::NextVisible;
 use tetrogue::game::shared::config::BoardConfig;
 
 #[test]
-fn プレイヤーの_entity_に盤面とルールの値が付く() {
+fn プレイヤーの_entity_に盤面とスコアが付く() {
     let mut app = app();
     let world = app.world_mut();
     let config = BoardConfig::load();
-    let (board, score_board, lock_down, next_visible) = world
-        .query::<(&Board, &ScoreBoard, &LockDown, &NextVisible)>()
+    let (board, score_board) = world
+        .query::<(&Board, &ScoreBoard)>()
         .single(world)
         .unwrap();
     assert_eq!(board.width(), config.width);
     assert_eq!(board.hidden_rows(), config.hidden_rows);
     assert_eq!(board.rows().len(), config.hidden_rows + config.visible_rows);
     assert_eq!(*score_board, ScoreBoard::default());
-    assert_eq!(*lock_down, LockDown::default());
-    assert_eq!(lock_down.time, Duration::ZERO);
-    assert_eq!(next_visible.count(), 0);
-    assert_eq!(world.query::<&Gravity>().iter(world).count(), 1);
-    assert_eq!(world.query::<&Shift>().iter(world).count(), 1);
-    assert_eq!(world.query::<&SoftDrop>().iter(world).count(), 1);
 }
 
 #[test]

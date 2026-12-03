@@ -107,7 +107,7 @@ pub fn next_system(
         let MinoState::Next { count } = mino.state() else {
             continue;
         };
-        if !look.update((*mino, next_visible.count())) {
+        if !look.update(*mino, next_visible.count()) {
             continue;
         }
         let scale = MINI_CELL / CELL;

@@ -2,9 +2,9 @@ use crate::fixtures::{
     BOTTOM, app, block, edited, empty_board, frame, grounded_t, put, remove_moving, set_board,
 };
 use bevy::prelude::*;
+use tetrogue::game::board::component::Display;
 use tetrogue::game::board::component::{Cell, DefeatedCover, EnemyPanel, Textures};
 use tetrogue::game::core::models::mino::MinoKind;
-use tetrogue::game::mino::component::Display;
 
 #[test]
 fn 見える行の_セルが盤面の大きさぶん作られる() {

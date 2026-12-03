@@ -1,5 +1,5 @@
 use super::view::{score_setup_system, score_system};
-use crate::game::shared::set::{Set, StartupSet};
+use crate::game::shared::schedule::{Set, StartupSet};
 use bevy::prelude::*;
 
 /// HUD の Entity の作成(`StartupSet::View`)と、得点板の変化の反映(`Set::Render`)。

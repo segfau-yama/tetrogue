@@ -7,8 +7,10 @@ use crate::game::core::services::game_over::GameOver;
 use crate::game::core::services::placement::Placement;
 use crate::game::core::services::rotation::normal::NormalRotation;
 use crate::game::core::services::spin::Spin;
-use crate::game::mino::component::{Gravity, Shift, ShiftKeys, ShiftMove, Side, SoftDrop};
-use crate::game::shared::config::{ControlConfig, HandlingConfig};
+use crate::game::mino::component::{
+    Gravity, LockDown, Shift, ShiftKeys, ShiftMove, Side, SoftDrop,
+};
+use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
 use bevy::app::AppExit;
 use bevy::input::ButtonInput;
@@ -273,4 +275,18 @@ pub fn lock_system(
     commands.entity(locking).despawn();
     let cut = shift.cut(&handling);
     shift.set_if_neq(cut);
+}
+
+/// プレイヤー(`Board` の Entity)に、ミノの操作と固定のルールの値を付ける。`Board` が追加されたときに動く。
+/// ルールの値は古典ルール(ロックダウンなし)。重力の間隔は設定から読む。
+pub fn rule_setup_system(add: On<Add<Board>>, mut commands: Commands, config: Res<BoardConfig>) {
+    commands.entity(add.entity).insert((
+        Gravity(Timer::from_seconds(
+            config.gravity_seconds,
+            TimerMode::Repeating,
+        )),
+        Shift::default(),
+        SoftDrop::default(),
+        LockDown::default(),
+    ));
 }

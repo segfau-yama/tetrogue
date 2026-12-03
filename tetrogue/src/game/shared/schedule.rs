@@ -1,3 +1,5 @@
+//! system の実行順(Update の `Set`、Startup の `StartupSet`)。段階4で、画面の State(タイトル、戦闘など)もここに置く予定。
+//! 実行順と State は、どの関心事の system も参照するため、`shared/` に置く。
 use bevy::prelude::SystemSet;
 
 /// Update の実行順。上から順に実行する。

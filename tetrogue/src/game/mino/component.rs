@@ -1,8 +1,6 @@
-use crate::game::core::models::board::GARBAGE;
-use crate::game::core::models::mino::{Mino, MinoKind};
+use crate::game::core::models::mino::Mino;
 use crate::game::shared::config::HandlingConfig;
-use bevy::prelude::{Color, Component, Timer};
-use num_complex::Complex;
+use bevy::prelude::{Component, Timer};
 use std::time::Duration;
 
 /// 自動で1マス落ちるまでの時間を計るタイマー。
@@ -15,13 +13,34 @@ pub struct SoftDrop(pub bool);
 
 /// ロックダウンのルールの値。ミノが出現するとき、この値で `MinoState::Move` を作る(`count`・`timer`・`lock_time`)。
 /// カードやレリックで書き換える。古典ルールは、回数 0・猶予 0(接地した瞬間に固定)。
-/// `count > 0` にするときは、`time` も 0 より大きくする。出現時の `timer` は `time` で始まる。
+/// 出現時の `timer` は `time` で始まる。不変条件「`count > 0` なら `time > 0`」は `new` が守る。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LockDown {
-    /// 固定までの機会の数(やり直しの回数 + 1)。0 なら、接地した瞬間に固定する。
-    pub count: u32,
-    /// 接地してから固定するまでの猶予。操作のたびにここへ戻る。
-    pub time: Duration,
+    count: u32,
+    time: Duration,
+}
+
+impl LockDown {
+    /// `count` は固定までの機会の数(やり直しの回数 + 1)。0 なら、接地した瞬間に固定する。
+    /// `time` は接地してから固定するまでの猶予で、操作のたびにここへ戻る。
+    /// `count > 0` で `time` が 0 だと、機会があるのに猶予がなく意味をなさないため、パニックする。
+    pub fn new(count: u32, time: Duration) -> Self {
+        assert!(
+            count == 0 || !time.is_zero(),
+            "count > 0 のとき time は 0 より大きくする(count: {count})"
+        );
+        Self { count, time }
+    }
+
+    /// 固定までの機会の数。
+    pub fn count(&self) -> u32 {
+        self.count
+    }
+
+    /// 接地してから固定するまでの猶予。
+    pub fn time(&self) -> Duration {
+        self.time
+    }
 }
 
 /// 左右の方向。
@@ -136,46 +155,11 @@ impl Shift {
     }
 }
 
-/// 画面での見た目。ブロックの色を持つ。`Mino` と同じ Entity に付けて、描画に使う。
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct Display(pub Color);
-
-/// ミノの種類の色。
-impl From<MinoKind> for Display {
-    fn from(kind: MinoKind) -> Self {
-        Self(match kind {
-            MinoKind::I => Color::srgb_u8(0x42, 0xaf, 0xe1),
-            MinoKind::O => Color::srgb_u8(0xf7, 0xd3, 0x08),
-            MinoKind::T => Color::srgb_u8(0xb9, 0x4b, 0xc6),
-            MinoKind::S => Color::srgb_u8(0x66, 0xc6, 0x5c),
-            MinoKind::Z => Color::srgb_u8(0xef, 0x62, 0x4d),
-            MinoKind::J => Color::srgb_u8(0x11, 0x65, 0xb5),
-            MinoKind::L => Color::srgb_u8(0xef, 0x95, 0x35),
-        })
-    }
-}
-
-/// 盤面のセル(実部が 0 なら空きで透明、`GARBAGE` ならせり上がりの灰色、それ以外は `MinoKind::id` の色)の色にする。
-/// 知らない値は、せり上がりと同じ灰色にする。
-impl From<Complex<i32>> for Display {
-    fn from(cell: Complex<i32>) -> Self {
-        let garbage = Self(Color::srgb(0.5, 0.5, 0.5));
-        match cell.re {
-            0 => Self(Color::NONE),
-            GARBAGE => garbage,
-            id => MinoKind::ALL
-                .into_iter()
-                .find(|kind| kind.id() == id)
-                .map_or(garbage, Self::from),
-        }
-    }
-}
-
 /// ゴースト(着地位置)。4マスぶんの子のスプライトを持つ、持続する Entity。
 #[derive(Component)]
 pub struct Ghost;
 
-/// 最後に反映した `Mino`(ロックダウンの残りと接地のタイマーを除く)と、そのときの Next の表示数。
+/// 最後に反映した `Mino`(ロックダウンの残りと接地のタイマーを除く)と、呼び出し側が決める見た目の値。
 /// 描画が、見た目に関わる変化だけを処理するために使う。
 #[derive(Component, Default)]
 pub struct Look {
@@ -183,8 +167,9 @@ pub struct Look {
 }
 
 impl Look {
-    /// `key` が前と違えば、覚えて真を返す。同じなら偽。
-    pub fn update(&mut self, key: (Mino, usize)) -> bool {
+    /// `mino` と `extra`(呼び出し側の見た目に関わる値。使わなければ 0)の組が前と違えば、覚えて真を返す。同じなら偽。
+    pub fn update(&mut self, mino: Mino, extra: usize) -> bool {
+        let key = (mino, extra);
         if self.seen == Some(key) {
             return false;
         }

@@ -1,11 +1,10 @@
 //! 操作中のミノとゴーストの描画。ミノは、出現したときに4マスぶんの子のスプライトを持つ Entity にする(Next のミノも含む)。
 //! 位置は、見た目に関わる変化があったときだけ更新する。Next のミノの位置と表示は `next/view.rs`。
-use crate::game::board::component::{Defeated, Textures};
+use crate::game::board::component::{Defeated, Display, Textures};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use crate::game::core::services::placement::Placement;
-use crate::game::mino::component::{Display, Ghost, Look};
-use crate::game::next::component::NextVisible;
+use crate::game::mino::component::{Ghost, Look};
 use crate::game::shared::layout::{CELL, Z_ACTIVE, Z_GHOST, cell_center};
 use bevy::prelude::*;
 use std::time::Duration;
@@ -78,12 +77,8 @@ pub type Blocks<'w, 's> =
 
 /// 操作中のミノの見た目が変わったとき、盤面の位置と、子のスプライトの位置を更新する。
 /// 接地中のロックダウンのタイマーだけの変化は、処理しない。盤面の上にはみ出した(隠し行の)マスは描かない。
-pub fn mino_system(
-    player: Single<(&Board, &NextVisible)>,
-    mut minos: Query<MinoLook>,
-    mut blocks: Blocks,
-) {
-    let (board, next_visible) = *player;
+pub fn mino_system(board: Single<&Board>, mut minos: Query<MinoLook>, mut blocks: Blocks) {
+    let board = *board;
     for (mino, mut look, mut transform, mut visibility, children) in &mut minos {
         if !matches!(mino.state(), MinoState::Move { .. }) {
             continue;
@@ -100,7 +95,7 @@ pub fn mino_system(
                 last_rotation: None,
             },
         );
-        if !look.update((key, next_visible.count())) {
+        if !look.update(key, 0) {
             continue;
         }
         let index = mino.index();

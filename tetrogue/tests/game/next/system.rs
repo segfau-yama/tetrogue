@@ -81,13 +81,7 @@ fn 古典ルールの出現は回数_0_猶予_0() {
 #[test]
 fn lock_down_の値を変えると次に出るミノの回数と猶予が変わる() {
     let mut app = app();
-    set_lock_down(
-        &mut app,
-        LockDown {
-            count: 3,
-            time: Duration::from_millis(500),
-        },
-    );
+    set_lock_down(&mut app, LockDown::new(3, Duration::from_millis(500)));
     put(&mut app, grounded_t());
     frame(&mut app, 16, &[], &[]);
     // 回数 0 の T が固定され、次のミノが、設定の値(timer を lock_time で始める)で出る。
@@ -105,13 +99,7 @@ fn lock_down_の値を変えると次に出るミノの回数と猶予が変わ�
 #[test]
 fn 出たミノが接地していても_猶予のぶん固定が遅れる() {
     let mut app = app();
-    set_lock_down(
-        &mut app,
-        LockDown {
-            count: 3,
-            time: Duration::from_millis(500),
-        },
-    );
+    set_lock_down(&mut app, LockDown::new(3, Duration::from_millis(500)));
     put(&mut app, grounded_t());
     frame(&mut app, 16, &[], &[]);
     // 次のミノを、接地した位置に動かして、猶予が尽きるまで固定されないことを確かめる。
@@ -136,4 +124,12 @@ fn 表示数の_component_は古典ルールで_0() {
         world.query::<&NextVisible>().single(world).unwrap().count(),
         0
     );
+}
+
+#[test]
+fn プレイヤーに_next_の表示数0が付く() {
+    let mut app = app();
+    let world = app.world_mut();
+    let next_visible = world.query::<&NextVisible>().single(world).unwrap();
+    assert_eq!(next_visible.count(), 0);
 }

@@ -117,7 +117,7 @@ crates/classic/tests/
 - **Next / Hold** は、専用の型を作らない。ミノを状態(next / move / hold)で分け、ミノの配列で持つ。`SpawnService` と `HoldService` が配列を受け取って返す。
 - **Bevy の system**は、CUI と GUI で同じものを `core/systems/` に置き、`core::Plugin` が登録する。画面ごとの `systems/` には、その画面だけの system(`Display` を付ける、出力する、描画する)を置く。画面ごとの `services/` は置かない(固定の流れなどは、system の中で core の `Bevy*Service` を順に呼んで書く)。
 - **共通の Component・設定・メッセージ**は、`core/components/`・`core/config/`・`core/events/` に置く(設定は Resource なので Component とは分ける)。見た目(`Display` など)は、画面側に置く。
-- **struct・列挙型・実装**は、アダプタに置く。ただし、独自のメソッドは増やさない。処理はトレイトのメソッドの中に書く。型に直接実装するのは、値を作るコンストラクタ(`Mino::new`、`Board::new`)、読み取り用のアクセサ、座標を求める `Mino::cells` に限る。
+- **struct・列挙型・実装**は、アダプタに置く。ただし、独自のメソッドは増やさない。処理はトレイトのメソッドの中に書く。型に直接実装するのは、値を作るコンストラクタ(`Mino::new`、`Board::new`)、読み取り用のアクセサ、座標を求める `Mino::cells` に限る。例外として、関心事のフォルダ(`mino/` など)の Component が持つ、入力などの純粋な状態遷移(例: `Shift` の DAS・ARR の `tick`・`cut`)は、その Component のメソッドにしてよい。
 - **フィールドは隠す。** core の型(`Mino`・`Board`・`ScoreBoard`)のフィールドは、完全に非公開(修飾なしの private)にする。`pub(in ...)`・`pub(crate)`・`pub(super)` などの制限付き公開は使わない。services も、外(cui・gui・テスト)と同じく、フィールドに触れない。
   - 読み取りは、アクセサ(`kind()`・`rows()`・`score()` など)を使う。
   - 状態の変更は、トレイトのメソッドを使う。トレイトにない変更(位置だけ動かす、盤面に固定する、得点板に消去を記録するなど)は、公開コンストラクタ(`Mino::new`、`Board::from_rows`、`ScoreBoard::new`)で新しい値を作る。`Board::from_rows` は、矩形でない入力や、行数を超える隠し行を拒否する。
@@ -653,9 +653,9 @@ game/core/
 ```text
 game/
   plugin.rs     game::Plugin(設定の Resource、Locked、Set の順序、カメラ、UiScale、各 Plugin を束ねる)
-  shared/       config.rs(BoardConfig・ControlConfig・HandlingConfig)、message.rs(Locked・LockResult)、set.rs(Set・StartupSet)、layout.rs(画面の配置)
-  board/        component.rs(Defeated・Cell・Textures・…)、system.rs(プレイヤー作成・ブロックアウト)、view.rs(盤面・敵の枠・敗北の覆い)、plugin.rs
-  mino/         component.rs(Gravity・SoftDrop・Shift・LockDown・Display・Ghost・Look)、system.rs(操作・重力・固定)、view.rs(操作中のミノ・ゴースト)、plugin.rs
+  shared/       config.rs(BoardConfig・ControlConfig・HandlingConfig)、message.rs(Locked・LockResult)、schedule.rs(Set・StartupSet。段階4で States もここに置く)、layout.rs(画面の配置)
+  board/        component.rs(Defeated・Cell・Display・Textures・…)、system.rs(プレイヤー作成・ブロックアウト)、view.rs(盤面・敵の枠・敗北の覆い)、plugin.rs
+  mino/         component.rs(Gravity・SoftDrop・Shift・LockDown・Ghost・Look)、system.rs(操作・重力・固定・ルールの値の追加)、view.rs(操作中のミノ・ゴースト)、plugin.rs
   next/         component.rs(NextVisible・NextPanel)、system.rs(補充・出現)、view.rs(NEXT の枠・Next のミノ)、plugin.rs
   score/        component.rs(Stat・StatText)、view.rs(HUD)、plugin.rs
 config/       board.toml・control.toml・handling.toml(`include_str!` で埋め込む)
@@ -664,11 +664,18 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 
 - **描画は各関心事の `view.rs`、画面の配置は `shared/layout.rs`。** 見た目の定数は使う `view.rs` の先頭に置き、複数で使う値(セルの大きさ、z の順、枠の色、設計解像度)だけを `layout.rs` に置く。`mod.rs` は宣言だけで、Plugin は各フォルダの `plugin.rs` に置く。
 - **名前:** services の `GameOver`(判定の型)と区別するため、Bevy の Component は `Defeated`(`board/component.rs`)にした。
-- **ルールの値の持ち方:** プレイヤーの Entity の Component。`Board`(幅・行数・隠し行)、`ScoreBoard`、`LockDown { count, time }`(出現するミノのロックダウン。古典ルールは 0)、`NextVisible`(画面に出す Next の数。古典ルールは 0。`NEXT_LEN` に切り詰める)。初期値は `board::system::setup_system` が決める。`spawn_system` は、`RandomSpawn::next` が出したミノの `MinoState::Move` を、`LockDown` の値で作り直す(`timer` は `time` で始める)。カードやレリックは、この Component を書き換える。
+- **ルールの値の持ち方:** プレイヤーの Entity の Component。`Board`(幅・行数・隠し行)、`ScoreBoard`、`LockDown { count, time }`(出現するミノのロックダウン。古典ルールは 0)、`NextVisible`(画面に出す Next の数。古典ルールは 0。`NEXT_LEN` に切り詰める)。`board::system::setup_system` が作るのは `Board` と `ScoreBoard` だけ。ほかの値の初期値は、その値を持つ関心事の Plugin が、`Board` の追加を見る observer(`On<Add<Board>>`)で付ける(`mino`: `Gravity`・`Shift`・`SoftDrop`・`LockDown`、`next`: `NextVisible`)。`LockDown` のフィールドは private で、`LockDown::new` が「`count > 0` なら `time > 0`」を `assert!` で守る。`spawn_system` は、`RandomSpawn::next` が出したミノの `MinoState::Move` を、`LockDown` の値で作り直す(`timer` は `time` で始める)。カードやレリックは、この Component を書き換える。
 - **固定の流れの順序(Update):** `SpawnCheck`(ブロックアウト)→ `Operate`(`shift` → `rotate` → `hard_drop`)→ `OperateCheck` → `Fall`(`soft_drop` → `gravity`)→ `Lock`(接地の確認 → スピン → 固定 → ロックアウト → ライン消去 → `Locked`)→ `Next`(`fill_next` → `next`)→ `FallCheck`(ブロックアウト)→ `Render`(描画)。ロックダウンなしは、`Lock` で接地を確かめて、回数 0 のミノを固定することで実現する。空中のミノは固定しない。
 - **Startup の順序:** `Player`(プレイヤーの Entity)→ `Assets`(画像)→ `View`(カメラ、盤面、枠、HUD、ゴースト)。描画の Entity は、プレイヤーの `Board` のデータから作る。
 - **描画:** 持続する Entity を起動時に作り、状態が変わったときだけ更新する(`Changed`、`Look`)。world は `Sprite`、HUD は Bevy UI(`ui_node` で world の座標から置く)。背景は黒。設計解像度は 1920x1080(16:9)で、左半分が自分(盤面、HOLD・NEXT の枠、LEVEL・LINES・SCORE)、右半分が敵(いまは枠だけ)。HOLD の枠は、`hold/` を作る段階5まで作らない。NEXT の枠と Next のミノは、`NextVisible` が 0 の間は非表示。
 - **z の順(大きいほど手前):** 地 1 < グリッド・枠 2 < 固定ブロック・Next のミノ 3 < ゴースト 4 < 操作中のミノ 5。HUD と敗北の覆いは UI で、最も手前。
-- **`Locked`:** 固定のたびに1つ出る(ミノ、マス、消えた行、`LockResult`)。段階4の戦闘は、`LockResult::points` をダメージとして読む。
+- **`Locked`:** 固定のたびに1つ出る(ミノ、マス、消えた行、`LockResult`)。`LockResult::points` は、ドロップの点を含まない固定1回の得点。段階4のダメージは、`ScoreBoard` の `score()` の増分を読む(ドロップの点を含む)。`Locked` は、せり上がりの判定(ライン消去がなかったか)などに使う。
+- **依存の向き:** `shared` ← `board` ← `mino` ← `next`。`score` は `core` と `shared` だけに依存する。下の層から上の層を参照しない(board は mino・next を使わず、mino は next を使わない)。そのため、盤面の色 `Display` は `board/component.rs` に置く。ルールの初期値は、値を持つ関心事の Plugin が observer で付ける。`next_system.after(mino_spawn_system)` のように、フォルダをまたいで system を名指しする箇所は、いまは許す。
 - **ロックダウンの値を変えるときの注意:** `count > 0` にするなら、`time` も 0 より大きくする(`count > 0` でも `timer = 0` だと、最初の `tick_lock_down` で固定される)。
 - **テスト:** `tetrogue/tests/game/` に、`src/game/` と同じ構成(`board/`、`mino/`、`next/`、`score/`、`shared/`、`plugin.rs`)で置く。`MinimalPlugins` と `game::Plugin` を、手で進める時間(`TimeUpdateStrategy`)とキー(`ButtonInput`)で動かし、ウィンドウは開かない。1回の更新の時間は 250 ミリ秒に切り詰められるので、長い時間は `fixtures::wait` で分けて進める。
+- **段階4への申し送り:**
+  - 描画の Entity は、戦闘ごとに作り直す(`OnEnter` / `DespawnOnExit`)。列の増減に備えて、盤面の Entity も同じ。
+  - せり上がりは、`Set::Lock` と `Set::Next` の間の新しいセットで行う。
+  - `quit_system` は、タイトルを作るときに移す。
+  - `EnemyPanel` は `enemy/` に移す。
+  - `Textures` は、enemy が使うときに `shared/` に移す。

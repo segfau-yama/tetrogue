@@ -21,13 +21,7 @@ fn right(pressed: bool) -> ShiftKeys {
 
 #[test]
 fn lock_down_の初期値は古典ルール() {
-    assert_eq!(
-        LockDown::default(),
-        LockDown {
-            count: 0,
-            time: Duration::ZERO
-        }
-    );
+    assert_eq!(LockDown::default(), LockDown::new(0, Duration::ZERO));
 }
 
 #[test]
@@ -105,4 +99,22 @@ fn cut_は_dcd_が_0_なら何もしない() {
     let h = handling(30, 0);
     let (shift, _) = Shift::default().tick(right(true), &h, Duration::ZERO);
     assert_eq!(shift.cut(&h), shift);
+}
+
+#[test]
+fn lock_down_の値はアクセサで読める() {
+    let lock_down = LockDown::new(15, Duration::from_millis(500));
+    assert_eq!(lock_down.count(), 15);
+    assert_eq!(lock_down.time(), Duration::from_millis(500));
+}
+
+#[test]
+fn lock_down_は回数0なら猶予0を許す() {
+    assert_eq!(LockDown::new(0, Duration::ZERO), LockDown::default());
+}
+
+#[test]
+#[should_panic(expected = "time は 0 より大きく")]
+fn lock_down_は回数があるのに猶予0なら拒む() {
+    let _ = LockDown::new(1, Duration::ZERO);
 }

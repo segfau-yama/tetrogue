@@ -4,8 +4,11 @@ use crate::fixtures::{
 };
 use bevy::input::keyboard::KeyCode;
 use num_complex::Complex;
+use std::time::Duration;
 use tetris_core::models::mino::MinoModel;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::mino::component::{Gravity, LockDown, Shift, SoftDrop};
+use tetrogue::game::shared::config::BoardConfig;
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
     match mino.state() {
@@ -272,4 +275,20 @@ fn ミノの_fall_は盤面を見ない() {
     // 固定の system が接地を先に確かめるのは、`lock` が接地を見ないため。
     let t = Mino::fall(floating_t());
     assert_eq!(t.index().i, 3);
+}
+
+#[test]
+fn プレイヤーに古典ルールの値が付く() {
+    let mut app = app();
+    let world = app.world_mut();
+    let (gravity, lock_down) = world
+        .query::<(&Gravity, &LockDown)>()
+        .single(world)
+        .unwrap();
+    let config = BoardConfig::load();
+    assert_eq!(gravity.0.duration().as_secs_f32(), config.gravity_seconds);
+    assert_eq!(*lock_down, LockDown::default());
+    assert_eq!(lock_down.time(), Duration::ZERO);
+    assert_eq!(world.query::<&Shift>().iter(world).count(), 1);
+    assert_eq!(world.query::<&SoftDrop>().iter(world).count(), 1);
 }
