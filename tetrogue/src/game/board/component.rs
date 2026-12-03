@@ -3,10 +3,33 @@ use crate::game::core::models::mino::{Index, MinoKind};
 use bevy::prelude::*;
 use num_complex::Complex;
 
-/// 敗北した(ブロックアウト、ロックアウト)プレイヤーに付ける。
+/// 敗北の原因。ラン終了画面に出す。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefeatCause {
+    /// 出たミノが盤面と重なった。
+    BlockOut,
+    /// ミノが、すべて隠し行に収まる位置で固定された。
+    LockOut,
+    /// せり上がりで、ブロックが盤面の上端に届いた。
+    TopOut,
+}
+
+/// 敗北した(ブロックアウト、ロックアウト、トップアウト)プレイヤーに付ける。原因を持つ。
 /// services の `GameOver`(判定の型)と区別するため、`Defeated` と名づける。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Defeated;
+pub struct Defeated {
+    cause: DefeatCause,
+}
+
+impl Defeated {
+    pub fn new(cause: DefeatCause) -> Self {
+        Self { cause }
+    }
+
+    pub fn cause(&self) -> DefeatCause {
+        self.cause
+    }
+}
 
 /// 盤面の1マス。起動時に、見える行ぶんを作る。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,10 +51,6 @@ impl Cell {
 /// 敗北の覆い(UI)。`Defeated` があるときだけ表示する。
 #[derive(Component)]
 pub struct DefeatedCover;
-
-/// 敵の領域の枠。いまは枠だけ(段階4で `enemy/` に移す)。
-#[derive(Component)]
-pub struct EnemyPanel;
 
 /// 画像のハンドル。`textures_setup_system` が `AssetServer` で読み込む。盤面、ミノ、Next の描画が使う。
 /// `AssetServer` がないとき(`MinimalPlugins` のテストなど)は、既定のハンドルのまま。

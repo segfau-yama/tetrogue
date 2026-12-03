@@ -1,6 +1,7 @@
 use crate::game::core::models::mino::{Index, Mino};
 use crate::game::core::models::score_board::ScoreBoard;
 use bevy::prelude::Message;
+use std::time::Duration;
 
 /// ミノが固定された1回につき1度だけ出る通知。ハードドロップと、接地後の固定のどちらでも、`lock_system` が出す。
 /// せり上がりの判定(ライン消去がなかったか)や、表示が読む。
@@ -53,4 +54,13 @@ impl LockResult {
             points: after.score().saturating_sub(before.score()),
         }
     }
+}
+
+/// 敵の攻撃バーが満ちるたびに1つ出る通知。戦闘が `attack_queue` に積む。
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Attacked {
+    /// 送り込むライン数。
+    pub lines: u32,
+    /// 盤面へせり上がるまでの時間。
+    pub delay: Duration,
 }

@@ -1,0 +1,487 @@
+use crate::fixtures::{
+    app, battle_app, block, block_spawn, board_of, cells, edited, empty_board, enemy_of, frame, go,
+    grounded_t, health_of, kill_enemy, locked, player, put, queue_of, run_of, score_of, set_bar,
+    set_board, set_queue, set_score, state_of,
+};
+use bevy::input::keyboard::KeyCode;
+use bevy::prelude::*;
+use std::time::Duration;
+use tetrogue::game::battle::component::{AttackQueue, CountedScore, POINTS_PER_LINE};
+use tetrogue::game::board::component::{DefeatCause, Defeated};
+use tetrogue::game::core::models::board::{Board, GARBAGE};
+use tetrogue::game::core::models::mino::{Direction, MinoKind};
+use tetrogue::game::enemy::component::{AttackBar, EnemyStats};
+use tetrogue::game::shared::message::Attacked;
+use tetrogue::game::shared::schedule::AppState;
+
+fn ms(value: u64) -> Duration {
+    Duration::from_millis(value)
+}
+
+fn garbage_in_row(board: &Board, row: usize) -> usize {
+    board.rows()[row]
+        .iter()
+        .filter(|cell| cell.re == GARBAGE)
+        .count()
+}
+
+fn garbage_total(board: &Board) -> usize {
+    (0..board.rows().len())
+        .map(|row| garbage_in_row(board, row))
+        .sum()
+}
+
+fn defeat_cause(app: &mut App) -> Option<DefeatCause> {
+    let world = app.world_mut();
+    world
+        .query::<&Defeated>()
+        .iter(world)
+        .next()
+        .map(Defeated::cause)
+}
+
+// 攻撃バーとキュー
+
+#[test]
+fn プレイヤーにキューと反映済みのスコアが付く() {
+    let mut app = app();
+    assert!(queue_of(&mut app).is_empty());
+    let world = app.world_mut();
+    assert_eq!(
+        world
+            .query::<&CountedScore>()
+            .single(world)
+            .unwrap()
+            .score(),
+        0
+    );
+}
+
+#[test]
+fn 攻撃バーが満ちると_攻撃がキューの末尾に積まれる() {
+    let mut app = app();
+    set_bar(&mut app, AttackBar::new(ms(100), 2, ms(6000)));
+    frame(&mut app, 100, &[], &[]);
+    let queue = queue_of(&mut app);
+    assert_eq!(queue.entries().len(), 1);
+    assert_eq!(queue.entries()[0].lines(), 2);
+    assert_eq!(queue.entries()[0].remaining(), ms(6000));
+    // 次に満ちたとき、前の攻撃は時間が進み、新しい攻撃が末尾に積まれる。
+    frame(&mut app, 100, &[], &[]);
+    let queue = queue_of(&mut app);
+    assert_eq!(queue.entries().len(), 2);
+    assert_eq!(queue.entries()[0].remaining(), ms(5900));
+    assert_eq!(queue.entries()[1].remaining(), ms(6000));
+}
+
+#[test]
+fn 攻撃バーが満ちていなければ_キューは空のまま() {
+    let mut app = app();
+    set_bar(&mut app, AttackBar::new(ms(1000), 2, ms(6000)));
+    frame(&mut app, 100, &[], &[]);
+    assert!(queue_of(&mut app).is_empty());
+}
+
+#[test]
+fn キューの攻撃は時間とともに残り時間が減る() {
+    let mut app = app();
+    set_queue(&mut app, AttackQueue::default().push(1, ms(1000)));
+    frame(&mut app, 100, &[], &[]);
+    assert_eq!(queue_of(&mut app).entries()[0].remaining(), ms(900));
+}
+
+#[test]
+fn 敵の攻撃は_attacked_として知らされる() {
+    let mut app = app();
+    set_bar(&mut app, AttackBar::new(ms(100), 3, ms(4000)));
+    frame(&mut app, 100, &[], &[]);
+    let attacked = app
+        .world()
+        .resource::<Messages<Attacked>>()
+        .iter_current_update_messages()
+        .copied()
+        .collect::<Vec<_>>();
+    assert_eq!(
+        attacked,
+        vec![Attacked {
+            lines: 3,
+            delay: ms(4000)
+        }]
+    );
+}
+
+// ダメージと相殺
+
+#[test]
+fn スコアの増分が敵の_hp_へのダメージになる() {
+    let mut app = app();
+    let max = health_of(&mut app).max();
+    set_score(&mut app, 120);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(health_of(&mut app).current(), max - 120);
+    // 同じスコアを、二重に数えない。
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(health_of(&mut app).current(), max - 120);
+    // 増えた分だけが、次のダメージになる。
+    set_score(&mut app, 200);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(health_of(&mut app).current(), max - 200);
+}
+
+#[test]
+fn ドロップの点もダメージになる() {
+    let mut app = app();
+    let max = health_of(&mut app).max();
+    // ハードドロップで固定する。ライン消去はないので、固定の得点(`LockResult::points`)は 0。
+    frame(&mut app, 16, &[KeyCode::KeyW], &[KeyCode::KeyW]);
+    let locks = locked(&mut app);
+    assert_eq!(locks.len(), 1);
+    assert_eq!(locks[0].result.points, 0);
+    let score = score_of(&mut app).score();
+    assert!(score > 0, "ハードドロップの点が入る");
+    assert_eq!(health_of(&mut app).current(), max - score);
+}
+
+#[test]
+fn ソフトドロップの点もダメージになる() {
+    let mut app = app();
+    let max = health_of(&mut app).max();
+    frame(&mut app, 250, &[KeyCode::KeyS], &[]);
+    frame(&mut app, 250, &[], &[]);
+    let score = score_of(&mut app).score();
+    assert!(score > 0, "ソフトドロップの点が入る");
+    assert_eq!(health_of(&mut app).current(), max - score);
+}
+
+#[test]
+fn ちょうど打ち消す点数では_ダメージは入らずキューが空になる() {
+    let mut app = app();
+    let max = health_of(&mut app).max();
+    set_queue(&mut app, AttackQueue::default().push(2, ms(9000)));
+    set_score(&mut app, 2 * POINTS_PER_LINE);
+    frame(&mut app, 16, &[], &[]);
+    assert!(queue_of(&mut app).is_empty());
+    assert_eq!(health_of(&mut app).current(), max);
+}
+
+#[test]
+fn 打ち消しの余りが敵へのダメージになる() {
+    let mut app = app();
+    let max = health_of(&mut app).max();
+    set_queue(&mut app, AttackQueue::default().push(2, ms(9000)));
+    set_score(&mut app, 2 * POINTS_PER_LINE + 75);
+    frame(&mut app, 16, &[], &[]);
+    assert!(queue_of(&mut app).is_empty());
+    assert_eq!(health_of(&mut app).current(), max - 75);
+}
+
+#[test]
+fn 打ち消しきれないときは_ダメージが入らず_キューが減る() {
+    let mut app = app();
+    let max = health_of(&mut app).max();
+    set_queue(&mut app, AttackQueue::default().push(3, ms(9000)));
+    set_score(&mut app, POINTS_PER_LINE);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(queue_of(&mut app).total_lines(), 2);
+    assert_eq!(health_of(&mut app).current(), max);
+}
+
+#[test]
+fn キューが空なら_点数はすべてダメージになる() {
+    let mut app = app();
+    let max = health_of(&mut app).max();
+    set_score(&mut app, 90);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(health_of(&mut app).current(), max - 90);
+}
+
+// せり上がり
+
+#[test]
+fn 時間が来た攻撃は_消去のない固定でせり上がる() {
+    let mut app = app();
+    let t_cells = cells(&grounded_t());
+    put(&mut app, grounded_t());
+    set_queue(&mut app, AttackQueue::default().push(2, Duration::ZERO));
+    frame(&mut app, 16, &[], &[]);
+    let board = board_of(&mut app);
+    let last = board.rows().len() - 1;
+    // 下の 2 行が、穴が 1 つだけのせり上がりの行になる。
+    for row in [last, last - 1] {
+        assert_eq!(garbage_in_row(&board, row), board.width() - 1);
+        assert_eq!(
+            board.rows()[row].iter().filter(|cell| cell.re == 0).count(),
+            1
+        );
+    }
+    assert_eq!(garbage_total(&board), 2 * (board.width() - 1));
+    // 固定したブロックは、2 行上へ上がる。
+    let kind = MinoKind::T.id();
+    let mut risen = (0..board.rows().len())
+        .flat_map(|i| (0..board.width()).map(move |j| (i, j)))
+        .filter(|&(i, j)| board.rows()[i][j].re == kind)
+        .map(|(i, j)| (i as i32, j as i32))
+        .collect::<Vec<_>>();
+    risen.sort();
+    let expected = t_cells.iter().map(|&(i, j)| (i - 2, j)).collect::<Vec<_>>();
+    assert_eq!(risen, expected);
+    assert!(queue_of(&mut app).is_empty());
+    assert!(defeat_cause(&mut app).is_none());
+}
+
+#[test]
+fn 時間が来た攻撃から順にせり上がり_来ていない攻撃は残る() {
+    let mut app = app();
+    put(&mut app, grounded_t());
+    set_queue(
+        &mut app,
+        AttackQueue::default()
+            .push(1, Duration::ZERO)
+            .push(2, ms(5000)),
+    );
+    frame(&mut app, 16, &[], &[]);
+    let board = board_of(&mut app);
+    assert_eq!(garbage_total(&board), board.width() - 1);
+    let queue = queue_of(&mut app);
+    assert_eq!(queue.total_lines(), 2);
+    assert!(queue.entries()[0].remaining() < ms(5000));
+}
+
+#[test]
+fn 時間が来ていない攻撃は_消去のない固定でもせり上がらない() {
+    let mut app = app();
+    put(&mut app, grounded_t());
+    set_queue(&mut app, AttackQueue::default().push(2, ms(1000)));
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(locked(&mut app).len(), 1);
+    assert_eq!(garbage_total(&board_of(&mut app)), 0);
+    assert_eq!(queue_of(&mut app).total_lines(), 2);
+}
+
+#[test]
+fn ライン消去のある固定では_せり上がらない() {
+    let mut app = app();
+    // 最下段を、T の底(列 3〜5)以外で埋める。T を置くと 1 ライン消える。
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if i == 39 && !(3..=5).contains(&j) {
+                block()
+            } else {
+                cell
+            }
+        }),
+    );
+    put(&mut app, grounded_t());
+    set_queue(&mut app, AttackQueue::default().push(2, Duration::ZERO));
+    frame(&mut app, 16, &[], &[]);
+    let locks = locked(&mut app);
+    assert_eq!(locks.len(), 1);
+    assert_eq!(locks[0].result.lines, 1);
+    assert_eq!(garbage_total(&board_of(&mut app)), 0);
+    // 時間が来た攻撃は、消去のない固定まで残る。
+    assert_eq!(queue_of(&mut app).due_lines(), 2);
+}
+
+#[test]
+fn 固定がないフレームでは_時間が来ていてもせり上がらない() {
+    let mut app = app();
+    set_queue(&mut app, AttackQueue::default().push(2, Duration::ZERO));
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(garbage_total(&board_of(&mut app)), 0);
+    assert_eq!(queue_of(&mut app).due_lines(), 2);
+}
+
+#[test]
+fn せり上がりで上端に届くと_トップアウトで敗北する() {
+    let mut app = app();
+    // 上から 2 行目のブロックは、1 ライン上がると、最上段に届く。
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if i == 1 && j == 0 { block() } else { cell }
+        }),
+    );
+    put(&mut app, grounded_t());
+    set_queue(&mut app, AttackQueue::default().push(1, Duration::ZERO));
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(defeat_cause(&mut app), Some(DefeatCause::TopOut));
+}
+
+#[test]
+fn せり上がりで最上段のブロックが押し出されても_トップアウト() {
+    let mut app = app();
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if i == 0 && j == 0 { block() } else { cell }
+        }),
+    );
+    put(&mut app, grounded_t());
+    set_queue(&mut app, AttackQueue::default().push(1, Duration::ZERO));
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(defeat_cause(&mut app), Some(DefeatCause::TopOut));
+}
+
+#[test]
+fn 上端に届かなければ_せり上がっても敗北しない() {
+    let mut app = app();
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if i == 2 && j == 0 { block() } else { cell }
+        }),
+    );
+    put(&mut app, grounded_t());
+    set_queue(&mut app, AttackQueue::default().push(1, Duration::ZERO));
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(defeat_cause(&mut app), None);
+    assert_eq!(garbage_total(&board_of(&mut app)), 9);
+}
+
+#[test]
+fn せり上がりのあとに出たミノが置けなければ_ブロックアウト() {
+    let mut app = app();
+    // 出現位置(行 19〜20)の 1 行下までブロックがあり、1 ライン上がると出現位置に届く。
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if i == 21 && (3..=5).contains(&j) {
+                block()
+            } else {
+                cell
+            }
+        }),
+    );
+    put(&mut app, grounded_t());
+    set_queue(&mut app, AttackQueue::default().push(1, Duration::ZERO));
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(defeat_cause(&mut app), Some(DefeatCause::BlockOut));
+}
+
+// 勝敗
+
+#[test]
+fn 敵の_hp_が_0_になると_次の階の戦闘に進む() {
+    let mut app = app();
+    let before = player(&mut app);
+    kill_enemy(&mut app, 100);
+    frame(&mut app, 16, &[], &[]);
+    // 階とスコアは、すぐに記録される。戦闘のやり直しは、次の更新で行われる。
+    assert_eq!(run_of(&app).floor(), 2);
+    assert_eq!(run_of(&app).defeated_enemies(), 1);
+    assert_eq!(run_of(&app).total_score(), 100);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert_ne!(player(&mut app), before);
+    assert!(app.world().get_entity(before).is_err());
+}
+
+#[test]
+fn 次の階の戦闘では_盤面とスコアと敵が新しくなる() {
+    let mut app = app();
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if i == 39 && j < 5 { block() } else { cell }
+        }),
+    );
+    set_queue(&mut app, AttackQueue::default().push(2, ms(9000)));
+    kill_enemy(&mut app, 1000);
+    frame(&mut app, 16, &[], &[]);
+    frame(&mut app, 16, &[], &[]);
+    let board = board_of(&mut app);
+    assert!(board.rows().iter().all(|row| row.iter().all(|c| c.re == 0)));
+    assert_eq!(score_of(&mut app).score(), 0);
+    assert!(queue_of(&mut app).is_empty());
+    let enemy = enemy_of(&mut app);
+    assert_eq!(enemy.floor(), 2);
+    assert!(!enemy.is_boss());
+    let stats = EnemyStats::of(2, false);
+    assert_eq!(health_of(&mut app).max(), stats.hp);
+    assert_eq!(health_of(&mut app).current(), stats.hp);
+    // 新しい盤面で、ミノが出ている。反映済みのスコアも 0 から数え直す。
+    let world = app.world_mut();
+    assert_eq!(
+        world
+            .query::<&CountedScore>()
+            .single(world)
+            .unwrap()
+            .score(),
+        0
+    );
+    crate::fixtures::moving(&mut app);
+}
+
+#[test]
+fn 次の階のスコアは前の階のダメージに数えない() {
+    let mut app = app();
+    kill_enemy(&mut app, 500);
+    frame(&mut app, 16, &[], &[]);
+    frame(&mut app, 16, &[], &[]);
+    let max = health_of(&mut app).max();
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(health_of(&mut app).current(), max);
+}
+
+#[test]
+fn 敗北するとラン終了に進み_原因とスコアが残る() {
+    let mut app = app();
+    block_spawn(&mut app);
+    set_score(&mut app, 70);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(run_of(&app).cause(), Some(DefeatCause::BlockOut));
+    assert_eq!(run_of(&app).total_score(), 70);
+    assert_eq!(run_of(&app).floor(), 1);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::RunEnd);
+}
+
+#[test]
+fn ロックアウトの原因も残る() {
+    let mut app = app();
+    // 隠し行の中だけで固定する。
+    put(
+        &mut app,
+        crate::fixtures::mino(MinoKind::T, 0, 3, Direction::North),
+    );
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if i == 2 && (3..=5).contains(&j) {
+                block()
+            } else {
+                cell
+            }
+        }),
+    );
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(run_of(&app).cause(), Some(DefeatCause::LockOut));
+}
+
+#[test]
+fn 敵を倒したのと敗北が同時なら_敵を倒したほうを優先する() {
+    let mut app = app();
+    block_spawn(&mut app);
+    kill_enemy(&mut app, 100);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(run_of(&app).floor(), 2);
+    assert_eq!(run_of(&app).cause(), None);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Battle);
+}
+
+#[test]
+fn 勝つたびに階とスコアの合計が積み上がる() {
+    let mut app = battle_app(1);
+    for expected in 2..=4 {
+        kill_enemy(&mut app, 100);
+        frame(&mut app, 16, &[], &[]);
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(run_of(&app).floor(), expected);
+    }
+    assert_eq!(run_of(&app).defeated_enemies(), 3);
+    assert_eq!(run_of(&app).total_score(), 300);
+    assert_eq!(state_of(&app), AppState::Battle);
+    go(&mut app, AppState::Battle);
+}

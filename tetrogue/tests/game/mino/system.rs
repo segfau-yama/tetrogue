@@ -1,6 +1,6 @@
 use crate::fixtures::{
-    BOTTOM, app, block, board_of, edited, floating_t, frame, grounded_t, is_defeated, locked, mino,
-    mino_with_lock, moving, next_count, put, score_of, set_board, wait,
+    BOTTOM, app, block, board_of, edited, floating_t, frame, frame_held, grounded_t, is_defeated,
+    locked, mino, mino_with_lock, moving, next_count, put, score_of, set_board, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use num_complex::Complex;
@@ -261,11 +261,11 @@ fn 敗北すると操作を受け付けない() {
         }),
     );
     put(&mut app, mino(MinoKind::O, 0, 3, Direction::North));
-    frame(&mut app, 16, &[], &[]);
+    frame_held(&mut app, 16, &[], &[]);
     assert!(is_defeated(&mut app));
     let before = board_of(&mut app);
     let count = next_count(&mut app);
-    frame(&mut app, 16, &[KeyCode::KeyW], &[]);
+    frame_held(&mut app, 16, &[KeyCode::KeyW], &[]);
     assert_eq!(board_of(&mut app), before);
     assert_eq!(next_count(&mut app), count);
 }

@@ -1,4 +1,4 @@
-use crate::game::board::component::Defeated;
+use crate::game::board::component::{DefeatCause, Defeated};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
@@ -12,7 +12,6 @@ use crate::game::mino::component::{
 };
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
-use bevy::app::AppExit;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -28,17 +27,6 @@ use tetris_core::services::spin::SpinService;
 /// ハードドロップキーがこの更新で押されたときに真。
 pub fn hard_drop_pressed(keys: Res<ButtonInput<KeyCode>>, control: Res<ControlConfig>) -> bool {
     keys.any_just_pressed(control.hard_drop.iter().copied())
-}
-
-/// 終了キーが押されたら、アプリを終了する。
-pub fn quit_system(
-    keys: Res<ButtonInput<KeyCode>>,
-    control: Res<ControlConfig>,
-    mut exit: MessageWriter<AppExit>,
-) {
-    if keys.any_just_pressed(control.quit.iter().copied()) {
-        exit.write(AppExit::Success);
-    }
 }
 
 /// 左右キーに応じて、操作中のミノを左右に動かす(DAS・ARR・DCD)。
@@ -254,7 +242,9 @@ pub fn lock_system(
         return;
     };
     if GameOver::check_lock_out(&mino, &locked) {
-        commands.entity(player).insert(Defeated);
+        commands
+            .entity(player)
+            .insert(Defeated::new(DefeatCause::LockOut));
     }
     let rows = locked
         .rows()

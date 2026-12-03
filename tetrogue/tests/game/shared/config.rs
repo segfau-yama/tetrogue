@@ -27,3 +27,16 @@ fn handling_config_は時間をミリ秒から変える() {
     assert_eq!(config.dcd(), Duration::from_millis(config.dcd_ms.into()));
     assert!(config.sdf >= 0.0);
 }
+
+#[test]
+fn control_config_はメニューのキーを持ち_決定にハードドロップのキーを使わない() {
+    let config = ControlConfig::load();
+    assert!(!config.menu_up.is_empty() && !config.menu_down.is_empty());
+    assert_eq!(config.menu_confirm, vec![KeyCode::Enter]);
+    assert!(
+        config
+            .menu_confirm
+            .iter()
+            .all(|key| !config.hard_drop.contains(key))
+    );
+}

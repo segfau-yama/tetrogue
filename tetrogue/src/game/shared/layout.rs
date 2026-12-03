@@ -2,7 +2,7 @@
 //! 複数の関心事の `view.rs` で使う値(セルの大きさ、重なりの順、枠の色)を置く。カメラと `UiScale` もここ。
 //! world は、画面の中心が原点、x は右が正、y は上が正。UI(Bevy UI)も、同じ座標で `ui_node` に渡す。
 //! カメラは設計解像度が収まるように拡縮し、`UiScale` も同じ倍率にそろえるので、world と UI の位置は、ウィンドウの大きさによらずそろう。
-//! 画面は 16:9。左半分が自分の領域(盤面、HOLD と NEXT の枠、統計、SCORE)、右半分が敵の領域。
+//! 画面は 16:9。左半分が自分の領域(被弾予定のゲージ、盤面、HOLD と NEXT の枠、統計、SCORE)、右半分が敵の領域。上端に、FLOOR の帯。
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
 use bevy::camera::ScalingMode;
@@ -15,7 +15,7 @@ pub const DESIGN: Vec2 = Vec2::new(1920.0, 1080.0);
 pub const CELL: f32 = 44.0;
 /// 盤面の中心。画面の左半分(自分の領域)の中央に置く。
 pub const BOARD_CENTER: Vec2 = Vec2::new(-440.0, 0.0);
-/// 敵の領域(右半分)の枠の(中心、大きさ)。いまは枠だけ置く。
+/// 敵の領域(右半分)の枠の(中心、大きさ)。上から、攻撃バー、敵の見た目、HP バー(`enemy/view.rs`)。
 pub const ENEMY_PANEL: (Vec2, Vec2) = (Vec2::new(480.0, 0.0), Vec2::new(840.0, 880.0));
 /// HOLD / NEXT の枠の幅。
 pub const SIDE_PANEL: f32 = 200.0;

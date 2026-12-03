@@ -6,6 +6,7 @@ use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoStat
 use crate::game::core::services::placement::Placement;
 use crate::game::mino::component::{Ghost, Look};
 use crate::game::shared::layout::{CELL, Z_ACTIVE, Z_GHOST, cell_center};
+use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use std::time::Duration;
 use tetris_core::services::placement::PlacementService;
@@ -43,10 +44,15 @@ pub fn mino_spawn_system(
     }
 }
 
-/// ゴースト。4マスぶんの子のスプライトを持つ。位置と色は `ghost_system` が決める。
+/// ゴースト。戦闘の開始時に作り、戦闘が終わると消える。4マスぶんの子のスプライトを持つ。位置と色は `ghost_system` が決める。
 pub fn ghost_setup_system(mut commands: Commands, textures: Res<Textures>) {
     commands
-        .spawn((Ghost, Transform::default(), Visibility::Hidden))
+        .spawn((
+            Ghost,
+            Transform::default(),
+            Visibility::Hidden,
+            DespawnOnExit(AppState::Battle),
+        ))
         .with_children(|ghost| {
             for _ in 0..4 {
                 ghost.spawn((

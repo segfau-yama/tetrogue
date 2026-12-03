@@ -10,6 +10,7 @@ use crate::game::shared::layout::{
     CELL, FRAME_COLOR, PANEL_COLOR, SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, right_panel,
     ui_node,
 };
+use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use bevy::text::FontSize;
 
@@ -34,12 +35,13 @@ fn slot(board: &Board, count: u32) -> Vec2 {
     center + Vec2::new(0.0, size.y / 2.0 - HEADER - (count as f32 + 0.5) * SLOT)
 }
 
-/// NEXT の枠の地と外枠(world)、見出しの帯(UI)。起動時は非表示で、`panel_system` が表示数に合わせる。
+/// NEXT の枠の地と外枠(world)、見出しの帯(UI)。戦闘の開始時に作り、戦闘が終わると消える。作った直後は非表示で、`panel_system` が表示数に合わせる。
 pub fn next_setup_system(mut commands: Commands, board: Single<&Board>) {
     let (center, size) = panel(*board);
     commands
         .spawn((
             NextPanel,
+            DespawnOnExit(AppState::Battle),
             Sprite::from_color(PANEL_COLOR, size),
             Transform::from_translation(center.extend(Z_PANEL)),
             Visibility::Hidden,
@@ -63,6 +65,7 @@ pub fn next_setup_system(mut commands: Commands, board: Single<&Board>) {
             },
             BackgroundColor(HEADER_COLOR),
             Visibility::Hidden,
+            DespawnOnExit(AppState::Battle),
         ))
         .with_child((
             Text::new("NEXT"),

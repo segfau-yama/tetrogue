@@ -38,6 +38,9 @@ pub struct ControlConfig {
     pub rotate_cw: Vec<KeyCode>,
     pub rotate_half: Vec<KeyCode>,
     pub quit: Vec<KeyCode>,
+    pub menu_up: Vec<KeyCode>,
+    pub menu_down: Vec<KeyCode>,
+    pub menu_confirm: Vec<KeyCode>,
 }
 
 impl ControlConfig {

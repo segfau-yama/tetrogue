@@ -1,9 +1,10 @@
 use crate::fixtures::{
-    BOTTOM, app, block, edited, empty_board, frame, grounded_t, put, remove_moving, set_board,
+    BOTTOM, app, block, edited, empty_board, frame, frame_held, grounded_t, put, remove_moving,
+    set_board,
 };
 use bevy::prelude::*;
 use tetrogue::game::board::component::Display;
-use tetrogue::game::board::component::{Cell, DefeatedCover, EnemyPanel, Textures};
+use tetrogue::game::board::component::{Cell, DefeatedCover, Textures};
 use tetrogue::game::core::models::mino::MinoKind;
 
 #[test]
@@ -67,17 +68,6 @@ fn 盤面を空にするとセルの色も戻る() {
 }
 
 #[test]
-fn 敵の領域の枠が1つある() {
-    let mut app = app();
-    let world = app.world_mut();
-    let visibility = world
-        .query_filtered::<&Visibility, With<EnemyPanel>>()
-        .single(world)
-        .unwrap();
-    assert_ne!(*visibility, Visibility::Hidden);
-}
-
-#[test]
 fn 敗北の覆いは敗北したときだけ表示される() {
     let mut app = app();
     let cover = |app: &mut App| {
@@ -100,7 +90,7 @@ fn 敗北の覆いは敗北したときだけ表示される() {
         }),
     );
     remove_moving(&mut app);
-    frame(&mut app, 16, &[], &[]);
-    frame(&mut app, 16, &[], &[]);
+    frame_held(&mut app, 16, &[], &[]);
+    frame_held(&mut app, 16, &[], &[]);
     assert_eq!(cover(&mut app), Visibility::Inherited);
 }

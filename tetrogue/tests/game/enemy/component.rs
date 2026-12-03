@@ -1,0 +1,155 @@
+use std::time::Duration;
+use tetrogue::game::enemy::component::{AttackBar, EnemyStats, Health, MIN_INTERVAL_MS};
+
+fn ms(value: u64) -> Duration {
+    Duration::from_millis(value)
+}
+
+#[test]
+fn 能力値は階とボスで決まる() {
+    // 1階: 基礎の値。
+    assert_eq!(
+        EnemyStats::of(1, false),
+        EnemyStats {
+            hp: 1000,
+            interval: ms(12_000),
+            lines: 1,
+            delay: ms(6_000),
+        }
+    );
+    // 2階: HP は 1000 + 300 + 20、間隔は 300 ミリ秒短い。
+    let second = EnemyStats::of(2, false);
+    assert_eq!(second.hp, 1320);
+    assert_eq!(second.interval, ms(11_700));
+    assert_eq!(second.lines, 1);
+    // 4階: ライン数が 3 階ごとに 1 増える。
+    let fourth = EnemyStats::of(4, false);
+    assert_eq!(fourth.hp, 2080);
+    assert_eq!(fourth.interval, ms(11_100));
+    assert_eq!(fourth.lines, 2);
+}
+
+#[test]
+fn ボスは能力値が高い() {
+    // 10階のボス: HP は通常の3倍、間隔は7割、ライン数は 1 多く、せり上がりまでの時間は短い。
+    let boss = EnemyStats::of(10, true);
+    let normal = EnemyStats::of(10, false);
+    assert_eq!(normal.hp, 5320);
+    assert_eq!(boss.hp, 15_960);
+    assert_eq!(normal.interval, ms(9_300));
+    assert_eq!(boss.interval, ms(6_510));
+    assert_eq!(normal.lines, 4);
+    assert_eq!(boss.lines, 5);
+    assert_eq!(boss.delay, ms(4_000));
+    assert!(boss.delay < normal.delay);
+}
+
+#[test]
+fn 階が上がるほど強くなる() {
+    let all = (1..=300)
+        .map(|floor| EnemyStats::of(floor, false))
+        .collect::<Vec<_>>();
+    assert!(all.windows(2).all(|pair| pair[0].hp < pair[1].hp));
+    assert!(all.windows(2).all(|pair| pair[0].lines <= pair[1].lines));
+    assert!(
+        all.windows(2)
+            .all(|pair| pair[0].interval >= pair[1].interval)
+    );
+    assert!(all.last().unwrap().lines > all[0].lines);
+}
+
+#[test]
+fn 攻撃の間隔には下限がある() {
+    assert_eq!(EnemyStats::of(1000, false).interval, ms(MIN_INTERVAL_MS));
+    // ボスも、下限より短くならない。
+    assert_eq!(EnemyStats::of(1000, true).interval, ms(MIN_INTERVAL_MS));
+}
+
+#[test]
+fn 非常に高い階でもあふれない() {
+    let stats = EnemyStats::of(u32::MAX, true);
+    assert!(stats.hp > EnemyStats::of(1000, true).hp);
+    assert!(stats.lines > 1000);
+    assert!(!stats.interval.is_zero());
+}
+
+#[test]
+fn 階が_0_でも1階と同じ() {
+    assert_eq!(EnemyStats::of(0, false), EnemyStats::of(1, false));
+}
+
+#[test]
+fn health_は満タンで始まり_0_で止まる() {
+    let health = Health::new(100);
+    assert_eq!((health.current(), health.max()), (100, 100));
+    assert!(!health.is_dead());
+    let hit = health.damage(30);
+    assert_eq!(hit.current(), 70);
+    assert_eq!(hit.max(), 100);
+    assert!((hit.fraction() - 0.7).abs() < 1e-6);
+    let dead = hit.damage(1000);
+    assert_eq!(dead.current(), 0);
+    assert!(dead.is_dead());
+    // 元の値は変わらない。
+    assert_eq!(health.current(), 100);
+}
+
+#[test]
+#[should_panic(expected = "最大 HP")]
+fn health_は最大値_0_を拒否する() {
+    Health::new(0);
+}
+
+#[test]
+#[should_panic(expected = "攻撃の間隔")]
+fn attack_bar_は間隔_0_を拒否する() {
+    AttackBar::new(Duration::ZERO, 1, ms(1000));
+}
+
+#[test]
+#[should_panic(expected = "ライン数")]
+fn attack_bar_はライン数_0_を拒否する() {
+    AttackBar::new(ms(1000), 0, ms(1000));
+}
+
+#[test]
+fn 攻撃バーは時間がたまると満ちて_1回出す() {
+    let bar = AttackBar::new(ms(1000), 2, ms(5000));
+    assert_eq!(bar.remaining(), ms(1000));
+    assert_eq!(bar.fraction(), 0.0);
+    let (bar, times) = bar.tick(ms(400));
+    assert_eq!(times, 0);
+    assert_eq!(bar.remaining(), ms(600));
+    assert!((bar.fraction() - 0.4).abs() < 1e-6);
+    let (bar, times) = bar.tick(ms(600));
+    assert_eq!(times, 1);
+    // 満ちたら空に戻る。
+    assert_eq!(bar.remaining(), ms(1000));
+    assert_eq!(bar.fraction(), 0.0);
+}
+
+#[test]
+fn 攻撃バーは余りの時間を持ち越す() {
+    let bar = AttackBar::new(ms(1000), 1, ms(5000));
+    let (bar, times) = bar.tick(ms(1300));
+    assert_eq!(times, 1);
+    assert_eq!(bar.remaining(), ms(700));
+    let (_, times) = bar.tick(ms(700));
+    assert_eq!(times, 1);
+}
+
+#[test]
+fn 攻撃バーは1回の更新で複数回満ちることがある() {
+    let bar = AttackBar::new(ms(1000), 1, ms(5000));
+    let (bar, times) = bar.tick(ms(2500));
+    assert_eq!(times, 2);
+    assert_eq!(bar.remaining(), ms(500));
+}
+
+#[test]
+fn 攻撃バーは出すライン数と時間を持つ() {
+    let bar = AttackBar::new(ms(1000), 3, ms(4000));
+    assert_eq!(bar.lines(), 3);
+    assert_eq!(bar.delay(), ms(4000));
+    assert_eq!(bar.interval(), ms(1000));
+}

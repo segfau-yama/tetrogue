@@ -536,7 +536,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 ## 9. tetrogue(ローグライク)の仕様
 
-確定した仕様。まだ実装していない。実装は「実装の構成」の順に進め、段階ごとにアーキテクチャの監視(後述)を通す。
+確定した仕様。段階4まで実装した(カード・レリック・ゴールド・ショップは段階5以降)。実装は「実装の構成」の順に進め、段階ごとにアーキテクチャの監視(後述)を通す。
 
 ### 概要
 
@@ -673,9 +673,54 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 - **依存の向き:** `shared` ← `board` ← `mino` ← `next`。`score` は `core` と `shared` だけに依存する。下の層から上の層を参照しない(board は mino・next を使わず、mino は next を使わない)。そのため、盤面の色 `Display` は `board/component.rs` に置く。ルールの初期値は、値を持つ関心事の Plugin が observer で付ける。`next_system.after(mino_spawn_system)` のように、フォルダをまたいで system を名指しする箇所は、いまは許す。
 - **ロックダウンの値を変えるときの注意:** `count > 0` にするなら、`time` も 0 より大きくする(`count > 0` でも `timer = 0` だと、最初の `tick_lock_down` で固定される)。
 - **テスト:** `tetrogue/tests/game/` に、`src/game/` と同じ構成(`board/`、`mino/`、`next/`、`score/`、`shared/`、`plugin.rs`)で置く。`MinimalPlugins` と `game::Plugin` を、手で進める時間(`TimeUpdateStrategy`)とキー(`ButtonInput`)で動かし、ウィンドウは開かない。1回の更新の時間は 250 ミリ秒に切り詰められるので、長い時間は `fixtures::wait` で分けて進める。
-- **段階4への申し送り:**
+- **段階4への申し送り(段階4で対応済み。下の「段階4の実装」を参照):**
   - 描画の Entity は、戦闘ごとに作り直す(`OnEnter` / `DespawnOnExit`)。列の増減に備えて、盤面の Entity も同じ。
   - せり上がりは、`Set::Lock` と `Set::Next` の間の新しいセットで行う。
   - `quit_system` は、タイトルを作るときに移す。
   - `EnemyPanel` は `enemy/` に移す。
   - `Textures` は、enemy が使うときに `shared/` に移す。
+
+### 段階4の実装(戦闘が1ランとして遊べる)
+
+タイトル → 戦闘(1階) → 勝てば次の階の戦闘 → … → 負ければラン終了 → タイトル、が遊べる。カード・レリック・ゴールド・ショップ・カード選択は段階5(勝ったら、そのまま次の階へ進む)。
+
+```text
+game/
+  shared/   schedule.rs に `AppState`(Title・Battle・RunEnd)、`Set`(Battle・Judge を追加)、`EnterSet`(Player・View。`StartupSet` の後継)。message.rs に `Attacked`
+  run/      component.rs(Run: 階・倒した数・合計スコア・敗因)、system.rs(ラン終了画面の決定キー)、view.rs(戦闘の上部の帯、ラン終了画面)、plugin.rs
+  title/    component.rs(Menu・Choice・MenuItem)、system.rs(menu_system・quit_system)、view.rs(タイトル画面)、plugin.rs
+  enemy/    component.rs(Enemy・Health・AttackBar・EnemyStats(能力値の式)・描画の印)、system.rs(敵の作成・攻撃バーの進行)、view.rs(右半分の領域)、plugin.rs
+  battle/   component.rs(AttackQueue・Incoming・CountedScore・POINTS_PER_LINE・ゲージの印)、system.rs(キュー・ダメージと相殺・せり上がり・勝敗)、view.rs(被弾予定のゲージ)、plugin.rs
+```
+
+- **States の遷移:** `Title` →(「ラン開始」を決定。`Run::default()` を入れる)→ `Battle` →(敵の HP が 0)→ `Battle`(次の階。同じ State への遷移で、`OnExit`・`OnEnter` が走る)/(プレイヤーが敗北)→ `RunEnd` →(決定キー)→ `Title`。「終了」の決定と終了キー(Esc)は、どの State でも `AppExit`。
+  - **Entity の寿命:** 戦闘の Entity(プレイヤー、操作中のミノと Next のミノ、敵、盤面・NEXT 枠・ゴースト・HUD・敗北の覆い・敵の領域・ゲージ・上部の帯)は、`OnEnter(Battle)` で作り、`DespawnOnExit(Battle)` で消す。盤面の描画は、1つの親の Entity の子にして、まとめて消す。タイトルとラン終了画面は、それぞれ `OnEnter` で作り、`DespawnOnExit` で消す。カメラ(`Camera2d`)・`Textures`・`Run`・設定は、State をまたいで残る。
+  - **`OnEnter(Battle)` の順:** `EnterSet::Player`(プレイヤー、敵)→ `EnterSet::View`(各描画)。プレイヤーの追加を見る observer が、ルールの値を付ける(`mino`: `Gravity` など、`next`: `NextVisible`、`battle`: `AttackQueue`・`CountedScore`)。
+  - 段階3の `StartupSet` は `EnterSet` に置き換えた。Startup に残るのは、カメラと画像の読み込みだけ。
+  - `game::Plugin` は `StatesPlugin`(`DefaultPlugins` に含まれる。Cargo の `bevy_state` を有効にしてある)が必要。テストは `MinimalPlugins` に `StatesPlugin` を足す。
+- **Update の system の実行順(戦闘中だけ動く。`Set` に `run_if(in_state(Battle))` を付けてある):** `SpawnCheck` → `Operate`(shift → rotate → hard_drop)→ `OperateCheck` → `Fall`(soft_drop → gravity)→ `Lock` → `Battle`(敵の `attack_system` → `queue_system` → `damage_system` → `rise_system`)→ `Next`(refill → spawn)→ `FallCheck` → `Judge`(`judge_system`)→ `Render`。タイトルとラン終了の system、`quit_system`、`ui_scale_system` は、`Set` の外(`run_if(in_state(..))` か、State によらず動く)。
+- **ダメージ:** `ScoreBoard::score()` の増分(ドロップの点も含む)。`CountedScore`(反映済みのスコア)との差を、毎フレーム `damage_system` が読む。`LockResult::points` は使わない。
+- **相殺(`attack_queue`):**
+  - 敵の攻撃バー(`AttackBar`)が満ちるたびに `Attacked { lines, delay }` が出る。`queue_system` が、キューの時間を進めてから、末尾に `(ライン数, 残り時間 = delay)` を積む。
+  - `damage_system` は、スコアの増分で先頭から打ち消す。**1 ライン = `POINTS_PER_LINE` = 200 点**(1 ラインの消去 100 点の2回ぶん)。端数は、キューに持ち越す(`AttackQueue` の `carry`。キューが空でなければ 200 点未満)。打ち消せなかった残りは、敵の HP へのダメージ。キューが空になったとき(はじめから空の場合を含む)は、端数を足した点数すべてがダメージ。時間が来ていない攻撃も打ち消せる。
+  - 同じフレームで、敵を倒した(HP が 0)ときと敗北が重なったら、敵を倒したほうを優先する。
+- **せり上がり:**
+  - `rise_system` は、そのフレームに「ライン消去のない `Locked`」があったときだけ、時間が来た(残り時間 0)攻撃を取り出し、そのライン数だけ `BoardModel::add_line` で盤面へせり上がらせる(1 回の固定でのライン数に上限はない)。ライン消去のある固定では、せり上がらない(時間が来た攻撃は、次の消去のない固定まで残る)。穴の位置は、`add_line` が行ごとにランダムに決める。
+  - せり上がりの前後で `BoardModel::check_top_out` が真(ブロックが最上段に届く、または押し出される)なら、`Defeated`(`DefeatCause::TopOut`)を付ける。せり上がりのあとに出たミノが置けなければ、いつもどおりブロックアウト(`DefeatCause::BlockOut`)。
+  - 固定でミノの Entity は消えているので、せり上がりは、次のミノが出る `Set::Next` の前の `Set::Battle` で行う。
+- **敗北:** `Defeated` は原因(`DefeatCause`: `BlockOut`・`LockOut`・`TopOut`)を持つ。`judge_system` が `Run::lost` で、敗因とスコアを記録して `RunEnd` へ進む。勝ったときは `Run::won` で、階・倒した数・スコアの合計を進めて `Battle` へ進む。
+- **能力値の式(`enemy/component.rs` の `EnemyStats::of(floor, boss)`。値は同じファイルの名前付きの定数):** `step = floor - 1`。
+  - HP = `(1000 + 300 * step + 20 * step^2)`。ボスは 300%。
+  - 攻撃の間隔 = `max(3000ms, (12000ms - 300ms * step))`。ボスは、(12000ms - 300ms * step) を 70% にしてから、下限(3000ms)を適用する。
+  - 1回の攻撃のライン数 = `1 + step / 3`。ボスは +1。
+  - せり上がりまでの時間 = 6000ms。ボスは 4000ms。
+  - ボスは `floor % 10 == 0`(`Run::is_boss`、`BOSS_EVERY`)。ボスのデバフ(加速、画面を隠す、回転制限)は、まだない。`Enemy::is_boss()` を見て足す。
+- **画面:** 文字は英語(標準のフォントに日本語の字がないため)。戦闘は、上端に FLOOR の帯(`FLOOR n` と `BOSS IN n` / `BOSS FLOOR`)、盤面の左に被弾予定のゲージ(下から、時間が来たライン(赤)、まだのライン(橙)。1 ライン = 盤面の 1 マスの高さ)、右半分に敵の領域(上から、攻撃バー、敵の見た目(プレースホルダーの四角。ボスは赤)と名前、HP バー)。ラン終了画面は、敗因・到達した階・倒した数・合計スコア。メニューとラン終了の決定は `menu_confirm`(Enter。ハードドロップのキーとは別にして、連打で飛ばさない)。
+- **依存の向き:** `shared` ← `board` ← `mino` ← `next`。`score` は `core` と `shared` だけ。`run`(`shared`・`board`(`DefeatCause`))← `title`(`run`)。`run` ← `enemy`(`Run` の階とボス)← `battle`(`board`・`run`・`enemy`。`mino`・`next` には依存しない)。下の層から上の層への参照と循環は禁止。`battle` の system を `enemy` の `attack_system` の後ろに置く(`.after(attack_system)`)のように、フォルダをまたいで system を名指しする箇所は許す。
+- **`Textures`:** `enemy/` は画像を使わない(プレースホルダーは色つきの四角)ので、`board/component.rs` のまま。enemy が画像を使うときに `shared/` へ移す。
+- **テスト:** `tetrogue/tests/game/` に、`src/game/` と同じ構成(`run/`・`title/`・`enemy/`・`battle/` を追加)。`fixtures::title_app()`(`StatesPlugin` 付き、タイトルから)、`app()`(1階の戦闘中)、`battle_app(floor)`、`go`(State を進める)、`tap`(キーを押して離す)、`frame_held`(敗北のあとの盤面を、ラン終了へ進まないまま確かめる)。ランダムな結果(ミノの種類、せり上がりの穴の位置)に左右される検証は、ミノを固定するか、性質(1行に穴が1つ、など)で確かめる。
+- **段階5への申し送り:**
+  - 勝ったあとのカード選択は、`judge_system`(勝ち)が `Battle` へ進む前に、`CardSelect` などの State を挟む。`Run` に、カード・レリック・ゴールドを足す。
+  - ルールの値(`LockDown`・`NextVisible`・`Board` の幅など)は、戦闘の開始時の observer が初期値を付ける。ランのカードとレリックの効果は、この observer の中か、`EnterSet::Player` のあとで上書きする。
+  - ボスのデバフは、`Enemy::is_boss()` を見る system を `Set::Battle` に足す。
+  - 能力値の式と `POINTS_PER_LINE` は、実機で遊んで調整する。

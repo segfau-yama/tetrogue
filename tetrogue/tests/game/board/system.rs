@@ -1,5 +1,6 @@
 use crate::fixtures::{
-    app, block, edited, empty_board, frame, is_defeated, moving, remove_moving, set_board,
+    app, block, block_spawn, edited, empty_board, frame, frame_held, is_defeated, moving,
+    remove_moving, set_board,
 };
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::Mino;
@@ -73,10 +74,10 @@ fn 敗北したら操作中のミノは動かない() {
         }),
     );
     remove_moving(&mut app);
-    frame(&mut app, 16, &[], &[]);
+    frame_held(&mut app, 16, &[], &[]);
     assert!(is_defeated(&mut app));
     let before = moving(&mut app);
-    frame(&mut app, 2000, &[bevy::input::keyboard::KeyCode::KeyA], &[]);
+    frame_held(&mut app, 2000, &[bevy::input::keyboard::KeyCode::KeyA], &[]);
     let world = app.world_mut();
     let after = world
         .query::<&Mino>()
@@ -84,4 +85,15 @@ fn 敗北したら操作中のミノは動かない() {
         .copied()
         .find(|m| m.index() == before.index());
     assert_eq!(after, Some(before));
+}
+
+#[test]
+fn ブロックアウトの原因が敗北に残る() {
+    use tetrogue::game::board::component::{DefeatCause, Defeated};
+    let mut app = app();
+    block_spawn(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    let world = app.world_mut();
+    let defeated = world.query::<&Defeated>().single(world).unwrap();
+    assert_eq!(defeated.cause(), DefeatCause::BlockOut);
 }

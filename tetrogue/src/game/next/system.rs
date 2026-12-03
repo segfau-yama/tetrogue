@@ -4,10 +4,11 @@ use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::services::spawn::random::RandomSpawn;
 use crate::game::mino::component::LockDown;
 use crate::game::next::component::NextVisible;
+use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use tetris_core::services::spawn::SpawnService;
 
-/// next 状態のミノが `NEXT_LEN` 個未満なら、`fill_next` で補充する(足りない分の Entity を作る)。
+/// next 状態のミノが `NEXT_LEN` 個未満なら、`fill_next` で補充する(足りない分の Entity を作る。戦闘が終わると消える)。
 /// 画面に出す数(`NextVisible`)とは関係なく、内部の待ち行列を保つ。
 pub fn refill_system(mut commands: Commands, minos: Query<&Mino>) {
     let waiting = minos.iter().copied().collect::<Vec<_>>();
@@ -15,7 +16,7 @@ pub fn refill_system(mut commands: Commands, minos: Query<&Mino>) {
         .iter()
         .skip(waiting.len())
     {
-        commands.spawn(*new);
+        commands.spawn((*new, DespawnOnExit(AppState::Battle)));
     }
 }
 

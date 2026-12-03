@@ -1,18 +1,23 @@
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
+use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use num_complex::Complex;
 use std::collections::BTreeSet;
 use std::time::Duration;
 use tetrogue::game;
+use tetrogue::game::battle::component::AttackQueue;
 use tetrogue::game::board::component::Defeated;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::models::score_board::ScoreBoard;
+use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
 use tetrogue::game::mino::component::LockDown;
 use tetrogue::game::next::component::NextVisible;
+use tetrogue::game::run::component::Run;
 use tetrogue::game::shared::message::Locked;
+use tetrogue::game::shared::schedule::AppState;
 
 /// 古典ルールの操作中のミノ(ロックダウンの回数・猶予とも 0)。
 pub fn mino(kind: MinoKind, i: i32, j: i32, direction: Direction) -> Mino {
@@ -114,16 +119,45 @@ pub fn block() -> Complex<i32> {
     Complex::new(MinoKind::Z.id(), 0)
 }
 
-/// 全体を動かすアプリ。`game::Plugin` と、手で進める時間とキー入力だけで動く(ウィンドウは開かない)。
-/// 最初の更新まで進めてあるので、プレイヤーの Entity、操作中のミノ、Next がある。
-pub fn app() -> App {
+/// タイトルから始まるアプリ。`game::Plugin` と、手で進める時間とキー入力だけで動く(ウィンドウは開かない)。
+/// 最初の更新まで進めてあるので、タイトルの Entity がある。
+pub fn title_app() -> App {
     let mut app = App::new();
-    app.add_plugins((MinimalPlugins, game::Plugin))
+    app.add_plugins((MinimalPlugins, StatesPlugin, game::Plugin))
         .init_resource::<ButtonInput<KeyCode>>()
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
             16,
         )));
     app.update();
+    app
+}
+
+/// `state` へ進める(遷移は、次の更新の最初に行われる)。前のキーの状態を消してから、1回更新して、遷移を済ませる。
+pub fn go(app: &mut App, state: AppState) {
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .clear();
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(state);
+    app.update();
+}
+
+/// いまの State。
+pub fn state_of(app: &App) -> AppState {
+    *app.world().resource::<State<AppState>>().get()
+}
+
+/// 1階の戦闘中のアプリ。プレイヤーの Entity、操作中のミノ、Next、敵がある。
+pub fn app() -> App {
+    battle_app(1)
+}
+
+/// `floor` 階の戦闘中のアプリ(それまでの階は、スコア 0 で勝ったことにする)。
+pub fn battle_app(floor: u32) -> App {
+    let mut app = title_app();
+    app.insert_resource((1..floor).fold(Run::default(), |run, _| run.won(0)));
+    go(&mut app, AppState::Battle);
     app
 }
 
@@ -137,6 +171,12 @@ pub fn frame(app: &mut App, ms: u64, pressed: &[KeyCode], released: &[KeyCode]) 
     pressed.iter().for_each(|&key| input.press(key));
     released.iter().for_each(|&key| input.release(key));
     app.update();
+}
+
+/// `frame` と同じだが、そのあと、予約された State の遷移を取り消す。敗北のあとの盤面や操作を、ラン終了に進まないまま確かめるために使う。
+pub fn frame_held(app: &mut App, ms: u64, pressed: &[KeyCode], released: &[KeyCode]) {
+    frame(app, ms, pressed, released);
+    *app.world_mut().resource_mut::<NextState<AppState>>() = NextState::Unchanged;
 }
 
 /// 時間だけを進める(キーは押さない)。1回の更新の時間は 250 ミリ秒までに切り詰められるので、100 ミリ秒ずつ進める。
@@ -238,4 +278,96 @@ pub fn grounded_t() -> Mino {
 /// 空中の、ロックダウンなし(古典ルール)の T。
 pub fn floating_t() -> Mino {
     mino(MinoKind::T, 2, 3, Direction::North)
+}
+
+/// 得点板を、得点 `score` だけが入った値に置き換える。
+pub fn set_score(app: &mut App, score: u64) {
+    let world = app.world_mut();
+    *world.query::<&mut ScoreBoard>().single_mut(world).unwrap() =
+        ScoreBoard::new(score, 0, 0, false, 0, false, false);
+}
+
+/// プレイヤーの Entity。
+pub fn player(app: &mut App) -> Entity {
+    let world = app.world_mut();
+    world
+        .query_filtered::<Entity, With<Board>>()
+        .single(world)
+        .unwrap()
+}
+
+pub fn queue_of(app: &mut App) -> AttackQueue {
+    let world = app.world_mut();
+    world.query::<&AttackQueue>().single(world).unwrap().clone()
+}
+
+pub fn set_queue(app: &mut App, queue: AttackQueue) {
+    let world = app.world_mut();
+    *world.query::<&mut AttackQueue>().single_mut(world).unwrap() = queue;
+}
+
+pub fn health_of(app: &mut App) -> Health {
+    let world = app.world_mut();
+    *world.query::<&Health>().single(world).unwrap()
+}
+
+pub fn set_health(app: &mut App, health: Health) {
+    let world = app.world_mut();
+    *world.query::<&mut Health>().single_mut(world).unwrap() = health;
+}
+
+pub fn set_bar(app: &mut App, bar: AttackBar) {
+    let world = app.world_mut();
+    *world.query::<&mut AttackBar>().single_mut(world).unwrap() = bar;
+}
+
+pub fn enemy_of(app: &mut App) -> Enemy {
+    let world = app.world_mut();
+    *world.query::<&Enemy>().single(world).unwrap()
+}
+
+pub fn run_of(app: &App) -> Run {
+    *app.world().resource::<Run>()
+}
+
+/// 画面のすべての文字(UI の `Text`)。
+pub fn texts(app: &mut App) -> Vec<String> {
+    let world = app.world_mut();
+    world
+        .query::<&Text>()
+        .iter(world)
+        .map(|text| text.0.clone())
+        .collect()
+}
+
+/// `T` を持つ Entity の数。
+pub fn count<T: Component>(app: &mut App) -> usize {
+    let world = app.world_mut();
+    world.query_filtered::<(), With<T>>().iter(world).count()
+}
+
+/// 敗北の覆いが出るように、出現位置をふさいで、次のミノを出す(ブロックアウト)。更新はしない。
+pub fn block_spawn(app: &mut App) {
+    set_board(
+        app,
+        edited(&empty_board(), |i, j, cell| {
+            if (19..=20).contains(&i) && (3..=5).contains(&j) {
+                block()
+            } else {
+                cell
+            }
+        }),
+    );
+    remove_moving(app);
+}
+
+/// 敵を倒す。HP を 1 にして、得点を入れる(次の更新で、ダメージが入って倒れる)。
+pub fn kill_enemy(app: &mut App, score: u64) {
+    set_health(app, Health::new(1));
+    set_score(app, score);
+}
+
+/// キーを1回押して離す(押した更新で、`just_pressed` になる)。
+pub fn tap(app: &mut App, key: KeyCode) {
+    frame(app, 16, &[key], &[key]);
 }

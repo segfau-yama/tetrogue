@@ -7,3 +7,7 @@ rotate_ccw = ["KeyJ"]
 rotate_cw = ["KeyK"]
 rotate_half = ["KeyL"]
 quit = ["Escape"]
+# メニュー(タイトル、ラン終了)。決定にはハードドロップのキーを使わない(連打で飛ばさないため)
+menu_up = ["ArrowUp", "KeyW"]
+menu_down = ["ArrowDown", "KeyS"]
+menu_confirm = ["Enter"]

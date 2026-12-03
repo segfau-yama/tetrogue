@@ -2,6 +2,7 @@
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::score::component::{Stat, StatText};
 use crate::game::shared::layout::{DESIGN, ui_node};
+use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use bevy::text::FontSize;
 
@@ -16,7 +17,7 @@ pub const STAT_LABEL_COLOR: Color = Color::srgb(0.7, 0.75, 0.9);
 pub const HUD_SIZE: Vec2 = Vec2::new(230.0, 230.0);
 pub const HUD_MARGIN: Vec2 = Vec2::new(20.0, 40.0);
 
-/// HUD(UI)。LEVEL と LINES の行、SCORE の見出しと数字。
+/// HUD(UI)。戦闘の開始時に作り、戦闘が終わると消える。LEVEL と LINES の行、SCORE の見出しと数字。
 pub fn score_setup_system(mut commands: Commands) {
     let font = |size: f32| TextFont::from_font_size(FontSize::Px(size));
     let center = Vec2::new(
@@ -24,11 +25,14 @@ pub fn score_setup_system(mut commands: Commands) {
         -DESIGN.y / 2.0 + HUD_MARGIN.y + HUD_SIZE.y / 2.0,
     );
     commands
-        .spawn(Node {
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::End,
-            ..ui_node(center, HUD_SIZE)
-        })
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::End,
+                ..ui_node(center, HUD_SIZE)
+            },
+            DespawnOnExit(AppState::Battle),
+        ))
         .with_children(|column| {
             for (label, stat, initial) in [("LEVEL", Stat::Level, "1"), ("LINES", Stat::Lines, "0")]
             {

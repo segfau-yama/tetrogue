@@ -1,26 +1,29 @@
 use super::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use super::shared::layout::{camera_setup_system, ui_scale_system};
-use super::shared::message::Locked;
-use super::shared::schedule::{Set, StartupSet};
-use super::{board, mino, next, score};
+use super::shared::message::{Attacked, Locked};
+use super::shared::schedule::{AppState, EnterSet, Set};
+use super::{battle, board, enemy, mino, next, run, score, title};
 use bevy::prelude::*;
 
-/// ゲーム全体。設定の読み込み、`Locked` の登録、system の実行順(`Set`)の設定を行い、関心事ごとの Plugin を束ねる。
+/// ゲーム全体。設定の読み込み、メッセージ(`Locked`、`Attacked`)の登録、画面の State(`AppState`)と system の実行順の設定を行い、関心事ごとの Plugin を束ねる。
+/// 戦闘中の system(`Set` の各セット)は、`AppState::Battle` の間だけ動く。`StatesPlugin`(`DefaultPlugins` に含まれる)が必要。
 pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<Locked>()
+        app.init_state::<AppState>()
+            .add_message::<Locked>()
+            .add_message::<Attacked>()
             .init_resource::<UiScale>()
             .insert_resource(ClearColor(Color::BLACK))
-            .add_systems(Startup, camera_setup_system.in_set(StartupSet::View))
-            .add_systems(Update, ui_scale_system.in_set(Set::Render))
+            .add_systems(Startup, camera_setup_system)
+            .add_systems(Update, ui_scale_system)
             .insert_resource(BoardConfig::load())
             .insert_resource(ControlConfig::load())
             .insert_resource(HandlingConfig::load())
             .configure_sets(
-                Startup,
-                (StartupSet::Player, StartupSet::Assets, StartupSet::View).chain(),
+                OnEnter(AppState::Battle),
+                (EnterSet::Player, EnterSet::View).chain(),
             )
             .configure_sets(
                 Update,
@@ -30,12 +33,24 @@ impl bevy::prelude::Plugin for Plugin {
                     Set::OperateCheck,
                     Set::Fall,
                     Set::Lock,
+                    Set::Battle,
                     Set::Next,
                     Set::FallCheck,
+                    Set::Judge,
                     Set::Render,
                 )
-                    .chain(),
+                    .chain()
+                    .run_if(in_state(AppState::Battle)),
             )
-            .add_plugins((board::Plugin, mino::Plugin, next::Plugin, score::Plugin));
+            .add_plugins((
+                board::Plugin,
+                mino::Plugin,
+                next::Plugin,
+                score::Plugin,
+                run::Plugin,
+                title::Plugin,
+                enemy::Plugin,
+                battle::Plugin,
+            ));
     }
 }
