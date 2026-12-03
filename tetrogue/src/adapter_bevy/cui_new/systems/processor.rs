@@ -1,18 +1,21 @@
 use super::turn::{TurnQuery, apply_turn};
-use crate::adapter_bevy::core::models::mino::MinoKind;
+use crate::adapter_bevy::core::services::NEXT_LEN;
 use crate::adapter_bevy::cui_new::config::{BoardConfig, HandlingConfig};
 use crate::adapter_bevy::cui_new::models::{
     CuiBoard, CuiGameOver, CuiGravity, CuiMino, CuiNext, CuiSoftDrop,
 };
+use crate::adapter_bevy::cui_new::models::CuiScoreBoard;
 use crate::adapter_bevy::cui_new::services::{CuiServices, fall, finish_turn};
-use crate::tetris_core::services::placement::PlacementService;
+use crate::tetris_core::models::score_board::ScoreBoardModel;
+use crate::tetris_core::services::game_over::GameOverService;
 use crate::tetris_core::services::spawn::SpawnService;
 use bevy::prelude::*;
 
 /// タイマーが満了した回数だけ、操作中のミノを1マスずつ落とす。落とせなければ、残りは処理しない。
-/// `CuiSoftDrop` が真の間は、タイマーを `sdf` 倍の速さで進める。`sdf` が 0 なら、先に着地まで落とす。
+/// `CuiSoftDrop` が真の間は、タイマーを `sdf` 倍の速さで進め、落ちたセルごとに得点を足す。`sdf` が 0 なら、先に着地まで落とす。
 /// 落としたあとに接地していれば、実時間でロックタイマーを進め、満了したら `finish_turn` を呼ぶ。
 pub fn gravity_system(
+    mut commands: Commands,
     time: Res<Time>,
     handling: Res<HandlingConfig>,
     config: Res<BoardConfig>,
@@ -36,22 +39,36 @@ pub fn gravity_system(
             time.delta(),
             config.lock_delay(),
         );
-        if locked {
-            let new_turn =
-                finish_turn(turn.board.clone(), *turn.hold, turn.next.clone(), &new_mino);
-            apply_turn(&mut turn, &handling, new_turn);
+        let cells = if soft_drop {
+            (new_mino.index.i - turn.mino.index.i).max(0)
         } else {
+            0
+        };
+        let score_board = (0..cells).fold(*turn.score_board, |score_board, _| {
+            CuiScoreBoard::add_soft_drop(score_board)
+        });
+        if locked {
+            let new_turn = finish_turn(
+                turn.board.clone(),
+                score_board,
+                turn.hold.clone(),
+                turn.next.clone(),
+                &new_mino,
+            );
+            apply_turn(&mut turn, &handling, &mut commands, new_turn);
+        } else {
+            turn.score_board.set_if_neq(score_board);
             turn.mino.set_if_neq(new_mino);
             turn.lock_down.set_if_neq(new_lock_down);
         }
     }
 }
 
-/// Next が7個未満なら、`fill_next` で1巡分を追加する。
+/// Next が `NEXT_LEN` 個未満なら、`fill_next` で1巡分を追加する。
 pub fn refill_system(mut query: Query<&mut CuiNext>) {
     for mut next in &mut query {
-        if next.0.0.len() < MinoKind::ALL.len() {
-            let filled = CuiServices::fill_next(next.clone());
+        if next.0.len() < NEXT_LEN {
+            let filled = CuiNext(CuiServices::fill_next(next.0.clone()));
             next.set_if_neq(filled);
         }
     }
@@ -63,7 +80,7 @@ pub fn game_over_system(
     query: Query<(Entity, &CuiBoard, &CuiMino), Without<CuiGameOver>>,
 ) {
     for (entity, board, mino) in &query {
-        if !CuiServices::is_valid(board, mino) {
+        if CuiServices::check_block_out(mino, board) {
             commands.entity(entity).insert(CuiGameOver);
         }
     }

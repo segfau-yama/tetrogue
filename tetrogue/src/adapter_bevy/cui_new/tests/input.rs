@@ -3,7 +3,7 @@ use super::fixtures::{
     state, t_at,
 };
 use crate::adapter_bevy::core::models::board::Cell;
-use crate::adapter_bevy::core::models::hold::Hold;
+use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::MinoKind;
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
 use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiLockDown, CuiShift, CuiSoftDrop};
@@ -22,7 +22,7 @@ fn shift_moves_one_cell_on_press() {
 
 #[test]
 fn shift_waits_for_das_then_moves_at_arr() {
-    let (mut world, mut schedule) = setup(t_at(5, 4), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(5, 4), vec![], false);
     press(&mut world, &[KeyCode::KeyA]);
     run(&mut world, &mut schedule, 0);
     assert_eq!(state(&mut world).1.0, t_at(5, 3));
@@ -41,7 +41,7 @@ fn shift_waits_for_das_then_moves_at_arr() {
 
 #[test]
 fn shift_stops_when_key_released() {
-    let (mut world, mut schedule) = setup(t_at(5, 4), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(5, 4), vec![], false);
     press(&mut world, &[KeyCode::KeyD]);
     run(&mut world, &mut schedule, 0);
     next_frame(&mut world);
@@ -52,7 +52,7 @@ fn shift_stops_when_key_released() {
 
 #[test]
 fn shift_with_zero_arr_goes_to_wall() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(5, 3), vec![], false);
     world.insert_resource(HandlingConfig {
         arr_ms: 0,
         ..HandlingConfig::load()
@@ -67,7 +67,7 @@ fn shift_with_zero_arr_goes_to_wall() {
 
 #[test]
 fn shift_stops_at_wall() {
-    let (mut world, mut schedule) = setup(t_at(5, 1), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(5, 1), vec![], false);
     press(&mut world, &[KeyCode::KeyA]);
     run(&mut world, &mut schedule, 0);
     next_frame(&mut world);
@@ -77,7 +77,7 @@ fn shift_stops_at_wall() {
 
 #[test]
 fn shift_state_only_when_hold_pressed() {
-    let (mut world, _) = setup(t_at(5, 3), Hold::default(), false);
+    let (mut world, _) = setup(t_at(5, 3), vec![], false);
     press(&mut world, &[KeyCode::KeyH, KeyCode::KeyA]);
     world.run_system_once(shift_system).unwrap();
     assert_eq!(state(&mut world).1.0, t_at(5, 3));
@@ -92,7 +92,7 @@ fn soft_drop_key_does_not_move_mino() {
 
 #[test]
 fn game_over_entity_cannot_be_operated() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), Hold::default(), true);
+    let (mut world, mut schedule) = setup(t_at(5, 3), vec![], true);
     schedule.run(&mut world);
     let before = state(&mut world);
     let shift_before = shift(&mut world);
@@ -108,7 +108,7 @@ fn game_over_entity_cannot_be_operated() {
 
 #[test]
 fn no_input_or_unchanged_result_does_not_change_components() {
-    let (mut world, mut schedule) = setup(t_at(5, 0), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(5, 0), vec![], false);
     schedule.run(&mut world);
     // 初期化直後は、すべて Changed になっている。
     assert_eq!(changes(&world), [true; 4]);
@@ -160,7 +160,7 @@ fn soft_drop_of(world: &mut World) -> CuiSoftDrop {
 
 #[test]
 fn soft_drop_system_follows_key() {
-    let (mut world, _) = setup(t_at(5, 3), Hold::default(), false);
+    let (mut world, _) = setup(t_at(5, 3), vec![], false);
     assert_eq!(soft_drop_of(&mut world), CuiSoftDrop(false));
     press(&mut world, &[KeyCode::KeyS]);
     world.run_system_once(soft_drop_system).unwrap();
@@ -176,7 +176,7 @@ fn soft_drop_system_follows_key() {
 
 #[test]
 fn soft_drop_system_does_not_change_when_unchanged() {
-    let (mut world, _) = setup(t_at(5, 3), Hold::default(), false);
+    let (mut world, _) = setup(t_at(5, 3), vec![], false);
     world.init_resource::<SoftDropChanged>();
     let mut schedule = Schedule::default();
     schedule.add_systems((soft_drop_system, record_soft_drop_change).chain());
@@ -200,7 +200,7 @@ fn started(row: i32) -> CuiLockDown {
 
 #[test]
 fn shift_on_ground_updates_lock_down() {
-    let (mut world, mut schedule) = setup(t_at(20, 3), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(20, 3), vec![], false);
     set_lock_down(&mut world, started(21));
     press(&mut world, &[KeyCode::KeyD]);
     schedule.run(&mut world);
@@ -212,13 +212,13 @@ fn shift_on_ground_updates_lock_down() {
 #[test]
 fn shift_leaving_ground_stops_lock_timer() {
     // 最下段の左端の1マスだけを埋める。T は、その上で接地している。
-    let (mut world, mut schedule) = setup(t_at(19, 0), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(19, 0), vec![], false);
     world
         .query::<&mut CuiBoard>()
         .single_mut(&mut world)
         .unwrap()
         .0
-        .cells[21][0] = Cell::Mino(MinoKind::Z);
+        .cells[21][0] = Complex::from(Cell::Mino(MinoKind::Z));
     set_lock_down(&mut world, started(20));
     press(&mut world, &[KeyCode::KeyD]);
     schedule.run(&mut world);
@@ -229,7 +229,7 @@ fn shift_leaving_ground_stops_lock_timer() {
 
 #[test]
 fn shift_in_air_does_not_start_lock_timer() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(5, 3), vec![], false);
     let before = lock_down(&mut world);
     press(&mut world, &[KeyCode::KeyD]);
     schedule.run(&mut world);
@@ -246,7 +246,7 @@ fn shift_in_air_does_not_start_lock_timer() {
 
 #[test]
 fn shift_blocked_does_not_change_lock_down() {
-    let (mut world, mut schedule) = setup(t_at(20, 0), Hold::default(), false);
+    let (mut world, mut schedule) = setup(t_at(20, 0), vec![], false);
     set_lock_down(&mut world, started(21));
     press(&mut world, &[KeyCode::KeyA]);
     schedule.run(&mut world);

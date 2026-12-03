@@ -1,7 +1,8 @@
 use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
-use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
+use crate::adapter_bevy::core::models::complex::Complex;
+use crate::adapter_bevy::core::models::mino::{
+    Index, LOCK_DOWN_RESETS, Mino, MinoKind, MinoState,
+};
 use crate::adapter_bevy::core::services::{BevyNormalRotationService, BevySuperRotationService};
 use crate::adapter_bevy::cui_new::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::adapter_bevy::cui_new::models::{
@@ -33,7 +34,7 @@ pub(super) fn board_with_bottom_six() -> Board {
                 .enumerate()
                 .map(|(j, &cell)| {
                     if i == 21 && j < 6 {
-                        Cell::Mino(MinoKind::Z)
+                        Complex::from(Cell::Mino(MinoKind::Z))
                     } else {
                         cell
                     }
@@ -49,18 +50,26 @@ pub(super) fn bottom_i() -> Mino {
     Mino::new(MinoKind::I, Index { i: 20, j: 6 })
 }
 
-pub(super) fn next(kinds: &[MinoKind]) -> Next {
-    Next(kinds.to_vec())
+/// 順番に並んだ、next 状態のミノ。
+pub(super) fn next(kinds: &[MinoKind]) -> Vec<Mino> {
+    kinds
+        .iter()
+        .zip(0..)
+        .map(|(&kind, count)| Mino::spawned(kind, MinoState::Next, count))
+        .collect()
 }
 
+/// 出現位置の、操作中のミノ。
 pub(super) fn spawned(kind: MinoKind) -> Mino {
-    Mino::new(
-        kind,
-        Index {
-            i: 1,
-            j: (10 - kind.shape().len() as i32) / 2,
-        },
-    )
+    Mino::spawned(kind, MinoState::Move, LOCK_DOWN_RESETS)
+}
+
+/// hold 状態のミノ。
+pub(super) fn held(kind: MinoKind, locked: bool) -> Mino {
+    Mino {
+        locked,
+        ..Mino::spawned(kind, MinoState::Hold, 0)
+    }
 }
 
 pub(super) fn config() -> BoardConfig {
@@ -100,7 +109,7 @@ pub(super) fn t_at(i: i32, j: i32) -> Mino {
 }
 
 /// 10x20(隠し行2)の空の盤面と、`mino`、Next(I, O, T)、空のホールドを持つ Entity を作る。
-pub(super) fn setup(mino: Mino, hold: Hold, game_over: bool) -> (World, Schedule) {
+pub(super) fn setup(mino: Mino, hold: Vec<Mino>, game_over: bool) -> (World, Schedule) {
     let mut world = World::new();
     world.insert_resource(ButtonInput::<KeyCode>::default());
     world.insert_resource(ControlConfig::load());
@@ -111,7 +120,7 @@ pub(super) fn setup(mino: Mino, hold: Hold, game_over: bool) -> (World, Schedule
         .spawn((
             CuiBoard(Board::new(10, 20, 2)),
             CuiMino(mino),
-            CuiNext(Next(vec![MinoKind::I, MinoKind::O, MinoKind::T])),
+            CuiNext(next(&[MinoKind::I, MinoKind::O, MinoKind::T])),
             CuiHold(hold),
             CuiShift::default(),
             CuiSoftDrop::default(),
@@ -157,7 +166,7 @@ pub(super) fn state(world: &mut World) -> (CuiBoard, CuiMino, CuiNext, CuiHold) 
         .query::<(&CuiBoard, &CuiMino, &CuiNext, &CuiHold)>()
         .single(world)
         .unwrap();
-    (board.clone(), *mino, next.clone(), *hold)
+    (board.clone(), *mino, next.clone(), hold.clone())
 }
 
 pub(super) fn changes(world: &World) -> [bool; 4] {
@@ -196,9 +205,9 @@ pub(super) fn board_filled_except(mino: Mino) -> Board {
                         i: i as i32,
                         j: j as i32,
                     }) {
-                        Cell::Empty
+                        Complex::ZERO
                     } else {
-                        Cell::Mino(MinoKind::Z)
+                        Complex::from(Cell::Mino(MinoKind::Z))
                     }
                 })
                 .collect()
@@ -232,7 +241,7 @@ pub(super) fn dcd_handling() -> (HandlingConfig, CuiShift) {
 }
 
 pub(super) fn mino_after(mino: Mino, keys: &[KeyCode]) -> Mino {
-    let (mut world, mut schedule) = setup(mino, Hold::default(), false);
+    let (mut world, mut schedule) = setup(mino, vec![], false);
     schedule.run(&mut world);
     press(&mut world, keys);
     schedule.run(&mut world);
@@ -245,4 +254,9 @@ pub(super) fn lock_down(world: &mut World) -> CuiLockDown {
 
 pub(super) fn set_lock_down(world: &mut World, lock_down: CuiLockDown) {
     *world.query::<&mut CuiLockDown>().single_mut(world).unwrap() = lock_down;
+}
+
+/// 盤面の `(i, j)` のマス。
+pub(super) fn cell_at(board: &CuiBoard, i: i32, j: i32) -> Cell {
+    board.cell(Index { i, j })
 }

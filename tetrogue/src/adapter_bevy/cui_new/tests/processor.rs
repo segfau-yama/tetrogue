@@ -1,8 +1,6 @@
-use super::fixtures::{board, board_with_bottom_six, bottom_i, config, next, spawned};
+use super::fixtures::{board, board_with_bottom_six, bottom_i, config, held, next, spawned};
 use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::hold::Hold;
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
 use crate::adapter_bevy::cui_new::config::{BoardConfig, HandlingConfig};
 use crate::adapter_bevy::cui_new::models::{
     CuiBoard, CuiGameOver, CuiGravity, CuiHold, CuiLockDown, CuiMino, CuiNext, CuiShift,
@@ -64,7 +62,7 @@ impl Game {
         self.world.resource::<Changes>()
     }
 
-    fn spawn(&mut self, board: Board, mino: Mino, next: Next, hold: Hold) -> Entity {
+    fn spawn(&mut self, board: Board, mino: Mino, next: Vec<Mino>, hold: Vec<Mino>) -> Entity {
         self.world
             .spawn((
                 CuiBoard(board),
@@ -116,7 +114,7 @@ fn held_shift(handling: &HandlingConfig) -> CuiShift {
 fn gravity_system_waits_for_timer_then_drops_one_row() {
     let mut game = Game::new(gravity_system);
     let start = spawned(MinoKind::T);
-    let entity = game.spawn(board(), start, next(&[MinoKind::O]), Hold::default());
+    let entity = game.spawn(board(), start, next(&[MinoKind::O]), vec![]);
     game.run(0);
     assert_eq!(*game.run(500), Changes::default());
     assert_eq!(game.mino(entity), start);
@@ -151,7 +149,7 @@ fn soft_drop_speeds_up_gravity_by_sdf() {
     let mut game = Game::new(gravity_system);
     game.set_handling(20.0, 0);
     let start = spawned(MinoKind::T);
-    let entity = game.spawn(board(), start, next(&[MinoKind::O]), Hold::default());
+    let entity = game.spawn(board(), start, next(&[MinoKind::O]), vec![]);
     game.run(0);
     // 押していないときは、通常の速さ。
     assert_eq!(*game.run(50), Changes::default());
@@ -181,7 +179,7 @@ fn soft_drop_locks_and_skips_rest_of_tick() {
         board_with_bottom_six(),
         bottom_i(),
         next(&[MinoKind::T, MinoKind::O]),
-        Hold::default(),
+        vec![],
     );
     let started = held_shift(&handling);
     game.world.entity_mut(entity).insert(started);
@@ -193,10 +191,10 @@ fn soft_drop_locks_and_skips_rest_of_tick() {
     // 接地してから500ms(実時間)で固定される。
     assert_eq!(game.run(500).next, 1);
     assert_eq!(game.mino(entity), spawned(MinoKind::T));
-    assert_eq!(
-        game.world.get::<CuiNext>(entity).unwrap().0,
-        next(&[MinoKind::O])
-    );
+    // 残りの O が先頭になり、1巡分が補充されている。
+    let queue = &game.world.get::<CuiNext>(entity).unwrap().0;
+    assert_eq!(queue[0], next(&[MinoKind::O])[0]);
+    assert_eq!(queue.len(), 1 + MinoKind::ALL.len());
     // 固定のあとは、DCD で自動移動が止まる。
     let shift = *game.world.get::<CuiShift>(entity).unwrap();
     assert_ne!(shift, started);
@@ -211,7 +209,7 @@ fn infinite_soft_drop_lands_without_locking() {
         board(),
         spawned(MinoKind::T),
         next(&[MinoKind::O]),
-        Hold::default(),
+        vec![],
     );
     game.run(0);
     game.set_soft_drop(entity, true);
@@ -235,10 +233,7 @@ fn infinite_soft_drop_lands_without_locking() {
 #[test]
 fn gravity_system_finishes_turn_when_grounded() {
     let mut game = Game::new(gravity_system);
-    let hold = Hold {
-        kind: Some(MinoKind::L),
-        used: true,
-    };
+    let hold = vec![held(MinoKind::L, true)];
     let entity = game.spawn(
         board_with_bottom_six(),
         bottom_i(),
@@ -260,11 +255,14 @@ fn gravity_system_finishes_turn_when_grounded() {
     );
     // 最下段が揃って消え、盤面は空に戻る。
     assert_eq!(game.world.get::<CuiBoard>(entity).unwrap().0, board());
-    assert!(!game.world.get::<CuiHold>(entity).unwrap().0.used);
     assert_eq!(
-        game.world.get::<CuiNext>(entity).unwrap().0,
-        next(&[MinoKind::O])
+        game.world.get::<CuiHold>(entity).unwrap().0,
+        [held(MinoKind::L, false)]
     );
+    // 残りの O が先頭になり、1巡分が補充されている。
+    let queue = &game.world.get::<CuiNext>(entity).unwrap().0;
+    assert_eq!(queue[0], next(&[MinoKind::O])[0]);
+    assert_eq!(queue.len(), 1 + MinoKind::ALL.len());
     assert_eq!(game.mino(entity), spawned(MinoKind::T));
 }
 
@@ -277,7 +275,7 @@ fn gravity_system_cuts_shift_when_locking() {
         board_with_bottom_six(),
         bottom_i(),
         next(&[MinoKind::T, MinoKind::O]),
-        Hold::default(),
+        vec![],
     );
     let started = held_shift(&handling);
     game.world.entity_mut(entity).insert(started);
@@ -301,7 +299,7 @@ fn spent_lock_down(row: i32) -> CuiLockDown {
 fn falling_below_lowest_row_restores_resets() {
     let mut game = Game::new(gravity_system);
     let start = spawned(MinoKind::T);
-    let entity = game.spawn(board(), start, next(&[MinoKind::O]), Hold::default());
+    let entity = game.spawn(board(), start, next(&[MinoKind::O]), vec![]);
     // 最も低い行が、いまの行と同じ。1マス落ちると、それより下になる。
     game.world
         .entity_mut(entity)
@@ -319,7 +317,7 @@ fn infinite_soft_drop_restores_resets_for_the_landing_row() {
     let mut game = Game::new(gravity_system);
     game.set_handling(0.0, 0);
     let start = spawned(MinoKind::T);
-    let entity = game.spawn(board(), start, next(&[MinoKind::O]), Hold::default());
+    let entity = game.spawn(board(), start, next(&[MinoKind::O]), vec![]);
     game.world
         .entity_mut(entity)
         .insert(spent_lock_down(start.index.i + 1));
@@ -336,7 +334,7 @@ fn infinite_soft_drop_restores_resets_for_the_landing_row() {
 fn falling_to_or_above_lowest_row_keeps_resets() {
     let mut game = Game::new(gravity_system);
     let start = spawned(MinoKind::T);
-    let entity = game.spawn(board(), start, next(&[MinoKind::O]), Hold::default());
+    let entity = game.spawn(board(), start, next(&[MinoKind::O]), vec![]);
     let spent = spent_lock_down(start.index.i + 5);
     game.world.entity_mut(entity).insert(spent);
     game.run(0);
@@ -360,7 +358,7 @@ fn gravity_system_locks_at_once_without_delay() {
         board_with_bottom_six(),
         bottom_i(),
         next(&[MinoKind::T, MinoKind::O]),
-        Hold::default(),
+        vec![],
     );
     // 接地した最初の更新で固定される。
     assert_eq!(game.run(0).next, 1);
@@ -373,7 +371,7 @@ fn gravity_system_renews_lock_down_after_locking() {
         board_with_bottom_six(),
         bottom_i(),
         next(&[MinoKind::T, MinoKind::O]),
-        Hold::default(),
+        vec![],
     );
     game.run(0);
     game.run(500);
@@ -389,16 +387,16 @@ fn refill_system_fills_only_below_one_round() {
     let mut game = Game::new(refill_system);
     let six = [MinoKind::I; 6];
     let seven = [MinoKind::I; 7];
-    let low = game.spawn(board(), spawned(MinoKind::T), next(&six), Hold::default());
-    let full = game.spawn(board(), spawned(MinoKind::T), next(&seven), Hold::default());
+    let low = game.spawn(board(), spawned(MinoKind::T), next(&six), vec![]);
+    let full = game.spawn(board(), spawned(MinoKind::T), next(&seven), vec![]);
     assert_eq!(game.run(0).next, 2);
     let low_next = &game.world.get::<CuiNext>(low).unwrap().0;
-    assert_eq!(low_next.0.len(), 6 + MinoKind::ALL.len());
-    assert_eq!(low_next.0[..6], six);
+    assert_eq!(low_next.len(), 6 + MinoKind::ALL.len());
+    assert_eq!(low_next[..6], next(&six));
     assert_eq!(game.world.get::<CuiNext>(full).unwrap().0, next(&seven));
     // 7個以上あれば何もしない。
     assert_eq!(*game.run(0), Changes::default());
-    assert_eq!(game.world.get::<CuiNext>(low).unwrap().0.0.len(), 13);
+    assert_eq!(game.world.get::<CuiNext>(low).unwrap().0.len(), 13);
 }
 
 #[test]
@@ -409,9 +407,9 @@ fn game_over_system_marks_only_invalid_mino_and_stops_gravity() {
         board_with_bottom_six(),
         Mino::new(MinoKind::I, Index { i: 20, j: 3 }),
         queue.clone(),
-        Hold::default(),
+        vec![],
     );
-    let playing = game.spawn(board(), spawned(MinoKind::T), queue, Hold::default());
+    let playing = game.spawn(board(), spawned(MinoKind::T), queue, vec![]);
     game.run(0);
     assert!(game.world.get::<CuiGameOver>(blocked).is_some());
     assert!(game.world.get::<CuiGameOver>(playing).is_none());

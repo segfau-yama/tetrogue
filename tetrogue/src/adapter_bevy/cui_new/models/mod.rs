@@ -7,6 +7,7 @@ mod lock_down;
 mod mino;
 mod next;
 mod rotation_rule;
+mod score_board;
 mod shift;
 mod soft_drop;
 
@@ -22,5 +23,6 @@ pub use mino::CuiMino;
 pub use mino::CuiMinoKind;
 pub use next::CuiNext;
 pub use rotation_rule::CuiRotationRule;
+pub use score_board::CuiScoreBoard;
 pub use shift::{CuiShift, ShiftKeys, ShiftMove, Side};
 pub use soft_drop::CuiSoftDrop;

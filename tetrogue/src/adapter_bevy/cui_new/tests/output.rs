@@ -1,7 +1,7 @@
+use super::fixtures::{held, next as next_minos};
 use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
+use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
 use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiHold, CuiMino, CuiNext};
 use crate::adapter_bevy::cui_new::systems::screen;
 
@@ -14,11 +14,11 @@ fn mino(kind: MinoKind, i: i32, j: i32) -> CuiMino {
 }
 
 fn next(kinds: &[MinoKind]) -> CuiNext {
-    CuiNext(Next(kinds.to_vec()))
+    CuiNext(next_minos(kinds))
 }
 
 fn hold(kind: Option<MinoKind>) -> CuiHold {
-    CuiHold(Hold { kind, used: false })
+    CuiHold(kind.map(|kind| held(kind, false)).into_iter().collect())
 }
 
 #[test]
@@ -54,10 +54,10 @@ fn screen_shows_hold_and_limits_next() {
 fn screen_overlays_mino_on_locked_blocks() {
     let locked = CuiBoard(Board {
         cells: vec![
-            vec![Cell::Empty; 4],
-            vec![Cell::Mino(MinoKind::I); 3]
+            vec![Complex::ZERO; 4],
+            vec![Complex::from(Cell::Mino(MinoKind::I)); 3]
                 .into_iter()
-                .chain([Cell::Empty])
+                .chain([Complex::ZERO])
                 .collect(),
         ],
         ..Board::new(4, 2, 0)

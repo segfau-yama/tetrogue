@@ -1,21 +1,36 @@
 use super::CuiServices;
 use crate::adapter_bevy::core::services::BevyPlacementService;
-use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiMino};
+use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiMino, CuiScoreBoard};
 use crate::tetris_core::services::placement::PlacementService;
 
 impl PlacementService for CuiServices {
-    type Board = CuiBoard;
     type Mino = CuiMino;
+    type Board = CuiBoard;
+    type ScoreBoard = CuiScoreBoard;
 
-    fn is_valid(board: &CuiBoard, mino: &CuiMino) -> bool {
-        BevyPlacementService::is_valid(board, mino)
+    fn ghost(mino: CuiMino, board: &CuiBoard) -> CuiMino {
+        BevyPlacementService::ghost(mino.0, board).into()
     }
 
-    fn lock(board: CuiBoard, mino: &CuiMino) -> CuiBoard {
-        BevyPlacementService::lock(board.0, mino).into()
+    fn hard_drop(
+        mino: CuiMino,
+        board: &CuiBoard,
+        score_board: CuiScoreBoard,
+    ) -> (CuiMino, CuiScoreBoard) {
+        let (mino, score_board) = BevyPlacementService::hard_drop(mino.0, board, score_board.0);
+        (mino.into(), score_board.into())
     }
 
-    fn hard_drop(board: &CuiBoard, mino: CuiMino) -> CuiMino {
-        BevyPlacementService::hard_drop(board, mino.0).into()
+    fn lock(mino: &CuiMino, board: CuiBoard) -> Option<CuiBoard> {
+        BevyPlacementService::lock(mino, board.0).map(CuiBoard::from)
+    }
+
+    fn clear(
+        board: CuiBoard,
+        score_board: CuiScoreBoard,
+        spin: bool,
+    ) -> (CuiBoard, CuiScoreBoard) {
+        let (board, score_board) = BevyPlacementService::clear(board.0, score_board.0, spin);
+        (board.into(), score_board.into())
     }
 }
