@@ -27,7 +27,7 @@ chars |= set(chr(c) for c in range(0xFF01, 0xFF5F))
 chars |= set("・、。「」『』ー〜…“”‘’×÷→←↑↓●○■□▲△▼▽★☆♪")
 chars |= set(chr(c) for c in range(0x3041, 0x3097))
 chars |= set(chr(c) for c in range(0x30A1, 0x30FB))
-open('chars.txt', 'w').write(''.join(sorted(chars)))
+open('chars.txt', 'w', encoding='utf-8').write(''.join(sorted(chars)))
 PY
 
 # サブセットにして、太さを Regular に固定する。

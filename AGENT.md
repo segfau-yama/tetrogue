@@ -650,6 +650,8 @@ game/core/
 
 ### 段階3の実装(古典テトリスが遊べる)
 
+この節は段階3当時の記録。現在の構成は、最新の段階の節を見る。
+
 `cargo run -p tetrogue` で、古典ルールのテトリスが GUI で遊べる(戦闘・敵・カード・レリックはまだない)。`main.rs` が `DefaultPlugins` と `game::Plugin` を起動する。
 
 ```text
@@ -666,7 +668,6 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 
 - **描画は各関心事の `view.rs`、画面の配置は `shared/layout.rs`。** 見た目の定数は使う `view.rs` の先頭に置き、複数で使う値(セルの大きさ、z の順、枠の色、設計解像度)だけを `layout.rs` に置く。`mod.rs` は宣言だけで、Plugin は各フォルダの `plugin.rs` に置く。
 - **名前:** services の `GameOver`(判定の型)と区別するため、Bevy の Component は `Defeated`(`board/component.rs`)にした。
-- **(段階3当時の記録)** 以下の `setup_system`・`On<Add<Board>>` の observer・Startup の順序などは段階3当時のもの。現在の構成は、最新の段階(段階4.5)の節を見る。
 - **ルールの値の持ち方:** プレイヤーの Entity の Component。`Board`(幅・行数・隠し行)、`ScoreBoard`、`LockDown { count, time }`(出現するミノのロックダウン。古典ルールは 0)、`NextVisible`(画面に出す Next の数。古典ルールは 0。`NEXT_LEN` に切り詰める)。`board::system::setup_system` が作るのは `Board` と `ScoreBoard` だけ。ほかの値の初期値は、その値を持つ関心事の Plugin が、`Board` の追加を見る observer(`On<Add<Board>>`)で付ける(`mino`: `Gravity`・`Shift`・`SoftDrop`・`LockDown`、`next`: `NextVisible`)。`LockDown` のフィールドは private で、`LockDown::new` が「`count > 0` なら `time > 0`」を `assert!` で守る。`spawn_system` は、`RandomSpawn::next` が出したミノの `MinoState::Move` を、`LockDown` の値で作り直す(`timer` は `time` で始める)。カードやレリックは、この Component を書き換える。
 - **固定の流れの順序(Update):** `SpawnCheck`(ブロックアウト)→ `Operate`(`shift` → `rotate` → `hard_drop`)→ `OperateCheck` → `Fall`(`soft_drop` → `gravity`)→ `Lock`(接地の確認 → スピン → 固定 → ロックアウト → ライン消去 → `Locked`)→ `Next`(`fill_next` → `next`)→ `FallCheck`(ブロックアウト)→ `Render`(描画)。ロックダウンなしは、`Lock` で接地を確かめて、回数 0 のミノを固定することで実現する。空中のミノは固定しない。
 - **Startup の順序:** `Player`(プレイヤーの Entity)→ `Assets`(画像)→ `View`(カメラ、盤面、枠、HUD、ゴースト)。描画の Entity は、プレイヤーの `Board` のデータから作る。
@@ -691,7 +692,7 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
   - 戦闘ごとに作り直すものは、`OnEnter(Battle)` で、プレイヤーの Entity へ insert して置き換える。`EnterSet::Player`: `Board`(`BoardSize` から作る)・`ScoreBoard`・`AttackQueue`・`CountedScore`、前の戦闘の `Defeated` を外す(remove。勝ちと敗北が同じ更新で重なると、勝ちを優先して `Defeated` が付いたまま次の階へ進むため、外さないとすぐ負けになる)。`EnterSet::Rule`: ルールの値から作る戦闘ごとの状態(`Gravity` のタイマー(`GravityInterval` から)・`Shift`・`SoftDrop`)。別の Entity(ミノ、敵、描画)は、`DespawnOnExit(Battle)` で消えて、`EnterSet::Player`・`EnterSet::View` で作り直される。`Messages<Attacked>` と `Messages<Locked>` は、戦闘の開始時に空にする。
 - **デバフ(段階5eで実装):** デバフの Component を、戦闘の開始時にプレイヤーに付け、戦闘の終了時に外す。ルールの値は書き換えず、Component を重ねるだけにする。デバフの Component は、影響を受ける関心事(`mino/`、`next/`、`board/`(盤面を隠すなど))に置き、付け外しは、上の層の `debuff/` で行う。
 - **`OnEnter(初期 State)` は `Startup` より先に動く。画面が読む Resource は、build で入れるか `FromWorld` にする。`Startup` には頼らない。** `Textures` は `FromWorld`(`AssetServer` が必要)、フォントは `Plugin::build` で `Assets<Font>` を差し替える。そのため、`MinimalPlugins` のテストは、`AssetPlugin` と `init_asset::<Image>()`・`init_asset::<Font>()` を足す(`fixtures::title_app`。画像やフォントの読み込みは起きない)。カメラは `Startup` に残す(どの `OnEnter` の system も読まず、UI の描画は最初のフレームまでにカメラを見つけるため)。
-- **型に置く関数の例外:** 型に置く関数は、コンストラクタとアクセサだけにする。例外は `Board::check_size`(盤面の大きさの検証を1か所にまとめるため。`Board::new`・`BoardSize::new`・`BoardConfig::parse` が使う)。
+- **型に置く関数:** 3章の規則(コンストラクタ、アクセサ、`Mino::cells` のような値から値を求める関数、Component の純粋な状態遷移)に加えて、設定と大きさの検証(`Board::check_size`、`EnemyStats::check`)も型に置いてよい(検証を1か所にまとめるため)。
 - **3種類のデータの使い分け:**
   - **toml(設定):** ビルド時に `include_str!` で埋め込む、変わらない基準値(`board.toml`・`control.toml`・`handling.toml`・`enemy.toml`・`battle.toml`)。`shared/config.rs` の Resource になる。読み込みで値を確かめる(`parse` が不正な値で panic する)。盤面の大きさは `Board::check_size`(`Board::new`・`BoardSize::new` と共通)、敵は係数が0以下でないことと、`EnemyStats::check`(1階と最初のボスの階で HP が0にならない)を、起動時に確かめる。
   - **保存データ(段階5a):** `save.toml`。ゴールドと永続のレリックを、実行時に読み書きする。
