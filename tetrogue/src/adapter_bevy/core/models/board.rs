@@ -1,4 +1,5 @@
 use crate::tetris_core::models::board::BoardModel;
+use bevy::prelude::Component;
 use num_complex::Complex;
 use rand::Rng;
 use std::iter::repeat_n;
@@ -9,7 +10,7 @@ pub const GARBAGE: i32 = 8;
 /// 盤面。行 0 が上端で、上から `hidden_rows` 行は画面外。
 /// セルは実数で表す(0 が空き、0 以外は `MinoKind::id` か `GARBAGE`)。
 /// フィールドは core の中だけから見える。外からは、読み取り用のメソッドと `BoardModel` で扱う。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Board {
     pub(in crate::adapter_bevy::core) cells: Vec<Vec<Complex<i32>>>,
     pub(in crate::adapter_bevy::core) width: usize,

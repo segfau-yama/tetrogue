@@ -2,7 +2,6 @@
 pub mod config;
 pub mod models;
 mod plugin;
-pub mod services;
 pub mod systems;
 
 #[cfg(test)]

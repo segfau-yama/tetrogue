@@ -15,12 +15,12 @@ fn hold_ignores_other_operations() {
     schedule.run(&mut world);
     let (board, mino, queue, hold) = state(&mut world);
     // Next の先頭の I が出て、残りの O、T が詰まる。
-    assert_eq!(mino.0, spawned(MinoKind::I));
-    assert_eq!(queue.0, next(&[MinoKind::O, MinoKind::T]));
+    assert_eq!(mino, spawned(MinoKind::I));
+    assert_eq!(queue, next(&[MinoKind::O, MinoKind::T]));
     // 操作中だった T は出現位置に戻って、使用済みのホールドになる。
-    assert_eq!(hold.0, [held(MinoKind::T, true)]);
+    assert_eq!(hold, [held(MinoKind::T, true)]);
     // ハードドロップは行われず、盤面は空のまま。
-    assert_eq!(board.0, self::board());
+    assert_eq!(board, self::board());
 }
 
 #[test]
@@ -41,9 +41,9 @@ fn hold_swaps_with_unused_hold() {
     schedule.run(&mut world);
     let (_, mino, queue, hold) = state(&mut world);
     // ホールドしていた O が出現位置に出て、Next は変わらない。
-    assert_eq!(mino.0, spawned(MinoKind::O));
-    assert_eq!(queue.0, next(&[MinoKind::I, MinoKind::O, MinoKind::T]));
-    assert_eq!(hold.0, [held(MinoKind::T, true)]);
+    assert_eq!(mino, spawned(MinoKind::O));
+    assert_eq!(queue, next(&[MinoKind::I, MinoKind::O, MinoKind::T]));
+    assert_eq!(hold, [held(MinoKind::T, true)]);
 }
 
 #[test]
@@ -61,6 +61,7 @@ fn hold_and_hard_drop_cut_shift() {
             world.run_system_once(hold_system).unwrap();
         } else {
             world.run_system_once(hard_drop_system).unwrap();
+            world.run_system_once(lock_system).unwrap();
         }
         assert_ne!(shift(&mut world), started);
         assert_eq!(shift(&mut world), started.cut(&handling));

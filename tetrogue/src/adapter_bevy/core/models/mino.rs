@@ -1,4 +1,5 @@
 use crate::tetris_core::models::mino::MinoModel;
+use bevy::prelude::Component;
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -140,7 +141,7 @@ pub const LOCK_DOWN_TIME: Duration = Duration::from_millis(500);
 
 /// ミノ。`index` は形状の左上の座標。
 /// フィールドは core の中だけから見える。外からは、読み取り用のメソッドと `MinoModel` で扱う。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mino {
     pub(in crate::adapter_bevy::core) kind: MinoKind,
     pub(in crate::adapter_bevy::core) index: Index,

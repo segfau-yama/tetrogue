@@ -1,8 +1,8 @@
 use super::config::{BoardConfig, ControlConfig, HandlingConfig};
 use super::systems::{
     game_over_system, gravity_system, hard_drop_pressed, hard_drop_system, hold_not_pressed,
-    hold_pressed, hold_system, output_system, quit_input_system, refill_system, rotate_system,
-    setup_system, shift_system, soft_drop_system,
+    hold_pressed, hold_system, lock_system, output_system, quit_input_system, refill_system,
+    rotate_system, setup_system, shift_system, soft_drop_system,
 };
 use bevy::prelude::*;
 use bevy::winit::{UpdateMode, WinitSettings};
@@ -29,6 +29,7 @@ impl Plugin for CuiPlugin {
                 CuiSet::Operate,
                 CuiSet::OperateCheck,
                 CuiSet::Fall,
+                CuiSet::Lock,
                 CuiSet::FallCheck,
                 CuiSet::Refill,
                 CuiSet::Output,
@@ -55,6 +56,7 @@ impl Plugin for CuiPlugin {
                 (soft_drop_system, gravity_system)
                     .chain()
                     .in_set(CuiSet::Fall),
+                lock_system.in_set(CuiSet::Lock),
                 game_over_system.in_set(CuiSet::FallCheck),
                 refill_system.in_set(CuiSet::Refill),
                 output_system.in_set(CuiSet::Output),
@@ -70,6 +72,7 @@ enum CuiSet {
     Operate,
     OperateCheck,
     Fall,
+    Lock,
     FallCheck,
     Refill,
     Output,

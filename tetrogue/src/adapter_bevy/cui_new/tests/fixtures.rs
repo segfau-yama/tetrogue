@@ -3,12 +3,13 @@ use crate::adapter_bevy::core::models::mino::{
     Direction, Index, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
     SPAWN_BOARD_WIDTH, SPAWN_ROW,
 };
+use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::cui_new::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::adapter_bevy::cui_new::models::{
-    CuiBoard, CuiCell, CuiGameOver, CuiHold, CuiMino, CuiNext, CuiShift, CuiSoftDrop, ShiftKeys,
+    CuiGameOver, CuiShift, CuiSoftDrop, Display, ShiftKeys,
 };
 use crate::adapter_bevy::cui_new::systems::{
-    hard_drop_pressed, hard_drop_system, hold_not_pressed, hold_pressed, hold_system,
+    hard_drop_pressed, hard_drop_system, hold_not_pressed, hold_pressed, hold_system, lock_system,
     rotate_system, shift_system, soft_drop_system,
 };
 use bevy::input::ButtonInput;
@@ -168,30 +169,35 @@ pub(super) fn config() -> BoardConfig {
     }
 }
 
-/// 直前の実行で Changed になった Component。順に Board、Mino、Next、Hold。
+/// 直前の実行で Changed になった Component。順に Board、操作中のミノ、next 状態のミノ、hold 状態のミノ。
 #[derive(Resource, Default)]
 pub(super) struct Changes(pub [bool; 4]);
 
 pub(super) fn record_changes(
     mut changes: ResMut<Changes>,
-    board: Query<(), Changed<CuiBoard>>,
-    mino: Query<(), Changed<CuiMino>>,
-    next: Query<(), Changed<CuiNext>>,
-    hold: Query<(), Changed<CuiHold>>,
+    board: Query<(), Changed<Board>>,
+    minos: Query<&Mino, Changed<Mino>>,
 ) {
+    let changed =
+        |is_state: fn(&MinoState) -> bool| minos.iter().any(|mino| is_state(&mino.state()));
     changes.0 = [
         !board.is_empty(),
-        !mino.is_empty(),
-        !next.is_empty(),
-        !hold.is_empty(),
+        changed(|state| matches!(state, MinoState::Move { .. })),
+        changed(|state| matches!(state, MinoState::Next { .. })),
+        changed(|state| matches!(state, MinoState::Hold { .. })),
     ];
+}
+
+/// ミノの Entity(`Mino` と `Display`)を作る。
+pub(super) fn spawn_mino(world: &mut World, mino: Mino) -> Entity {
+    world.spawn((mino, Display::from(mino.kind()))).id()
 }
 
 pub(super) fn t_at(i: i32, j: i32) -> Mino {
     mino_at(MinoKind::T, i, j)
 }
 
-/// 10x40(隠し行20)の空の盤面と、`mino`、Next(I, O, T)、空のホールドを持つ Entity を作る。
+/// 10x40(隠し行20)の空の盤面などを持つプレイヤーの Entity と、`mino`、Next(I, O, T)、`hold` のミノの Entity を作る。
 pub(super) fn setup(mino: Mino, hold: Vec<Mino>, game_over: bool) -> (World, Schedule) {
     let mut world = World::new();
     world.insert_resource(ButtonInput::<KeyCode>::default());
@@ -201,14 +207,22 @@ pub(super) fn setup(mino: Mino, hold: Vec<Mino>, game_over: bool) -> (World, Sch
     world.init_resource::<Changes>();
     let entity = world
         .spawn((
-            CuiBoard(board()),
-            CuiMino(mino),
-            CuiNext(next(&[MinoKind::I, MinoKind::O, MinoKind::T])),
-            CuiHold(hold),
+            board(),
+            ScoreBoard::default(),
             CuiShift::default(),
             CuiSoftDrop::default(),
         ))
         .id();
+    [
+        vec![mino],
+        hold,
+        next(&[MinoKind::I, MinoKind::O, MinoKind::T]),
+    ]
+    .concat()
+    .into_iter()
+    .for_each(|mino| {
+        spawn_mino(&mut world, mino);
+    });
     if game_over {
         world.entity_mut(entity).insert(CuiGameOver);
     }
@@ -221,6 +235,7 @@ pub(super) fn setup(mino: Mino, hold: Vec<Mino>, game_over: bool) -> (World, Sch
                 .chain()
                 .run_if(hold_not_pressed),
             soft_drop_system,
+            lock_system,
             record_changes,
         )
             .chain(),
@@ -238,12 +253,36 @@ pub(super) fn next_frame(world: &mut World) {
     world.resource_mut::<ButtonInput<KeyCode>>().clear();
 }
 
-pub(super) fn state(world: &mut World) -> (CuiBoard, CuiMino, CuiNext, CuiHold) {
-    let (board, mino, next, hold) = world
-        .query::<(&CuiBoard, &CuiMino, &CuiNext, &CuiHold)>()
-        .single(world)
-        .unwrap();
-    (board.clone(), *mino, next.clone(), hold.clone())
+/// 盤面、操作中のミノ、next 状態のミノ(順番どおり)、hold 状態のミノ。
+pub(super) fn state(world: &mut World) -> (Board, Mino, Vec<Mino>, Vec<Mino>) {
+    let board = world.query::<&Board>().single(world).unwrap().clone();
+    let minos = world
+        .query::<&Mino>()
+        .iter(world)
+        .copied()
+        .collect::<Vec<_>>();
+    let of = |is_state: fn(&MinoState) -> bool| {
+        minos
+            .iter()
+            .copied()
+            .filter(|mino| is_state(&mino.state()))
+            .collect::<Vec<_>>()
+    };
+    let next = of(|state| matches!(state, MinoState::Next { .. }));
+    let next = (0..next.len() as u32)
+        .filter_map(|count| {
+            next.iter()
+                .copied()
+                .find(|mino| mino.state() == MinoState::Next { count })
+        })
+        .collect();
+    let moving = of(|state| matches!(state, MinoState::Move { .. }));
+    (
+        board,
+        moving[0],
+        next,
+        of(|state| matches!(state, MinoState::Hold { .. })),
+    )
 }
 
 pub(super) fn changes(world: &World) -> [bool; 4] {
@@ -305,17 +344,16 @@ pub(super) fn mino_after(mino: Mino, keys: &[KeyCode]) -> Mino {
     schedule.run(&mut world);
     press(&mut world, keys);
     schedule.run(&mut world);
-    state(&mut world).1.0
+    state(&mut world).1
 }
 
 /// 操作中のミノの `(回数, タイマー)`。
 pub(super) fn lock_down(world: &mut World) -> (u32, Duration) {
-    let mino = world.query::<&CuiMino>().single(world).unwrap();
-    let (count, timer, _) = lock_down_of(&mino.0);
+    let (count, timer, _) = lock_down_of(&state(world).1);
     (count, timer)
 }
 
-/// 盤面の `(i, j)` のセル。
-pub(super) fn cell_at(board: &CuiBoard, i: i32, j: i32) -> CuiCell {
-    CuiCell::from(board.rows()[i as usize][j as usize])
+/// 盤面の `(i, j)` のセルの見た目。
+pub(super) fn cell_at(board: &Board, i: i32, j: i32) -> Display {
+    Display::from(board.rows()[i as usize][j as usize])
 }

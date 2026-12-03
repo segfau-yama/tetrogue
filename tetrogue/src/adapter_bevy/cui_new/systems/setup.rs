@@ -1,28 +1,26 @@
 use crate::adapter_bevy::core::models::board::Board;
+use crate::adapter_bevy::core::models::score_board::ScoreBoard;
+use crate::adapter_bevy::core::services::BevySpawnService;
 use crate::adapter_bevy::cui_new::config::BoardConfig;
-use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiGravity};
-use crate::adapter_bevy::cui_new::services::{CuiServices, split};
+use crate::adapter_bevy::cui_new::models::{CuiGravity, CuiShift, CuiSoftDrop, Display};
 use crate::tetris_core::services::spawn::SpawnService;
 use bevy::prelude::*;
 
-/// 1人分の Entity を作り、`CuiBoard`・`CuiMino`・`CuiNext`・`CuiHold`・`CuiScoreBoard`・`CuiGravity`・`CuiShift`・`CuiSoftDrop` を付ける。
-/// `CuiHold`・`CuiScoreBoard`・`CuiShift`・`CuiSoftDrop` は `CuiMino` の `#[require]` で付くので、ここでは書かない。
+/// 1人分の Entity(`Board`・`ScoreBoard`・`CuiGravity`・`CuiShift`・`CuiSoftDrop`)と、
+/// ミノごとの Entity(`Mino`・`Display`)を作る。
+/// ミノは、`fill_next` で1巡分を補充して、1個を `next` で出す(操作中が1個、next が6個)。
 pub fn setup_system(mut commands: Commands, config: Res<BoardConfig>) {
-    let board = CuiBoard(Board::new(
-        config.width,
-        config.visible_rows,
-        config.hidden_rows,
-    ));
-    let (mino, next, _) = split(CuiServices::next(CuiServices::fill_next(vec![])));
-    // 7個を補充して1個出すので、操作中のミノは必ずある。
-    let mino = mino.expect("fill_next で補充したので、次のミノがある");
     commands.spawn((
-        board,
-        mino,
-        next,
+        Board::new(config.width, config.visible_rows, config.hidden_rows),
+        ScoreBoard::default(),
         CuiGravity(Timer::from_seconds(
             config.gravity_seconds,
             TimerMode::Repeating,
         )),
+        CuiShift::default(),
+        CuiSoftDrop::default(),
     ));
+    for mino in BevySpawnService::next(BevySpawnService::fill_next(vec![])) {
+        commands.spawn((mino, Display::from(mino.kind())));
+    }
 }

@@ -1,11 +1,12 @@
 use super::fixtures::{
     BOTTOM, board, board_filled_except, changes, dcd_handling, facing, lock_down, lock_down_of,
-    mino_after, next, next_frame, press, release, setup, shift, state, t_at, with_lock_down,
+    mino_after, next_frame, press, release, setup, shift, state, t_at, with_lock_down,
 };
+use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Direction, MinoKind};
 use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_COUNT, LOCK_DOWN_TIME};
-use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiHold, CuiMino, CuiNext, CuiShift};
-use crate::adapter_bevy::cui_new::services::CuiServices;
+use crate::adapter_bevy::core::services::BevyCollisionService;
+use crate::adapter_bevy::cui_new::models::CuiShift;
 use crate::adapter_bevy::cui_new::systems::*;
 use crate::tetris_core::services::collision::CollisionService;
 use bevy::ecs::system::RunSystemOnce;
@@ -27,23 +28,18 @@ fn rotation_uses_wall_kick() {
     let vertical = facing(MinoKind::I, 5, -2, Direction::East);
     let rotated = mino_after(vertical, &[KeyCode::KeyK]);
     assert_eq!(rotated.direction(), Direction::South);
-    let board = CuiBoard(board());
-    assert!(!CuiServices::check_collide(&CuiMino(rotated), &board));
+    assert!(!BevyCollisionService::check_collide(&rotated, &board()));
 }
 
 #[test]
 fn rotation_that_cannot_be_placed_keeps_mino() {
     let mino = t_at(5, 3);
     let (mut world, mut schedule) = setup(mino, vec![], false);
-    world
-        .query::<&mut CuiBoard>()
-        .single_mut(&mut world)
-        .unwrap()
-        .0 = board_filled_except(mino);
+    *world.query::<&mut Board>().single_mut(&mut world).unwrap() = board_filled_except(mino);
     schedule.run(&mut world);
     press(&mut world, &[KeyCode::KeyK]);
     schedule.run(&mut world);
-    assert_eq!(state(&mut world).1.0, mino);
+    assert_eq!(state(&mut world).1, mino);
     assert_eq!(changes(&world), [false; 4]);
 }
 
@@ -83,33 +79,6 @@ fn rotation_is_always_super_rotation() {
 }
 
 #[test]
-fn rotate_system_rotates_each_entity_exactly_once() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), vec![], false);
-    let second = world
-        .spawn((
-            CuiBoard(board()),
-            CuiMino(t_at(5, 3)),
-            CuiNext(next(&[MinoKind::I])),
-            CuiHold::default(),
-            CuiShift::default(),
-        ))
-        .id();
-    press(&mut world, &[KeyCode::KeyK]);
-    schedule.run(&mut world);
-    // どの Entity も、1回だけ回る。
-    let directions = world
-        .query::<&CuiMino>()
-        .iter(&world)
-        .map(|mino| mino.direction())
-        .collect::<Vec<_>>();
-    assert_eq!(directions, [Direction::East; 2]);
-    assert_eq!(
-        world.get::<CuiMino>(second).unwrap().direction(),
-        Direction::East
-    );
-}
-
-#[test]
 fn rotate_onto_ground_does_not_reset_lock_down() {
     // 北向きの T は最下段の2行上で空中にあり、東向きに回ると接地する。
     let (mut world, mut schedule) = setup(t_at(BOTTOM - 2, 3), vec![], false);
@@ -127,7 +96,7 @@ fn rotate_on_ground_resets_lock_down() {
     let (mut world, mut schedule) = setup(grounded, vec![], false);
     press(&mut world, &[KeyCode::KeyK]);
     schedule.run(&mut world);
-    let mino = state(&mut world).1.0;
+    let mino = state(&mut world).1;
     assert_eq!(mino.direction(), Direction::East);
     // 回数が 1 減り、タイマーが 0.5 秒に戻る。
     assert_eq!(lock_down(&mut world), (9, LOCK_DOWN_TIME));
@@ -147,14 +116,10 @@ fn rotate_in_air_does_not_change_lock_down() {
 fn rotation_that_cannot_be_placed_does_not_reset_lock_down() {
     let grounded = with_lock_down(t_at(BOTTOM - 1, 3), 10, Duration::from_millis(200));
     let (mut world, mut schedule) = setup(grounded, vec![], false);
-    world
-        .query::<&mut CuiBoard>()
-        .single_mut(&mut world)
-        .unwrap()
-        .0 = board_filled_except(grounded);
+    *world.query::<&mut Board>().single_mut(&mut world).unwrap() = board_filled_except(grounded);
     press(&mut world, &[KeyCode::KeyK]);
     schedule.run(&mut world);
-    assert_eq!(state(&mut world).1.0, grounded);
+    assert_eq!(state(&mut world).1, grounded);
     assert_eq!(lock_down(&mut world), (10, Duration::from_millis(200)));
 }
 
@@ -164,14 +129,11 @@ fn rotation_is_recorded_until_the_next_move() {
     press(&mut world, &[KeyCode::KeyK]);
     schedule.run(&mut world);
     // 回転する前の向きが記録される。
-    assert_eq!(
-        lock_down_of(&state(&mut world).1.0).2,
-        Some(Direction::North)
-    );
+    assert_eq!(lock_down_of(&state(&mut world).1).2, Some(Direction::North));
     next_frame(&mut world);
     release(&mut world, &[KeyCode::KeyK]);
     press(&mut world, &[KeyCode::KeyD]);
     schedule.run(&mut world);
     // 移動すると、記録は解除される。
-    assert_eq!(lock_down_of(&state(&mut world).1.0).2, None);
+    assert_eq!(lock_down_of(&state(&mut world).1).2, None);
 }

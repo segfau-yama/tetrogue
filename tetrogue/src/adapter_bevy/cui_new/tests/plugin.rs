@@ -1,12 +1,13 @@
 //! プラグイン全体を、手で進めた時間とキーで動かす。
 use super::fixtures::{BOTTOM, board, facing, lock_down_of, mino_at, with_lock_down};
+use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{
     Direction, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
 };
+use crate::adapter_bevy::core::services::BevyCollisionService;
 use crate::adapter_bevy::cui_new::CuiPlugin;
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
-use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiGameOver, CuiHold, CuiMino, CuiNext};
-use crate::adapter_bevy::cui_new::services::CuiServices;
+use crate::adapter_bevy::cui_new::models::CuiGameOver;
 use crate::adapter_bevy::cui_new::systems::{hard_drop_pressed, hold_not_pressed, hold_pressed};
 use crate::tetris_core::services::collision::CollisionService;
 use bevy::ecs::system::RunSystemOnce;
@@ -39,25 +40,33 @@ fn frame(app: &mut App, ms: u64, pressed: &[KeyCode], released: &[KeyCode]) {
     app.update();
 }
 
-fn put_t(app: &mut App) {
+/// 操作中のミノを `mino` に置き換える。
+fn put(app: &mut App, mino: Mino) {
     let world = app.world_mut();
-    let mut mino = world.query::<&mut CuiMino>().single_mut(world).unwrap();
-    mino.0 = mino_at(MinoKind::T, 2, 3);
+    let mut moving = world
+        .query::<&mut Mino>()
+        .iter_mut(world)
+        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
+        .unwrap();
+    *moving = mino;
 }
 
+fn put_t(app: &mut App) {
+    put(app, mino_at(MinoKind::T, 2, 3));
+}
+
+/// 操作中のミノ。
 fn mino(app: &mut App) -> Mino {
-    app.world_mut()
-        .query::<&CuiMino>()
-        .single(app.world())
+    *app.world_mut()
+        .query::<&Mino>()
+        .iter(app.world())
+        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
         .unwrap()
-        .0
 }
 
 /// 接地する位置(最下段)に T を置く。
 fn put_grounded_t(app: &mut App) {
-    let world = app.world_mut();
-    let mut mino = world.query::<&mut CuiMino>().single_mut(world).unwrap();
-    mino.0 = mino_at(MinoKind::T, BOTTOM - 1, 3);
+    put(app, mino_at(MinoKind::T, BOTTOM - 1, 3));
 }
 
 /// 操作中のミノの、ロックダウンの `(回数, タイマー)`。
@@ -69,7 +78,7 @@ fn lock_down(app: &mut App) -> (u32, Duration) {
 /// 盤面にミノが固定されているか。
 fn is_locked(app: &mut App) -> bool {
     let world = app.world_mut();
-    let board = world.query::<&CuiBoard>().single(world).unwrap();
+    let board = world.query::<&Board>().single(world).unwrap();
     board
         .rows()
         .iter()
@@ -139,11 +148,11 @@ fn soft_drop_is_faster_and_infinite_does_not_lock() {
         frame(&mut app, 16, &[], &[]);
     }
     let world = app.world_mut();
-    let (board, mino) = world
-        .query::<(&CuiBoard, &CuiMino)>()
-        .single(world)
-        .unwrap();
-    assert!(!CuiServices::check_collide(mino, board));
+    let board = world.query::<&Board>().single(world).unwrap().clone();
+    assert!(!BevyCollisionService::check_collide(
+        &mino(&mut app),
+        &board
+    ));
     assert!(
         board
             .rows()
@@ -222,16 +231,22 @@ fn random_play_never_panics_and_keeps_invariants() {
             let ms = [1, 5, 16, 16, 16, 33, 100, 250][(random() % 8) as usize];
             frame(&mut app, ms, &pressed, &released);
             let world = app.world_mut();
-            let (board, mino, next, game_over) = world
-                .query::<(&CuiBoard, &CuiMino, &CuiNext, Has<CuiGameOver>)>()
+            let (board, game_over) = world
+                .query::<(&Board, Has<CuiGameOver>)>()
                 .single(world)
+                .map(|(board, game_over)| (board.clone(), game_over))
                 .unwrap();
-            assert!(next.0.len() >= 7, "seed {seed} step {step}");
+            let next = world
+                .query::<&Mino>()
+                .iter(world)
+                .filter(|mino| matches!(mino.state(), MinoState::Next { .. }))
+                .count();
+            assert!(next >= 7, "seed {seed} step {step}");
             if game_over {
                 break;
             }
             assert!(
-                !CuiServices::check_collide(mino, board),
+                !BevyCollisionService::check_collide(&mino(&mut app), &board),
                 "seed {seed} step {step}: 置けないミノ"
             );
         }
@@ -251,18 +266,21 @@ fn hold_pressed_frame_only_holds() {
         &[],
     );
     let world = app.world_mut();
-    let (board, mino, hold) = world
-        .query::<(&CuiBoard, &CuiMino, &CuiHold)>()
-        .single(world)
-        .unwrap();
-    assert_eq!(hold.0.len(), 1);
+    let board = world.query::<&Board>().single(world).unwrap().clone();
+    let hold = world
+        .query::<&Mino>()
+        .iter(world)
+        .filter(|mino| matches!(mino.state(), MinoState::Hold { .. }))
+        .copied()
+        .collect::<Vec<_>>();
+    assert_eq!(hold.len(), 1);
     assert_eq!(
-        (hold.0[0].kind(), hold.0[0].state()),
+        (hold[0].kind(), hold[0].state()),
         (MinoKind::T, MinoState::Hold { locked: true })
     );
     // ハードドロップは行われず、新しいミノは回っていない。
-    assert_eq!(board.0, empty);
-    assert_eq!(mino.0.direction(), Direction::North);
+    assert_eq!(board, empty);
+    assert_eq!(mino(&mut app).direction(), Direction::North);
     // キーを離した次の更新では、ハードドロップができる。
     frame(
         &mut app,
@@ -272,8 +290,8 @@ fn hold_pressed_frame_only_holds() {
     );
     frame(&mut app, 16, &[KeyCode::KeyW], &[]);
     let world = app.world_mut();
-    let board = world.query::<&CuiBoard>().single(world).unwrap();
-    assert!(board.0 != empty);
+    let board = world.query::<&Board>().single(world).unwrap();
+    assert!(*board != empty);
 }
 
 #[test]
@@ -371,11 +389,10 @@ fn shifting_on_ground_extends_lock_until_the_sixteenth_reset() {
 fn rotating_on_ground_extends_lock_until_the_sixteenth_reset() {
     let mut app = app();
     // 東向きの T は、最下段で接地している(縦に3マス)。回転すると、接地したまま向きが変わる。
-    {
-        let world = app.world_mut();
-        let mut mino = world.query::<&mut CuiMino>().single_mut(world).unwrap();
-        mino.0 = facing(MinoKind::T, BOTTOM - 2, 3, Direction::East);
-    }
+    put(
+        &mut app,
+        facing(MinoKind::T, BOTTOM - 2, 3, Direction::East),
+    );
     frame(&mut app, 16, &[], &[]);
     for count in 0..15 {
         let key = if count % 2 == 0 {
@@ -396,11 +413,10 @@ fn rotating_on_ground_extends_lock_until_the_sixteenth_reset() {
 fn falling_to_a_lower_row_does_not_restore_resets() {
     // 回数が残り 1 のミノを空中から落として着地させても、回数は戻らない(core の規則)。
     let mut app = app();
-    {
-        let world = app.world_mut();
-        let mut mino = world.query::<&mut CuiMino>().single_mut(world).unwrap();
-        mino.0 = with_lock_down(mino_at(MinoKind::T, BOTTOM - 4, 3), 1, LOCK_DOWN_TIME);
-    }
+    put(
+        &mut app,
+        with_lock_down(mino_at(MinoKind::T, BOTTOM - 4, 3), 1, LOCK_DOWN_TIME),
+    );
     while pos(&mut app).0 < BOTTOM - 1 {
         frame(&mut app, 100, &[], &[]);
     }

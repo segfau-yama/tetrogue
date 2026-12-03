@@ -1,4 +1,5 @@
 use crate::tetris_core::models::score_board::ScoreBoardModel;
+use bevy::prelude::Component;
 use std::time::Duration;
 
 /// 通常の消去の点数。添字は消したライン数(レベル 1)。
@@ -20,7 +21,7 @@ const LINES_PER_LEVEL: u32 = 10;
 const MAX_LEVEL: u32 = 20;
 
 /// 得点板。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScoreBoard {
     /// 得点。加算は上限で止まる。
     pub(in crate::adapter_bevy::core) score: u64,

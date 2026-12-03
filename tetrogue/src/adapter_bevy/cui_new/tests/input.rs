@@ -1,12 +1,13 @@
 use super::fixtures::{
-    BOTTOM, changes, lock_down, mino_after, next_frame, press, release, run, setup, shift, state,
-    t_at, with_block, with_lock_down,
+    BOTTOM, changes, held, lock_down, mino_after, next_frame, press, release, run, setup, shift,
+    state, t_at, with_block, with_lock_down,
 };
+use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{
     Index, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind,
 };
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
-use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiShift, CuiSoftDrop};
+use crate::adapter_bevy::cui_new::models::{CuiShift, CuiSoftDrop};
 use crate::adapter_bevy::cui_new::systems::*;
 use bevy::app::AppExit;
 use bevy::ecs::system::RunSystemOnce;
@@ -26,18 +27,18 @@ fn shift_waits_for_das_then_moves_at_arr() {
     let (mut world, mut schedule) = setup(t_at(5, 4), vec![], false);
     press(&mut world, &[KeyCode::KeyA]);
     run(&mut world, &mut schedule, 0);
-    assert_eq!(state(&mut world).1.0, t_at(5, 3));
+    assert_eq!(state(&mut world).1, t_at(5, 3));
     next_frame(&mut world);
     // DAS(150ms)の前は動かない。
     run(&mut world, &mut schedule, 149);
-    assert_eq!(state(&mut world).1.0, t_at(5, 3));
+    assert_eq!(state(&mut world).1, t_at(5, 3));
     run(&mut world, &mut schedule, 1);
-    assert_eq!(state(&mut world).1.0, t_at(5, 2));
+    assert_eq!(state(&mut world).1, t_at(5, 2));
     // ARR(30ms)の間隔で動く。
     run(&mut world, &mut schedule, 29);
-    assert_eq!(state(&mut world).1.0, t_at(5, 2));
+    assert_eq!(state(&mut world).1, t_at(5, 2));
     run(&mut world, &mut schedule, 1);
-    assert_eq!(state(&mut world).1.0, t_at(5, 1));
+    assert_eq!(state(&mut world).1, t_at(5, 1));
 }
 
 #[test]
@@ -48,7 +49,7 @@ fn shift_stops_when_key_released() {
     next_frame(&mut world);
     release(&mut world, &[KeyCode::KeyD]);
     run(&mut world, &mut schedule, 1000);
-    assert_eq!(state(&mut world).1.0, t_at(5, 5));
+    assert_eq!(state(&mut world).1, t_at(5, 5));
 }
 
 #[test]
@@ -63,7 +64,7 @@ fn shift_with_zero_arr_goes_to_wall() {
     next_frame(&mut world);
     run(&mut world, &mut schedule, 150);
     // T は幅3なので、右端は j = 7。
-    assert_eq!(state(&mut world).1.0, t_at(5, 7));
+    assert_eq!(state(&mut world).1, t_at(5, 7));
 }
 
 #[test]
@@ -73,7 +74,7 @@ fn shift_stops_at_wall() {
     run(&mut world, &mut schedule, 0);
     next_frame(&mut world);
     run(&mut world, &mut schedule, 1000);
-    assert_eq!(state(&mut world).1.0, t_at(5, 0));
+    assert_eq!(state(&mut world).1, t_at(5, 0));
 }
 
 #[test]
@@ -81,7 +82,7 @@ fn shift_state_only_when_hold_pressed() {
     let (mut world, _) = setup(t_at(5, 3), vec![], false);
     press(&mut world, &[KeyCode::KeyH, KeyCode::KeyA]);
     world.run_system_once(shift_system).unwrap();
-    assert_eq!(state(&mut world).1.0, t_at(5, 3));
+    assert_eq!(state(&mut world).1, t_at(5, 3));
     // 状態は更新されている。
     assert_ne!(shift(&mut world), CuiShift::default());
 }
@@ -109,7 +110,7 @@ fn game_over_entity_cannot_be_operated() {
 
 #[test]
 fn no_input_or_unchanged_result_does_not_change_components() {
-    let (mut world, mut schedule) = setup(t_at(5, 0), vec![], false);
+    let (mut world, mut schedule) = setup(t_at(5, 0), vec![held(MinoKind::O, false)], false);
     schedule.run(&mut world);
     // 初期化直後は、すべて Changed になっている。
     assert_eq!(changes(&world), [true; 4]);
@@ -213,12 +214,9 @@ fn shift_on_ground_resets_lock_down() {
 fn shift_leaving_ground_resets_lock_down() {
     // 最下段の左端の1マスだけを埋める。T は、その上で接地している。
     let (mut world, mut schedule) = setup(grounded_t(BOTTOM - 2, 0), vec![], false);
-    let board = world.query::<&CuiBoard>().single(&world).unwrap().0.clone();
-    world
-        .query::<&mut CuiBoard>()
-        .single_mut(&mut world)
-        .unwrap()
-        .0 = with_block(&board, Index { i: BOTTOM, j: 0 }, MinoKind::Z);
+    let board = world.query::<&Board>().single(&world).unwrap().clone();
+    *world.query::<&mut Board>().single_mut(&mut world).unwrap() =
+        with_block(&board, Index { i: BOTTOM, j: 0 }, MinoKind::Z);
     press(&mut world, &[KeyCode::KeyD]);
     schedule.run(&mut world);
     // 右に動くと、下が空いて接地しなくなる。接地中の移動だったので、やり直しを1回使う。
@@ -240,12 +238,9 @@ fn shift_in_air_does_not_change_lock_down() {
 fn shift_onto_ground_does_not_reset_lock_down() {
     // 左端の1マスだけ段になっている。空中の T が右から、段の上に動いて接地する。
     let (mut world, mut schedule) = setup(t_at(BOTTOM - 2, 4), vec![], false);
-    let board = world.query::<&CuiBoard>().single(&world).unwrap().0.clone();
-    world
-        .query::<&mut CuiBoard>()
-        .single_mut(&mut world)
-        .unwrap()
-        .0 = with_block(&board, Index { i: BOTTOM, j: 2 }, MinoKind::Z);
+    let board = world.query::<&Board>().single(&world).unwrap().clone();
+    *world.query::<&mut Board>().single_mut(&mut world).unwrap() =
+        with_block(&board, Index { i: BOTTOM, j: 2 }, MinoKind::Z);
     press(&mut world, &[KeyCode::KeyA]);
     schedule.run(&mut world);
     assert_eq!(state(&mut world).1.index(), t_at(BOTTOM - 2, 3).index());

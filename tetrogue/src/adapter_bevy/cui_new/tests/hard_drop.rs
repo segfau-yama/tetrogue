@@ -2,8 +2,10 @@ use super::fixtures::{
     BOTTOM, block, board, cell_at, changes, edited, mino_at, next, press, setup, spawned, state,
     t_at,
 };
+use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::MinoKind;
-use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiCell, CuiGameOver, CuiScoreBoard};
+use crate::adapter_bevy::core::models::score_board::ScoreBoard;
+use crate::adapter_bevy::cui_new::models::{CuiGameOver, Display};
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 
@@ -16,15 +18,15 @@ fn hard_drop_locks_and_spawns_next() {
         schedule.run(&mut world);
         let (board, mino, next, _) = state(&mut world);
         // T が最下段に固定される。
-        assert_eq!(cell_at(&board, BOTTOM - 1, 4), CuiCell::Mino(MinoKind::T));
+        assert_eq!(cell_at(&board, BOTTOM - 1, 4), Display::from(MinoKind::T));
         assert_eq!(
             [3, 4, 5].map(|j| cell_at(&board, BOTTOM, j)),
-            [CuiCell::Mino(MinoKind::T); 3]
+            [Display::from(MinoKind::T); 3]
         );
-        assert_eq!(mino.0, spawned(MinoKind::I));
+        assert_eq!(mino, spawned(MinoKind::I));
         // 残りの O、T の後ろに、1巡分が補充されている。
-        assert_eq!(next.0[..2], self::next(&[MinoKind::O, MinoKind::T]));
-        assert_eq!(next.0.len(), 2 + MinoKind::ALL.len());
+        assert_eq!(next[..2], self::next(&[MinoKind::O, MinoKind::T]));
+        assert_eq!(next.len(), 2 + MinoKind::ALL.len());
         assert_eq!(changes(&world), [true, true, true, false]);
     }
 }
@@ -36,9 +38,9 @@ fn hard_drop_uses_mino_rotated_in_same_frame() {
     schedule.run(&mut world);
     let (board, _, _, _) = state(&mut world);
     // 東向きの T は縦に3マス並ぶ。
-    assert_eq!(cell_at(&board, BOTTOM - 2, 4), CuiCell::Mino(MinoKind::T));
-    assert_eq!(cell_at(&board, BOTTOM - 1, 4), CuiCell::Mino(MinoKind::T));
-    assert_eq!(cell_at(&board, BOTTOM, 4), CuiCell::Mino(MinoKind::T));
+    assert_eq!(cell_at(&board, BOTTOM - 2, 4), Display::from(MinoKind::T));
+    assert_eq!(cell_at(&board, BOTTOM - 1, 4), Display::from(MinoKind::T));
+    assert_eq!(cell_at(&board, BOTTOM, 4), Display::from(MinoKind::T));
 }
 
 #[test]
@@ -48,7 +50,7 @@ fn hard_drop_scores_two_points_per_cell() {
     press(&mut world, &[KeyCode::KeyW]);
     schedule.run(&mut world);
     // 北向きの T は、行 5 から 33 マス落ちて行 38 に着地する。
-    let score_board = *world.query::<&CuiScoreBoard>().single(&world).unwrap();
+    let score_board = *world.query::<&ScoreBoard>().single(&world).unwrap();
     assert_eq!(score_board.score(), 2 * 33);
 }
 
@@ -64,11 +66,7 @@ fn hard_drop_locking_above_visible_rows_is_game_over() {
             cell
         }
     });
-    world
-        .query::<&mut CuiBoard>()
-        .single_mut(&mut world)
-        .unwrap()
-        .0 = blocked;
+    *world.query::<&mut Board>().single_mut(&mut world).unwrap() = blocked;
     press(&mut world, &[KeyCode::KeyW]);
     schedule.run(&mut world);
     assert_eq!(game_overs(&mut world), 1);
