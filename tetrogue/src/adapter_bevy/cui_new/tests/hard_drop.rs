@@ -5,7 +5,7 @@ use super::fixtures::{
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::MinoKind;
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
-use crate::adapter_bevy::cui_new::models::{CuiGameOver, Display};
+use crate::adapter_bevy::cui_new::models::{Display, GameOver};
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 
@@ -56,7 +56,7 @@ fn hard_drop_scores_two_points_per_cell() {
 
 #[test]
 fn hard_drop_locking_above_visible_rows_is_game_over() {
-    let game_overs = |world: &mut World| world.query::<&CuiGameOver>().iter(world).count();
+    let game_overs = |world: &mut World| world.query::<&GameOver>().iter(world).count();
     // 隠し行(上から20行)に収まる位置までしか落ちない盤面。行 2 は、左端だけ空けて埋める。
     let (mut world, mut schedule) = setup(mino_at(MinoKind::O, 0, 3), vec![], false);
     let blocked = edited(&board(), |i, j, cell| {

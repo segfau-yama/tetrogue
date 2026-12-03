@@ -1,5 +1,5 @@
 use crate::adapter_bevy::cui_new::config::HandlingConfig;
-use crate::adapter_bevy::cui_new::models::{CuiShift, ShiftKeys, ShiftMove, Side};
+use crate::adapter_bevy::cui_new::models::{Shift, ShiftKeys, ShiftMove, Side};
 use std::time::Duration;
 
 fn ms(n: u64) -> Duration {
@@ -46,11 +46,11 @@ fn mv(side: Side, count: usize) -> Option<ShiftMove> {
 
 /// 各 delta(ミリ秒)を順に進めた、各更新の結果。
 fn run(
-    shift: CuiShift,
+    shift: Shift,
     keys: ShiftKeys,
     h: &HandlingConfig,
     deltas: &[u64],
-) -> (CuiShift, Vec<Option<ShiftMove>>) {
+) -> (Shift, Vec<Option<ShiftMove>>) {
     deltas.iter().fold((shift, vec![]), |(s, out), d| {
         let (s, m) = s.tick(keys, h, ms(*d));
         (s, [out, vec![m]].concat())
@@ -59,20 +59,20 @@ fn run(
 
 #[test]
 fn press_moves_one_immediately() {
-    let (_, m) = CuiShift::default().tick(PRESS_R, &handling(150, 30, 0), ms(16));
+    let (_, m) = Shift::default().tick(PRESS_R, &handling(150, 30, 0), ms(16));
     assert_eq!(m, mv(Side::Right, 1));
 }
 
 #[test]
 fn no_move_without_keys() {
-    let (s, m) = CuiShift::default().tick(NONE, &handling(150, 30, 0), ms(16));
-    assert_eq!((s, m), (CuiShift::default(), None));
+    let (s, m) = Shift::default().tick(NONE, &handling(150, 30, 0), ms(16));
+    assert_eq!((s, m), (Shift::default(), None));
 }
 
 #[test]
 fn no_move_before_das() {
     let h = handling(150, 30, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(16));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(16));
     let (_, out) = run(s, HOLD_R, &h, &[100, 49]);
     assert_eq!(out, [None, None]);
 }
@@ -80,7 +80,7 @@ fn no_move_before_das() {
 #[test]
 fn press_delta_is_not_counted_as_das() {
     let h = handling(150, 30, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(1000));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(1000));
     let (_, out) = run(s, HOLD_R, &h, &[149, 1]);
     assert_eq!(out, [None, mv(Side::Right, 1)]);
 }
@@ -88,7 +88,7 @@ fn press_delta_is_not_counted_as_das() {
 #[test]
 fn moves_once_when_das_passes() {
     let h = handling(150, 30, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(0));
     let (_, out) = run(s, HOLD_R, &h, &[100, 50]);
     assert_eq!(out, [None, mv(Side::Right, 1)]);
 }
@@ -96,7 +96,7 @@ fn moves_once_when_das_passes() {
 #[test]
 fn moves_at_arr_interval() {
     let h = handling(150, 30, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_L, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_L, &h, ms(0));
     let (_, out) = run(s, HOLD_L, &h, &[150, 29, 1, 30, 10, 20]);
     assert_eq!(
         out,
@@ -114,7 +114,7 @@ fn moves_at_arr_interval() {
 #[test]
 fn large_delta_moves_in_bulk() {
     let h = handling(150, 30, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(0));
     let (_, out) = run(s, HOLD_R, &h, &[240]);
     assert_eq!(out, [mv(Side::Right, 4)]);
 }
@@ -122,7 +122,7 @@ fn large_delta_moves_in_bulk() {
 #[test]
 fn zero_arr_moves_to_wall() {
     let h = handling(150, 0, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(0));
     let (_, out) = run(s, HOLD_R, &h, &[149, 1, 16]);
     assert_eq!(
         out,
@@ -142,14 +142,14 @@ fn right_wins_when_both_pressed() {
         left_pressed: true,
         right_pressed: true,
     };
-    let (_, m) = CuiShift::default().tick(keys, &handling(150, 30, 0), ms(16));
+    let (_, m) = Shift::default().tick(keys, &handling(150, 30, 0), ms(16));
     assert_eq!(m, mv(Side::Right, 1));
 }
 
 #[test]
 fn switching_to_opposite_key_restarts_das() {
     let h = handling(150, 30, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(0));
     let (s, _) = run(s, HOLD_R, &h, &[200]);
     let both = ShiftKeys {
         left_held: true,
@@ -165,16 +165,16 @@ fn switching_to_opposite_key_restarts_das() {
 #[test]
 fn release_stops_and_resets() {
     let h = handling(150, 30, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(0));
     let (s, _) = run(s, HOLD_R, &h, &[200]);
     let (s, m) = s.tick(NONE, &h, ms(16));
-    assert_eq!((s, m), (CuiShift::default(), None));
+    assert_eq!((s, m), (Shift::default(), None));
 }
 
 #[test]
 fn repress_after_release_restarts() {
     let h = handling(150, 30, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(0));
     let (s, _) = run(s, HOLD_R, &h, &[200]);
     let (s, _) = s.tick(NONE, &h, ms(16));
     let (s, m) = s.tick(PRESS_R, &h, ms(16));
@@ -186,7 +186,7 @@ fn repress_after_release_restarts() {
 #[test]
 fn cut_stops_during_dcd_then_resumes() {
     let h = handling(150, 30, 100);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(0));
     let (s, _) = run(s, HOLD_R, &h, &[300]);
     // held=300, start=max(400,150)=400
     let (s, out) = run(s.cut(&h), HOLD_R, &h, &[50, 49, 1, 30]);
@@ -197,7 +197,7 @@ fn cut_stops_during_dcd_then_resumes() {
 #[test]
 fn cut_with_zero_dcd_changes_nothing() {
     let h = handling(150, 30, 0);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(0));
     let (s, _) = run(s, HOLD_R, &h, &[200]);
     assert_eq!(s.cut(&h), s);
 }
@@ -205,13 +205,13 @@ fn cut_with_zero_dcd_changes_nothing() {
 #[test]
 fn cut_without_side_changes_nothing() {
     let h = handling(150, 30, 100);
-    assert_eq!(CuiShift::default().cut(&h), CuiShift::default());
+    assert_eq!(Shift::default().cut(&h), Shift::default());
 }
 
 #[test]
 fn cut_during_das_waits_for_das() {
     let h = handling(150, 30, 100);
-    let (s, _) = CuiShift::default().tick(PRESS_R, &h, ms(0));
+    let (s, _) = Shift::default().tick(PRESS_R, &h, ms(0));
     let (s, _) = run(s, HOLD_R, &h, &[20]);
     // held=20, start=max(120,150)=150。DAS は溜め直さない。
     let (_, out) = run(s.cut(&h), HOLD_R, &h, &[129, 1]);

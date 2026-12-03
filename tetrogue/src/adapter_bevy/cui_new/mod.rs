@@ -7,4 +7,4 @@ pub mod systems;
 #[cfg(test)]
 mod tests;
 
-pub use plugin::CuiPlugin;
+pub use plugin::Plugin;

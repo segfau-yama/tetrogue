@@ -6,7 +6,7 @@ mod shift;
 mod soft_drop;
 
 pub use display::Display;
-pub use game_over::CuiGameOver;
-pub use gravity::CuiGravity;
-pub use shift::{CuiShift, ShiftKeys, ShiftMove, Side};
-pub use soft_drop::CuiSoftDrop;
+pub use game_over::GameOver;
+pub use gravity::Gravity;
+pub use shift::{Shift, ShiftKeys, ShiftMove, Side};
+pub use soft_drop::SoftDrop;

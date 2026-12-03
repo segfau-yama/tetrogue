@@ -2,7 +2,7 @@ use super::fixtures::{
     board, changes, dcd_handling, held, next, press, setup, shift, spawned, state, t_at,
 };
 use crate::adapter_bevy::core::models::mino::MinoKind;
-use crate::adapter_bevy::cui_new::models::CuiShift;
+use crate::adapter_bevy::cui_new::models::Shift;
 use crate::adapter_bevy::cui_new::systems::*;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::input::keyboard::KeyCode;
@@ -52,10 +52,7 @@ fn hold_and_hard_drop_cut_shift() {
         let (mut world, _) = setup(t_at(5, 3), vec![], false);
         let (handling, started) = dcd_handling();
         world.insert_resource(handling);
-        *world
-            .query::<&mut CuiShift>()
-            .single_mut(&mut world)
-            .unwrap() = started;
+        *world.query::<&mut Shift>().single_mut(&mut world).unwrap() = started;
         press(&mut world, &[key]);
         if key == KeyCode::KeyH {
             world.run_system_once(hold_system).unwrap();
@@ -75,10 +72,7 @@ fn used_hold_does_not_cut_shift() {
     for (hold, cut) in [(used, false), (vec![], true)] {
         let (mut world, _) = setup(t_at(5, 3), hold, false);
         world.insert_resource(handling.clone());
-        *world
-            .query::<&mut CuiShift>()
-            .single_mut(&mut world)
-            .unwrap() = started;
+        *world.query::<&mut Shift>().single_mut(&mut world).unwrap() = started;
         press(&mut world, &[KeyCode::KeyH]);
         world.run_system_once(hold_system).unwrap();
         // 使用済みのホールドでは変わらず、ホールドできるときは止まる。

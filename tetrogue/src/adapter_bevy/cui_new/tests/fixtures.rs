@@ -5,9 +5,7 @@ use crate::adapter_bevy::core::models::mino::{
 };
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::cui_new::config::{BoardConfig, ControlConfig, HandlingConfig};
-use crate::adapter_bevy::cui_new::models::{
-    CuiGameOver, CuiShift, CuiSoftDrop, Display, ShiftKeys,
-};
+use crate::adapter_bevy::cui_new::models::{Display, GameOver, Shift, ShiftKeys, SoftDrop};
 use crate::adapter_bevy::cui_new::systems::{
     hard_drop_pressed, hard_drop_system, hold_not_pressed, hold_pressed, hold_system, lock_system,
     rotate_system, shift_system, soft_drop_system,
@@ -209,8 +207,8 @@ pub(super) fn setup(mino: Mino, hold: Vec<Mino>, game_over: bool) -> (World, Sch
         .spawn((
             board(),
             ScoreBoard::default(),
-            CuiShift::default(),
-            CuiSoftDrop::default(),
+            Shift::default(),
+            SoftDrop::default(),
         ))
         .id();
     [
@@ -224,7 +222,7 @@ pub(super) fn setup(mino: Mino, hold: Vec<Mino>, game_over: bool) -> (World, Sch
         spawn_mino(&mut world, mino);
     });
     if game_over {
-        world.entity_mut(entity).insert(CuiGameOver);
+        world.entity_mut(entity).insert(GameOver);
     }
     let mut schedule = Schedule::default();
     schedule.add_systems(
@@ -302,8 +300,8 @@ pub(super) fn run(world: &mut World, schedule: &mut Schedule, millis: u64) {
     schedule.run(world);
 }
 
-pub(super) fn shift(world: &mut World) -> CuiShift {
-    *world.query::<&CuiShift>().single(world).unwrap()
+pub(super) fn shift(world: &mut World) -> Shift {
+    *world.query::<&Shift>().single(world).unwrap()
 }
 
 /// 盤面を `mino` のマスだけ空けて、ほかをすべて埋める。
@@ -318,8 +316,8 @@ pub(super) fn board_filled_except(mino: Mino) -> Board {
     })
 }
 
-/// DCD を有効にした設定と、左右キーを押し始めた状態の CuiShift。
-pub(super) fn dcd_handling() -> (HandlingConfig, CuiShift) {
+/// DCD を有効にした設定と、左右キーを押し始めた状態の Shift。
+pub(super) fn dcd_handling() -> (HandlingConfig, Shift) {
     let handling = HandlingConfig {
         dcd_ms: 100,
         ..HandlingConfig::load()
@@ -329,7 +327,7 @@ pub(super) fn dcd_handling() -> (HandlingConfig, CuiShift) {
         right_pressed: true,
         ..ShiftKeys::default()
     };
-    let (shift, _) = CuiShift::default().tick(keys, &handling, Duration::ZERO);
+    let (shift, _) = Shift::default().tick(keys, &handling, Duration::ZERO);
     // DAS が過ぎるまで押し続けた状態。
     let held = ShiftKeys {
         right_pressed: false,

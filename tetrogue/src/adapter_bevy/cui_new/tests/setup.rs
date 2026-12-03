@@ -2,7 +2,7 @@ use super::fixtures::{board, config, spawned};
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Mino, MinoKind, MinoState};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
-use crate::adapter_bevy::cui_new::models::{CuiGravity, CuiShift, CuiSoftDrop, Display};
+use crate::adapter_bevy::cui_new::models::{Display, Gravity, Shift, SoftDrop};
 use crate::adapter_bevy::cui_new::systems::setup_system;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -13,14 +13,14 @@ fn setup_system_spawns_player_and_mino_entities() {
     let mut world = World::new();
     world.insert_resource(config());
     world.run_system_once(setup_system).unwrap();
-    let mut player = world.query::<(&Board, &ScoreBoard, &CuiGravity, &CuiShift, &CuiSoftDrop)>();
+    let mut player = world.query::<(&Board, &ScoreBoard, &Gravity, &Shift, &SoftDrop)>();
     let (board, score_board, gravity, shift, soft_drop) = player.single(&world).unwrap();
     assert_eq!(*board, self::board());
     assert_eq!(*score_board, ScoreBoard::default());
     assert_eq!(gravity.0.mode(), TimerMode::Repeating);
     assert_eq!(gravity.0.duration(), Duration::from_secs(1));
-    assert_eq!(*shift, CuiShift::default());
-    assert_eq!(*soft_drop, CuiSoftDrop::default());
+    assert_eq!(*shift, Shift::default());
+    assert_eq!(*soft_drop, SoftDrop::default());
     // ミノの Entity は、`Mino` と、その種類の `Display` を持つ。
     let minos = world
         .query::<(&Mino, &Display)>()
