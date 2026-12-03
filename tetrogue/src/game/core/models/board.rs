@@ -19,13 +19,19 @@ pub struct Board {
     hidden_rows: usize,
 }
 
+/// 盤面の大きさがミノの出現できる値かを確かめる(幅が `MIN_WIDTH` 以上、表示行と隠し行が1以上)。満たさなければ `assert!` で拒否する。
+/// `Board::new` と、盤面の大きさを持つ側(`BoardSize`、`BoardConfig`)が、同じ確かめ方を使う。
+pub fn check_size(width: usize, visible_rows: usize, hidden_rows: usize) {
+    assert!(width >= MIN_WIDTH, "盤面の幅は{MIN_WIDTH}以上にする");
+    assert!(visible_rows >= 1, "表示する行は1以上にする");
+    assert!(hidden_rows >= 1, "隠し行は1以上にする");
+}
+
 impl Board {
     /// 空の盤面を作る。高さは `visible_rows + hidden_rows`。
     /// ミノが出現できない値(幅が `MIN_WIDTH` 未満、表示行か隠し行が 0)は `assert!` で拒否する。
     pub fn new(width: usize, visible_rows: usize, hidden_rows: usize) -> Self {
-        assert!(width >= MIN_WIDTH, "盤面の幅は{MIN_WIDTH}以上にする");
-        assert!(visible_rows >= 1, "表示する行は1以上にする");
-        assert!(hidden_rows >= 1, "隠し行は1以上にする");
+        check_size(width, visible_rows, hidden_rows);
         Self {
             cells: vec![vec![Complex::ZERO; width]; visible_rows + hidden_rows],
             width,

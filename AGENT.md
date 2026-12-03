@@ -487,7 +487,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 - **world と UI の位置合わせ:** UI の `Node` は、設計解像度と同じ大きさ(`Val::Px`)の箱を、画面の中央に置き、その中に、world の座標を左上原点に直して並べる。`ui_scale_system` が、ウィンドウ(論理サイズ)が設計解像度の何倍かの小さい方を `UiScale` に設定する。これは `AutoMin` の拡縮と同じなので、ウィンドウの大きさが変わっても、world と UI の位置はずれない。
 - **座標・寸法・色:** `style.rs` にある。演出の時間・色・強さも、ここで調整する。
 - **背景:** 黒の単色(`ClearColor`、`BACKGROUND`)。背景の画像は使わない。
-- **画像:** `textures_setup_system` が `AssetServer`(なければ既定のハンドル)で `assets/gui/block.png` を読み、`Textures`(Resource)に持つ。`MinimalPlugins` のテストでも動く。
+- **画像:** `Textures`(Resource)が `AssetServer` で `assets/gui/block.png` を読んで持つ(段階4.5で、`textures_setup_system` から、build の `init_resource`(`FromWorld`)に変えた)。
 - **枠とグリッド:** `Material2d`(`frame.wesl`)でなく、細い `Sprite` で作る(マス目の線 31 本、外枠 4 辺ずつ)。線と枠の太さ・色は `style.rs`。シェーダーより実装が少なく、枠が増えても同じ部品で済むため。角丸やぼかしが必要になったら、`4a05413` の `frame.wesl` を参考に `Material2d` にする。
 - **重なり(world の z):** 地 1 < グリッド・枠 2 < 固定ブロック 3 < ゴースト 4 < 残像 4.5 < 操作中のミノ 5 < 演出 6。HUD は UI で、最も手前。
 - **重なり:** UI は、world のスプライトの手前に描かれる。ミノを UI の下に隠さないため、枠の地は world の `Sprite` にし、UI は見出しの帯と文字だけにする。
@@ -655,7 +655,7 @@ game/core/
 ```text
 game/
   plugin.rs     game::Plugin(設定の Resource、Locked、Set の順序、カメラ、UiScale、各 Plugin を束ねる)
-  shared/       config.rs(BoardConfig・ControlConfig・HandlingConfig)、message.rs(Locked・LockResult)、schedule.rs(Set・StartupSet。段階4で States もここに置く)、layout.rs(画面の配置)
+  shared/       config.rs(BoardConfig・ControlConfig・HandlingConfig・EnemyConfig・BattleConfig。段階4・4.5で追加)、message.rs(Locked・LockResult・Attacked)、schedule.rs(Set・EnterSet・AppState・InRun。段階3の StartupSet は段階4で EnterSet に置き換えた)、layout.rs(画面の配置・フォントの差し替え)
   board/        component.rs(Defeated・Cell・Display・Textures・…)、system.rs(プレイヤー作成・ブロックアウト)、view.rs(盤面・敵の枠・敗北の覆い)、plugin.rs
   mino/         component.rs(Gravity・SoftDrop・Shift・LockDown・Ghost・Look)、system.rs(操作・重力・固定・ルールの値の追加)、view.rs(操作中のミノ・ゴースト)、plugin.rs
   next/         component.rs(NextVisible・NextPanel)、system.rs(補充・出現)、view.rs(NEXT の枠・Next のミノ)、plugin.rs
@@ -668,7 +668,7 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 - **名前:** services の `GameOver`(判定の型)と区別するため、Bevy の Component は `Defeated`(`board/component.rs`)にした。
 - **ルールの値の持ち方:** プレイヤーの Entity の Component。`Board`(幅・行数・隠し行)、`ScoreBoard`、`LockDown { count, time }`(出現するミノのロックダウン。古典ルールは 0)、`NextVisible`(画面に出す Next の数。古典ルールは 0。`NEXT_LEN` に切り詰める)。`board::system::setup_system` が作るのは `Board` と `ScoreBoard` だけ。ほかの値の初期値は、その値を持つ関心事の Plugin が、`Board` の追加を見る observer(`On<Add<Board>>`)で付ける(`mino`: `Gravity`・`Shift`・`SoftDrop`・`LockDown`、`next`: `NextVisible`)。`LockDown` のフィールドは private で、`LockDown::new` が「`count > 0` なら `time > 0`」を `assert!` で守る。`spawn_system` は、`RandomSpawn::next` が出したミノの `MinoState::Move` を、`LockDown` の値で作り直す(`timer` は `time` で始める)。カードやレリックは、この Component を書き換える。
 - **固定の流れの順序(Update):** `SpawnCheck`(ブロックアウト)→ `Operate`(`shift` → `rotate` → `hard_drop`)→ `OperateCheck` → `Fall`(`soft_drop` → `gravity`)→ `Lock`(接地の確認 → スピン → 固定 → ロックアウト → ライン消去 → `Locked`)→ `Next`(`fill_next` → `next`)→ `FallCheck`(ブロックアウト)→ `Render`(描画)。ロックダウンなしは、`Lock` で接地を確かめて、回数 0 のミノを固定することで実現する。空中のミノは固定しない。
-- **Startup の順序:** `Player`(プレイヤーの Entity)→ `Assets`(画像)→ `View`(カメラ、盤面、枠、HUD、ゴースト)。描画の Entity は、プレイヤーの `Board` のデータから作る。
+- **Startup の順序(段階3の記録。段階4.5で `Textures` は `FromWorld` の Resource になり、フォントとともに build で用意する。Startup に残るのはカメラだけ):** `Player`(プレイヤーの Entity)→ `Assets`(画像)→ `View`(カメラ、盤面、枠、HUD、ゴースト)。描画の Entity は、プレイヤーの `Board` のデータから作る。
 - **描画:** 持続する Entity を起動時に作り、状態が変わったときだけ更新する(`Changed`、`Look`)。world は `Sprite`、HUD は Bevy UI(`ui_node` で world の座標から置く)。背景は黒。設計解像度は 1920x1080(16:9)で、左半分が自分(盤面、HOLD・NEXT の枠、LEVEL・LINES・SCORE)、右半分が敵(いまは枠だけ)。HOLD の枠は、`hold/` を作る段階5まで作らない。NEXT の枠と Next のミノは、`NextVisible` が 0 の間は非表示。
 - **z の順(大きいほど手前):** 地 1 < グリッド・枠 2 < 固定ブロック・Next のミノ 3 < ゴースト 4 < 操作中のミノ 5。HUD と敗北の覆いは UI で、最も手前。
 - **`Locked`:** 固定のたびに1つ出る(ミノ、マス、消えた行、`LockResult`)。`LockResult::points` は、ドロップの点を含まない固定1回の得点。段階4のダメージは、`ScoreBoard` の `score()` の増分を読む(ドロップの点を含む)。`Locked` は、せり上がりの判定(ライン消去がなかったか)などに使う。
@@ -685,12 +685,13 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 ### ルールの表し方とデータの置き場(段階4.5で決めた方針)
 
 - **ルールの表し方:** ルールの追加は、プレイヤーの Entity の Component の追加・変更・削除で表す。system は最初からすべて登録しておき、Component があるか、値がいくつかで動きを変える。system の停止・再開や、動的な追加はしない。
-- **プレイヤーの寿命:** プレイヤーの Entity(`Player`)は、ランの間ずっと残す(戦闘ごとには作り直さない)。ランの最初の戦闘の `OnEnter(Battle)`(`EnterSet::Run`。`run_if(not(any_with_component::<Player>))` で、いなければ作る)で作り、`DespawnOnExit(InRun)` で消す(`InRun` は `AppState` から計算する ComputedState。いまは `Battle` のときだけ。段階5でカード選択などを足す)。レリックやカードは、取ったときに1回 insert や値の変更をするだけなので、上書きの順番の問題が起きない。
+- **プレイヤーの寿命:** プレイヤーの Entity(`Player`)は、ランの間ずっと残す(戦闘ごとには作り直さない)。ランの最初の戦闘の `OnEnter(Battle)`(`EnterSet::Run`。`EnterSet::Run` のセットに `run_if(not(any_with_component::<Player>))` を付けてあるので、セットの system はすべてランの最初の戦闘にだけ動く)で作り、`DespawnOnExit(InRun)` で消す(`InRun` は `AppState` から計算する ComputedState。いまは `Battle` のときだけ。段階5でカード選択などを足す)。レリックやカードは、取ったときに1回 insert や値の変更をするだけなので、上書きの順番の問題が起きない。
   - ランの間ずっと残す値(ルールの値)の既定値は、`Player` が追加されたとき(`On<Add<Player>>` の observer)に、各関心事が自分の Component を付ける(`board`: `BoardSize`、`mino`: `GravityInterval`・`LockDown`、`next`: `NextVisible`、`battle`: `OffsetRate`)。`On<Add<Board>>` のように、戦闘ごとに入れ直す Component を見る observer は作らない(`Add` は初回にしか発火せず、2回目の戦闘から動かないため)。
   - 戦闘ごとに作り直すものは、`OnEnter(Battle)` で、プレイヤーの Entity へ insert して置き換える。`EnterSet::Player`: `Board`(`BoardSize` から作る)・`ScoreBoard`・`AttackQueue`・`CountedScore`、前の戦闘の `Defeated` を外す(remove。勝ちと敗北が同じ更新で重なると、勝ちを優先して `Defeated` が付いたまま次の階へ進むため、外さないとすぐ負けになる)。`EnterSet::Rule`: ルールの値から作る戦闘ごとの状態(`Gravity` のタイマー(`GravityInterval` から)・`Shift`・`SoftDrop`)。別の Entity(ミノ、敵、描画)は、`DespawnOnExit(Battle)` で消えて、`EnterSet::Player`・`EnterSet::View` で作り直される。`Messages<Attacked>` と `Messages<Locked>` は、戦闘の開始時に空にする。
 - **デバフ(段階5eで実装):** デバフの Component を、戦闘の開始時にプレイヤーに付け、戦闘の終了時に外す。ルールの値は書き換えず、Component を重ねるだけにする。デバフの Component は、影響を受ける関心事(`mino/`、`next/`、`board/`(盤面を隠すなど))に置き、付け外しは、上の層の `debuff/` で行う。
+- **`OnEnter(初期 State)` は `Startup` より先に動く。画面が読む Resource は、build で入れるか `FromWorld` にする。`Startup` には頼らない。** `Textures` は `FromWorld`(`AssetServer` が必要)、フォントは `Plugin::build` で `Assets<Font>` を差し替える。そのため、`MinimalPlugins` のテストは、`AssetPlugin` と `init_asset::<Image>()`・`init_asset::<Font>()` を足す(`fixtures::title_app`。画像やフォントの読み込みは起きない)。カメラは `Startup` に残す(どの `OnEnter` の system も読まず、UI の描画は最初のフレームまでにカメラを見つけるため)。
 - **3種類のデータの使い分け:**
-  - **toml(設定):** ビルド時に `include_str!` で埋め込む、変わらない基準値(`board.toml`・`control.toml`・`handling.toml`・`enemy.toml`・`battle.toml`)。`shared/config.rs` の Resource になる。
+  - **toml(設定):** ビルド時に `include_str!` で埋め込む、変わらない基準値(`board.toml`・`control.toml`・`handling.toml`・`enemy.toml`・`battle.toml`)。`shared/config.rs` の Resource になる。読み込みで値を確かめる(`parse` が不正な値で panic する)。盤面の大きさは `core::models::board::check_size`(`Board::new`・`BoardSize::new` と共通)、敵は係数が0以下でないことと、`EnemyStats::check`(1階と最初のボスの階で HP が0にならない)を、起動時に確かめる。
   - **保存データ(段階5a):** `save.toml`。ゴールドと永続のレリックを、実行時に読み書きする。
   - **Component:** 戦闘中やラン中に変わる値。初期値は toml から作る。
 
@@ -700,7 +701,7 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 
 ```text
 game/
-  shared/   schedule.rs に `AppState`(Title・Battle・RunEnd)、`Set`(Battle・Judge を追加)、`EnterSet`(Player・View。`StartupSet` の後継)。message.rs に `Attacked`
+  shared/   schedule.rs に `AppState`(Title・Battle・RunEnd)、`Set`(Battle・Judge を追加)、`EnterSet`(段階4はPlayer・View。段階4.5で Run・Rule を足し、Run→Player→Rule→View の順になった。`StartupSet` の後継)。message.rs に `Attacked`
   run/      component.rs(Run: 階・倒した数・合計スコア・敗因)、system.rs(ラン終了画面の決定キー)、view.rs(戦闘の上部の帯、ラン終了画面)、plugin.rs
   title/    component.rs(Menu・Choice・MenuItem)、system.rs(menu_system・quit_system)、view.rs(タイトル画面)、plugin.rs
   enemy/    component.rs(Enemy・Health・AttackBar・EnemyStats(能力値の式)・描画の印)、system.rs(敵の作成・攻撃バーの進行)、view.rs(右半分の領域)、plugin.rs
@@ -709,7 +710,8 @@ game/
 
 - **States の遷移:** `Title` →(「ラン開始」を決定。`Run::default()` を入れる)→ `Battle` →(敵の HP が 0)→ `Battle`(次の階。同じ State への遷移で、`OnExit`・`OnEnter` が走る)/(プレイヤーが敗北)→ `RunEnd` →(決定キー)→ `Title`。「終了」の決定と終了キー(Esc)は、どの State でも `AppExit`。
   - **Entity の寿命(段階4.5で、プレイヤーはランの間残す方針に変えた。上の「ルールの表し方とデータの置き場」を参照):** 戦闘の Entity(操作中のミノと Next のミノ、敵、盤面・NEXT 枠・ゴースト・HUD・敗北の覆い・敵の領域・ゲージ・上部の帯)は、`OnEnter(Battle)` で作り、`DespawnOnExit(Battle)` で消す。プレイヤーは `DespawnOnExit(InRun)`。盤面の描画は、1つの親の Entity の子にして、まとめて消す。タイトルとラン終了画面は、それぞれ `OnEnter` で作り、`DespawnOnExit` で消す。カメラ(`Camera2d`)・`Textures`・`Run`・設定は、State をまたいで残る。
-  - 段階3の `StartupSet` は `EnterSet` に置き換えた。Startup に残るのは、カメラと画像の読み込みだけ。
+  - 段階4.5で変更: `mino::rule_system` は `reset_system` に改名した(`board`・`battle` と揃えた)。`Gravity` と `SoftDrop` のフィールドは private にして、`Gravity::new`・`tick`・`seconds`、`SoftDrop::new`・`pressed` を通す。
+  - 段階3の `StartupSet` は `EnterSet` に置き換えた。段階4.5で、画像(`Textures`)とフォントは build に移したので、Startup に残るのはカメラだけ。
   - **`OnEnter` の順:** 親の State(`Battle`)の `OnEnter` は、計算された State(`InRun`)の `OnEnter` より先に動く。そのため、最初の戦闘のプレイヤーは `OnEnter(InRun)` では作れず、`OnEnter(Battle)` の先頭(`EnterSet::Run`)で作る。順は `EnterSet::Run`(プレイヤーを作る)→ `Player`(戦闘ごとの値、敵)→ `Rule`(ルールの値から作る状態。段階5で、デバフの付け外し・開始時のラインもここ)→ `View`(描画)。
   - **`InRun` は `ALLOW_SAME_STATE_TRANSITIONS = false`:** ComputedStates は、既定では同じ値への遷移でも `OnExit`・`OnEnter`(と `DespawnOnExit`)が動く。`Battle`(次の階)→ `Battle` で `InRun` の遷移が走ると、プレイヤーが消えるので、止めてある。
   - **描画とルールの値:** ランの間ずっと残る Component を見る描画は、Entity を作るときにも値を読む(戦闘ごとに作り直す枠は、`Changed` を待たない。例: NEXT の枠は、作るときに `NextVisible` を読む)。
@@ -732,13 +734,13 @@ game/
   - 1回の攻撃のライン数 = `1 + step / 3`。ボスは +1。
   - せり上がりまでの時間 = 6000ms。ボスは 4000ms。
   - ボスは `floor % 10 == 0`(`Run::is_boss`、`BOSS_EVERY`)。ボスのデバフ(加速、画面を隠す、回転制限)は、まだない。`Enemy::is_boss()` を見て足す。
-- **画面:** 文字は日本語(Noto Sans JP。`assets/fonts/`。ライセンスは同じフォルダの `OFL.txt`)。起動時に、既定のフォントを差し替える(`shared/layout.rs` の `font_setup_system`。`include_bytes!` で埋め込む。`Assets<Font>` がないテストでは何もしない)ので、各 `Text` は大きさだけを決める(`text_font`)。FLOOR・SCORE・LEVEL・LINES・NEXT・HP は、ゲームの用語として英語のまま。戦闘は、上端に帯(`FLOOR n` と `ボスまでn階` / `ボス戦`)、盤面の左に被弾予定のゲージ(下から、時間が来たライン(赤)、まだのライン(橙)。1 ライン = 盤面の 1 マスの高さ)、右半分に敵の領域(上から、攻撃バー、敵の見た目(プレースホルダーの四角。ボスは赤)と名前、HP バー)。ラン終了画面は、敗因・到達した階・倒した数・合計スコア。メニューとラン終了の決定は `menu_confirm`(Enter。ハードドロップのキーとは別にして、連打で飛ばさない)。
+- **画面:** 文字は日本語(Noto Sans JP。`assets/fonts/`。ライセンスは同じフォルダの `OFL.txt`)。build のときに、既定のフォントを差し替える(`shared/layout.rs` の `install_font`。`Plugin::build` で呼ぶ。`include_bytes!` で埋め込む。フォントは日本語のサブセットで、作り方は `assets/fonts/README.md`)ので、各 `Text` は大きさだけを決める(`text_font`)。FLOOR・SCORE・LEVEL・LINES・NEXT・HP は、ゲームの用語として英語のまま。戦闘は、上端に帯(`FLOOR n` と `ボスまでn階` / `ボス戦`)、盤面の左に被弾予定のゲージ(下から、時間が来たライン(赤)、まだのライン(橙)。1 ライン = 盤面の 1 マスの高さ)、右半分に敵の領域(上から、攻撃バー、敵の見た目(プレースホルダーの四角。ボスは赤)と名前、HP バー)。ラン終了画面は、敗因・到達した階・倒した数・合計スコア。メニューとラン終了の決定は `menu_confirm`(Enter。ハードドロップのキーとは別にして、連打で飛ばさない)。
 - **依存の向き:** `shared` ← `board` ← `mino` ← `next`。`score` は `core` と `shared` だけ。`run`(`shared`・`board`(`DefeatCause`))← `title`(`run`)。`run` ← `enemy`(`Run` の階とボス)← `battle`(`board`・`run`・`enemy`。`mino`・`next` には依存しない)。下の層から上の層への参照と循環は禁止。`battle` の system を `enemy` の `attack_system` の後ろに置く(`.after(attack_system)`)のように、フォルダをまたいで system を名指しする箇所は許す。
 - **`Textures`:** `enemy/` は画像を使わない(プレースホルダーは色つきの四角)ので、`board/component.rs` のまま。enemy が画像を使うときに `shared/` へ移す。
 - **テスト:** `tetrogue/tests/game/` に、`src/game/` と同じ構成(`run/`・`title/`・`enemy/`・`battle/` を追加)。`fixtures::title_app()`(`StatesPlugin` 付き、タイトルから)、`app()`(1階の戦闘中)、`battle_app(floor)`、`go`(State を進める)、`tap`(キーを押して離す)、`frame_held`(敗北のあとの盤面を、ラン終了へ進まないまま確かめる)。ランダムな結果(ミノの種類、せり上がりの穴の位置)に左右される検証は、ミノを固定するか、性質(1行に穴が1つ、など)で確かめる。
 - **段階5への申し送り:**
   - 勝ったあとのカード選択は、`judge_system`(勝ち)が `Battle` へ進む前に、`CardSelect` などの State を挟む。`Run` に、カード・レリック・ゴールドを足す。
   - ルールの値(`LockDown`・`NextVisible`・`BoardSize`・`OffsetRate` など)は、プレイヤーの Entity の Component。カードとレリックの効果は、取ったときに1回、プレイヤーへ insert か値の変更をするだけ(observer の中で上書きしない)。`Run` にはゴールドを足さない(ゴールドは `save.toml` の保存データ。段階5a)。
-  - 永続のレリックは、observer ではなく、`EnterSet::Run` の中で、プレイヤーを作る system の後ろに `.after` で順序を付けて適用する(プレイヤーの Entity が、ルールの値の既定値を付けたあとに上書きするため)。
+  - 永続のレリックは、observer ではなく、`EnterSet::Run` の中で、プレイヤーを作る system(`player_spawn_system`)の後ろに `.after(player_spawn_system)` で順序を付けて適用する。`EnterSet::Run` のセット全体が「プレイヤーがいないときだけ」の条件を持つので、レリックの system に個別の条件は要らない(ランの最初の戦闘にだけ動く。テストあり)。順序を付けるのは、プレイヤーの Entity が、ルールの値の既定値を付けたあとに上書きするため)。
   - ボスのデバフは、`Enemy::is_boss()` を見て、戦闘の開始時に `debuff/` がプレイヤーにデバフの Component を付け、終了時に外す(`Set::Battle` に system は足さない)。
   - 能力値の式(`enemy.toml`)と `OffsetRate`(`battle.toml`)は、実機で遊んで調整する。

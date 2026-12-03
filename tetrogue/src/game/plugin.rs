@@ -1,7 +1,8 @@
+use super::board::component::{Player, Textures};
 use super::shared::config::{
     BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
 };
-use super::shared::layout::{camera_setup_system, font_setup_system, ui_scale_system};
+use super::shared::layout::{camera_setup_system, install_font, ui_scale_system};
 use super::shared::message::{Attacked, Locked};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
 use super::{battle, board, enemy, mino, next, run, score, title};
@@ -13,19 +14,27 @@ pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
-        app.init_state::<AppState>()
+        // 画面が読む Resource とフォントは build で用意する(初期 State の `OnEnter` は `Startup` より先に動く)。
+        // `AssetServer` と、`Assets<Font>`・`Assets<Image>`(`DefaultPlugins`、テストでは `AssetPlugin` と `init_asset`)が必要。
+        install_font(&mut app.world_mut().resource_mut::<Assets<Font>>());
+        app.init_resource::<Textures>()
+            .init_state::<AppState>()
             .add_computed_state::<InRun>()
             .add_message::<Locked>()
             .add_message::<Attacked>()
             .init_resource::<UiScale>()
             .insert_resource(ClearColor(Color::BLACK))
-            .add_systems(Startup, (camera_setup_system, font_setup_system))
+            .add_systems(Startup, camera_setup_system)
             .add_systems(Update, ui_scale_system)
             .insert_resource(BoardConfig::load())
             .insert_resource(ControlConfig::load())
             .insert_resource(HandlingConfig::load())
             .insert_resource(EnemyConfig::load())
             .insert_resource(BattleConfig::load())
+            .configure_sets(
+                OnEnter(AppState::Battle),
+                EnterSet::Run.run_if(not(any_with_component::<Player>)),
+            )
             .configure_sets(
                 OnEnter(AppState::Battle),
                 (

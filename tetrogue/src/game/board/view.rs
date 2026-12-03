@@ -18,15 +18,6 @@ pub const GRID_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);
 pub const SHADE_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 pub const DEFEATED_FONT: f32 = 48.0;
 
-/// 画像を読み込む(起動時に1回)。`AssetServer` がないとき(`MinimalPlugins` のテストなど)は、既定のハンドルのまま。
-/// 画像を使う system より先に動かす(`Plugin` が順に並べる)。
-pub fn textures_setup_system(mut commands: Commands, server: Option<Res<AssetServer>>) {
-    commands.insert_resource(match server {
-        Some(server) => Textures::new(server.load("gui/block.png")),
-        None => Textures::default(),
-    });
-}
-
 /// 盤面の地、マス目の線、外枠、見える行ぶんのセル(ブロックの画像。空の色は透明)。`Board` の幅と行数から作る。
 /// 1つの親の Entity の子にして、戦闘が終わると、まとめて消す。
 pub fn board_setup_system(mut commands: Commands, board: Single<&Board>, textures: Res<Textures>) {

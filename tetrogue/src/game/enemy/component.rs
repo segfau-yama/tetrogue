@@ -1,3 +1,4 @@
+use crate::game::run::component::BOSS_EVERY;
 use crate::game::shared::config::EnemyConfig;
 use bevy::prelude::Component;
 use std::time::Duration;
@@ -16,6 +17,16 @@ pub struct EnemyStats {
 }
 
 impl EnemyStats {
+    /// 設定から作る能力値が成り立つか(HP が0にならないか)を、1階と最初のボスの階で確かめる。成り立たなければ panic する。起動時に呼ぶ。
+    pub fn check(config: &EnemyConfig) {
+        for (floor, boss) in [(1, false), (BOSS_EVERY, true)] {
+            assert!(
+                Self::of(config, floor, boss).hp > 0,
+                "{floor}階の敵の HP が0になる。enemy.toml の係数を見直す"
+            );
+        }
+    }
+
     /// 階 `floor`(1 から)の、ボスか通常の敵の能力値。上限はなく、階が上がるほど HP と送るライン数が増え、攻撃の間隔が短くなる(間隔は `min_interval_ms` まで)。
     /// `step = floor - 1`。
     pub fn of(config: &EnemyConfig, floor: u32, boss: bool) -> Self {

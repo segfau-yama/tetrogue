@@ -286,7 +286,7 @@ fn プレイヤーに古典ルールの値が付く() {
         .single(world)
         .unwrap();
     let config = BoardConfig::load();
-    assert_eq!(gravity.0.duration().as_secs_f32(), config.gravity_seconds);
+    assert_eq!(gravity.seconds(), config.gravity_seconds);
     assert_eq!(*lock_down, LockDown::default());
     assert_eq!(lock_down.time(), Duration::ZERO);
     assert_eq!(world.query::<&Shift>().iter(world).count(), 1);

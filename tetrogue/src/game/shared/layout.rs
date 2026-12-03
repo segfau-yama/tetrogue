@@ -135,12 +135,12 @@ pub fn text_font(size: f32) -> TextFont {
     TextFont::from_font_size(FontSize::Px(size))
 }
 
-/// 既定のフォントを、日本語を含む Noto Sans JP(SIL OFL。ライセンスは `assets/fonts/OFL.txt`)に差し替える(起動時に1回)。
-/// `bevy_text` が既定のフォントを登録するのと同じ方法。`Assets<Font>` がないとき(`MinimalPlugins` のテストなど)は、何もしない。
-pub fn font_setup_system(fonts: Option<ResMut<Assets<Font>>>) {
-    if let Some(mut fonts) = fonts {
-        let font =
-            Font::from_bytes(include_bytes!("../../../assets/fonts/NotoSansJP.ttf").to_vec());
-        let _ = fonts.insert(AssetId::default(), font);
-    }
+/// 既定のフォントを、日本語を含む Noto Sans JP(SIL OFL。ライセンスは `assets/fonts/OFL.txt`)に差し替える。
+/// `bevy_text` が既定のフォントを登録するのと同じ方法。`Plugin::build` で呼ぶ(初期 State の `OnEnter` は `Startup` より先に動くので、画面が読む前に済ませる)。
+/// サブセットの作り方は `assets/fonts/README.md`。
+pub fn install_font(fonts: &mut Assets<Font>) {
+    let font = Font::from_bytes(include_bytes!("../../../assets/fonts/NotoSansJP.ttf").to_vec());
+    fonts
+        .insert(AssetId::default(), font)
+        .expect("既定のフォントの差し替えに失敗した");
 }

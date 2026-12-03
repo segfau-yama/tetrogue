@@ -152,7 +152,7 @@ pub fn soft_drop_system(
 ) {
     let pressed = keys.any_pressed(control.soft_drop.iter().copied());
     for mut soft_drop in &mut query {
-        soft_drop.set_if_neq(SoftDrop(pressed));
+        soft_drop.set_if_neq(SoftDrop::new(pressed));
     }
 }
 
@@ -166,14 +166,14 @@ pub fn gravity_system(
     mut minos: Query<&mut Mino>,
 ) {
     let (board, mut score_board, mut gravity, soft_drop) = player.into_inner();
-    let soft_drop = soft_drop.0;
+    let soft_drop = soft_drop.pressed();
     let infinite = soft_drop && handling.sdf == 0.0;
     let delta = if soft_drop && !infinite {
         time.delta().mul_f32(handling.sdf)
     } else {
         time.delta()
     };
-    let times = gravity.0.tick(delta).times_finished_this_tick();
+    let times = gravity.tick(delta);
     let Some(mut mino) = minos
         .iter_mut()
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
@@ -278,16 +278,13 @@ pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: R
 
 /// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Rule`)に、ルールの値から、戦闘ごとの操作の状態を作り直す。
 /// 重力のタイマー(`GravityInterval` から)、自動移動(`Shift`)、ソフトドロップ(`SoftDrop`)。ルールの値は、そのまま残す。
-pub fn rule_system(
+pub fn reset_system(
     mut commands: Commands,
     player: Single<(Entity, &GravityInterval), With<Player>>,
 ) {
     let (entity, interval) = *player;
     commands.entity(entity).insert((
-        Gravity(Timer::from_seconds(
-            interval.seconds(),
-            TimerMode::Repeating,
-        )),
+        Gravity::new(interval),
         Shift::default(),
         SoftDrop::default(),
     ));

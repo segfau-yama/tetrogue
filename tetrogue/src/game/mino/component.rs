@@ -1,6 +1,6 @@
 use crate::game::core::models::mino::Mino;
 use crate::game::shared::config::HandlingConfig;
-use bevy::prelude::{Component, Timer};
+use bevy::prelude::{Component, Timer, TimerMode};
 use std::time::Duration;
 
 /// 重力の基準(ルールの値)。自動で1マス落ちるまでの秒数。ランの間ずっと残り、初期値は `board.toml`。カードやレリックで変える。
@@ -24,11 +24,39 @@ impl GravityInterval {
 
 /// 自動で1マス落ちるまでの時間を計るタイマー。戦闘ごとに、`GravityInterval` から作り直す。
 #[derive(Component, Clone, Debug)]
-pub struct Gravity(pub Timer);
+pub struct Gravity(Timer);
+
+impl Gravity {
+    /// 重力の間隔から、繰り返しのタイマーを作る。
+    pub fn new(interval: &GravityInterval) -> Self {
+        Self(Timer::from_seconds(interval.seconds(), TimerMode::Repeating))
+    }
+
+    /// 時間を進め、このtickで満了した回数を返す。
+    pub fn tick(&mut self, delta: Duration) -> u32 {
+        self.0.tick(delta).times_finished_this_tick()
+    }
+
+    /// 1マス落ちるまでの時間(秒)。
+    pub fn seconds(&self) -> f32 {
+        self.0.duration().as_secs_f32()
+    }
+}
 
 /// ソフトドロップのキーが押されているか。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SoftDrop(pub bool);
+pub struct SoftDrop(bool);
+
+impl SoftDrop {
+    pub fn new(pressed: bool) -> Self {
+        Self(pressed)
+    }
+
+    /// ソフトドロップのキーが押されているか。
+    pub fn pressed(&self) -> bool {
+        self.0
+    }
+}
 
 /// ロックダウンのルールの値。ミノが出現するとき、この値で `MinoState::Move` を作る(`count`・`timer`・`lock_time`)。
 /// カードやレリックで書き換える。古典ルールは、回数 0・猶予 0(接地した瞬間に固定)。

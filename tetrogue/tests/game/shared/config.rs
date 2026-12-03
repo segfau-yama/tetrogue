@@ -64,3 +64,81 @@ fn enemy_config_は敵の能力値の係数を読む() {
 fn battle_config_は相殺の基準を読む() {
     assert_eq!(BattleConfig::load().points_per_line, 200);
 }
+
+#[test]
+#[should_panic(expected = "盤面の幅")]
+fn board_config_は幅が小さすぎると読み込めない() {
+    BoardConfig::parse(
+        "width = 3\nvisible_rows = 20\nhidden_rows = 20\ngravity_seconds = 1.0",
+    );
+}
+
+#[test]
+#[should_panic(expected = "隠し行")]
+fn board_config_は隠し行が0だと読み込めない() {
+    BoardConfig::parse("width = 10\nvisible_rows = 20\nhidden_rows = 0\ngravity_seconds = 1.0");
+}
+
+#[test]
+#[should_panic(expected = "gravity_seconds")]
+fn board_config_は重力が0だと読み込めない() {
+    BoardConfig::parse("width = 10\nvisible_rows = 20\nhidden_rows = 20\ngravity_seconds = 0.0");
+}
+
+#[test]
+#[should_panic(expected = "board.toml の形式")]
+fn board_config_は知らない項目があると読み込めない() {
+    BoardConfig::parse(
+        "width = 10\nvisible_rows = 20\nhidden_rows = 20\ngravity_seconds = 1.0\nextra = 1",
+    );
+}
+
+fn enemy_toml(replace: (&str, &str)) -> String {
+    include_str!("../../../config/enemy.toml")
+        .lines()
+        .map(|line| {
+            if line.starts_with(replace.0) {
+                replace.1.to_string()
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+#[should_panic(expected = "boss_hp_percent")]
+fn enemy_config_はボスの_hp_の割合が0だと読み込めない() {
+    EnemyConfig::parse(&enemy_toml(("boss_hp_percent", "boss_hp_percent = 0")));
+}
+
+#[test]
+#[should_panic(expected = "base_hp")]
+fn enemy_config_は基準の_hp_が0だと読み込めない() {
+    EnemyConfig::parse(&enemy_toml(("base_hp", "base_hp = 0")));
+}
+
+#[test]
+#[should_panic(expected = "HP が0")]
+fn 敵の能力値の確認は_ボスの_hp_が0になる設定を拒否する() {
+    let config = EnemyConfig {
+        base_hp: 1,
+        hp_per_floor: 0,
+        hp_per_floor_squared: 0,
+        boss_hp_percent: 50,
+        ..EnemyConfig::load()
+    };
+    tetrogue::game::enemy::component::EnemyStats::check(&config);
+}
+
+#[test]
+fn 敵の能力値の確認は_既定の設定を通す() {
+    tetrogue::game::enemy::component::EnemyStats::check(&EnemyConfig::load());
+}
+
+#[test]
+#[should_panic(expected = "points_per_line")]
+fn battle_config_は相殺の基準が0だと読み込めない() {
+    BattleConfig::parse("points_per_line = 0");
+}

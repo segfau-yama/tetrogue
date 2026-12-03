@@ -123,7 +123,11 @@ pub fn block() -> Complex<i32> {
 /// 最初の更新まで進めてあるので、タイトルの Entity がある。
 pub fn title_app() -> App {
     let mut app = App::new();
-    app.add_plugins((MinimalPlugins, StatesPlugin, game::Plugin))
+    // 画面が読む `Textures` とフォントが build で `AssetServer`・`Assets` を使うので、アセットの仕組みだけ入れる(読み込みは起きない)。
+    app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
+        .init_asset::<Image>()
+        .init_asset::<Font>()
+        .add_plugins(game::Plugin)
         .init_resource::<ButtonInput<KeyCode>>()
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
             16,

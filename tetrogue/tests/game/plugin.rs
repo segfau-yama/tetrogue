@@ -231,6 +231,45 @@ mod states {
         frame(app, 16, &[], &[]);
     }
 
+    /// `EnterSet::Run` で動いた回数と、そのときプレイヤーがいたか。
+    #[derive(Resource, Default)]
+    struct RunStarts {
+        times: u32,
+        player_existed: bool,
+    }
+
+    fn count_run_start(mut starts: ResMut<RunStarts>, players: Query<&Player>) {
+        starts.times += 1;
+        starts.player_existed = players.iter().count() == 1;
+    }
+
+    #[test]
+    fn run_のセットの_system_は_ランの最初の戦闘にだけ動き_プレイヤーの作成のあとに動く() {
+        use tetrogue::game::board::system::player_spawn_system;
+        use tetrogue::game::shared::schedule::EnterSet;
+        let mut app = title_app();
+        app.init_resource::<RunStarts>().add_systems(
+            OnEnter(AppState::Battle),
+            count_run_start
+                .in_set(EnterSet::Run)
+                .after(player_spawn_system),
+        );
+        go(&mut app, AppState::Battle);
+        let starts = |app: &App| {
+            let starts = app.world().resource::<RunStarts>();
+            (starts.times, starts.player_existed)
+        };
+        assert_eq!(starts(&app), (1, true));
+        win(&mut app);
+        assert_eq!(state_of(&app), AppState::Battle);
+        assert_eq!(starts(&app), (1, true), "次の階では動かない");
+        // ランを終えて新しいランを始めると、また動く。
+        go(&mut app, AppState::RunEnd);
+        go(&mut app, AppState::Title);
+        go(&mut app, AppState::Battle);
+        assert_eq!(starts(&app), (2, true));
+    }
+
     fn insert_on_player<B: Bundle>(app: &mut App, bundle: B) {
         let entity = player(app);
         app.world_mut().entity_mut(entity).insert(bundle);
@@ -466,9 +505,7 @@ mod states {
                 .query::<&Gravity>()
                 .single(world)
                 .unwrap()
-                .0
-                .duration()
-                .as_secs_f32()
+                .seconds()
         };
         assert_eq!(timer_seconds(&mut app), 1.0);
         insert_on_player(&mut app, GravityInterval::new(0.25));

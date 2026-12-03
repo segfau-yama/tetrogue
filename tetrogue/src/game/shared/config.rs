@@ -1,3 +1,4 @@
+use crate::game::core::models::board::check_size;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::Resource;
 use serde::Deserialize;
@@ -14,10 +15,15 @@ pub struct BoardConfig {
 }
 
 impl BoardConfig {
-    /// `board.toml` を読み込む。内容が正しくなければ panic する(盤面の最小値は `Board::new` が確かめる)。
+    /// `board.toml` を読み込む。形式や値が正しくなければ panic する。
     pub fn load() -> Self {
-        let config: Self = toml::from_str(include_str!("../../../config/board.toml"))
-            .expect("board.toml の形式が正しくない");
+        Self::parse(include_str!("../../../config/board.toml"))
+    }
+
+    /// toml の文字列から作る。盤面の大きさは `check_size`(`Board::new` と同じ)、重力の間隔は0より大きいことを確かめる。
+    pub fn parse(text: &str) -> Self {
+        let config: Self = toml::from_str(text).expect("board.toml の形式が正しくない");
+        check_size(config.width, config.visible_rows, config.hidden_rows);
         assert!(
             config.gravity_seconds.is_finite() && config.gravity_seconds > 0.0,
             "gravity_seconds は0より大きくする"
@@ -109,9 +115,18 @@ pub struct EnemyConfig {
 impl EnemyConfig {
     /// `enemy.toml` を読み込む。形式や値が正しくなければ panic する。
     pub fn load() -> Self {
-        let config: Self = toml::from_str(include_str!("../../../config/enemy.toml"))
-            .expect("enemy.toml の形式が正しくない");
+        Self::parse(include_str!("../../../config/enemy.toml"))
+    }
+
+    /// toml の文字列から作る。HP と間隔の係数が0以下で敵が成り立たない値を拒否する。
+    /// 階ごとの能力値が成り立つか(HP が0にならないか)は、`EnemyStats::check` が確かめる。
+    pub fn parse(text: &str) -> Self {
+        let config: Self = toml::from_str(text).expect("enemy.toml の形式が正しくない");
         assert!(config.base_hp > 0, "base_hp は0より大きくする");
+        assert!(
+            config.boss_hp_percent > 0,
+            "boss_hp_percent は0より大きくする"
+        );
         assert!(
             config.min_interval_ms > 0,
             "min_interval_ms は0より大きくする"
@@ -134,8 +149,12 @@ pub struct BattleConfig {
 impl BattleConfig {
     /// `battle.toml` を読み込む。形式や値が正しくなければ panic する。
     pub fn load() -> Self {
-        let config: Self = toml::from_str(include_str!("../../../config/battle.toml"))
-            .expect("battle.toml の形式が正しくない");
+        Self::parse(include_str!("../../../config/battle.toml"))
+    }
+
+    /// toml の文字列から作る。
+    pub fn parse(text: &str) -> Self {
+        let config: Self = toml::from_str(text).expect("battle.toml の形式が正しくない");
         assert!(
             config.points_per_line > 0,
             "points_per_line は0より大きくする"

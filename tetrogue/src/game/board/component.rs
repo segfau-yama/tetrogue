@@ -1,4 +1,4 @@
-use crate::game::core::models::board::{GARBAGE, MIN_WIDTH};
+use crate::game::core::models::board::{GARBAGE, check_size};
 use crate::game::core::models::mino::{Index, MinoKind};
 use bevy::prelude::*;
 use num_complex::Complex;
@@ -21,9 +21,7 @@ pub struct BoardSize {
 impl BoardSize {
     /// ミノが出現できない値(幅が `MIN_WIDTH` 未満、表示行か隠し行が 0)は `assert!` で拒否する。
     pub fn new(width: usize, visible_rows: usize, hidden_rows: usize) -> Self {
-        assert!(width >= MIN_WIDTH, "盤面の幅は{MIN_WIDTH}以上にする");
-        assert!(visible_rows >= 1, "表示する行は1以上にする");
-        assert!(hidden_rows >= 1, "隠し行は1以上にする");
+        check_size(width, visible_rows, hidden_rows);
         Self {
             width,
             visible_rows,
@@ -93,18 +91,21 @@ impl Cell {
 #[derive(Component)]
 pub struct DefeatedCover;
 
-/// 画像のハンドル。`textures_setup_system` が `AssetServer` で読み込む。盤面、ミノ、Next の描画が使う。
-/// `AssetServer` がないとき(`MinimalPlugins` のテストなど)は、既定のハンドルのまま。
-#[derive(Resource, Clone, Debug, Default)]
+/// 画像のハンドル。`init_resource` で、build のときに `AssetServer` から読み込む。盤面、ミノ、Next の描画が使う。
+#[derive(Resource, Clone, Debug)]
 pub struct Textures {
     block: Handle<Image>,
 }
 
-impl Textures {
-    pub fn new(block: Handle<Image>) -> Self {
-        Self { block }
+impl FromWorld for Textures {
+    fn from_world(world: &mut World) -> Self {
+        Self {
+            block: world.resource::<AssetServer>().load("gui/block.png"),
+        }
     }
+}
 
+impl Textures {
     /// ブロックの画像。色は `Sprite` の色の乗算で付ける。
     pub fn block(&self) -> &Handle<Image> {
         &self.block
