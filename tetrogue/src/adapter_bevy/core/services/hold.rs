@@ -1,4 +1,6 @@
-use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoState};
+use crate::adapter_bevy::core::models::mino::{
+    Direction, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoState,
+};
 use crate::tetris_core::services::hold::HoldService;
 
 /// ホールドを行う。状態は持たない。
@@ -10,23 +12,28 @@ impl HoldService for BevyHoldService {
     fn hold(minos: Vec<Mino>) -> Vec<Mino> {
         let locked = minos
             .iter()
-            .any(|mino| mino.state == MinoState::Hold { locked: true });
+            .any(|mino| mino.state() == MinoState::Hold { locked: true });
         let moving = minos
             .iter()
-            .any(|mino| matches!(mino.state, MinoState::Move { .. }));
+            .any(|mino| matches!(mino.state(), MinoState::Move { .. }));
         if !moving || locked {
             return minos;
         }
         minos
             .into_iter()
-            .map(|mino| match mino.state {
+            .map(|mino| match mino.state() {
                 // 操作中のミノは、出現位置に戻して hold 状態にし、lock する。
-                MinoState::Move { .. } => {
-                    Mino::spawned(mino.kind, MinoState::Hold { locked: true })
-                }
+                MinoState::Move { .. } => Mino::new(
+                    mino.kind(),
+                    mino.kind().spawn_index(),
+                    Direction::North,
+                    MinoState::Hold { locked: true },
+                ),
                 // すでにあった hold 状態のミノは、出現位置で move 状態にする。
-                MinoState::Hold { .. } => Mino::spawned(
-                    mino.kind,
+                MinoState::Hold { .. } => Mino::new(
+                    mino.kind(),
+                    mino.kind().spawn_index(),
+                    Direction::North,
                     MinoState::Move {
                         count: LOCK_DOWN_COUNT,
                         timer: LOCK_DOWN_TIME,
@@ -41,11 +48,13 @@ impl HoldService for BevyHoldService {
     fn unlock_hold(minos: Vec<Mino>) -> Vec<Mino> {
         minos
             .into_iter()
-            .map(|mino| match mino.state {
-                MinoState::Hold { .. } => Mino {
-                    state: MinoState::Hold { locked: false },
-                    ..mino
-                },
+            .map(|mino| match mino.state() {
+                MinoState::Hold { .. } => Mino::new(
+                    mino.kind(),
+                    mino.index(),
+                    mino.direction(),
+                    MinoState::Hold { locked: false },
+                ),
                 _ => mino,
             })
             .collect()

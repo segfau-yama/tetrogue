@@ -1,5 +1,5 @@
 use crate::adapter_bevy::core::models::mino::{
-    LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
+    Direction, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
 };
 use crate::tetris_core::services::spawn::SpawnService;
 use rand::seq::IndexedRandom;
@@ -19,7 +19,14 @@ impl SpawnService for BevySpawnService {
         MinoKind::ALL
             .choose_multiple(&mut rand::rng(), MinoKind::ALL.len())
             .zip(0..)
-            .map(|(&kind, count)| Mino::spawned(kind, MinoState::Next { count }))
+            .map(|(&kind, count)| {
+                Mino::new(
+                    kind,
+                    kind.spawn_index(),
+                    Direction::North,
+                    MinoState::Next { count },
+                )
+            })
             .collect()
     }
 
@@ -27,20 +34,24 @@ impl SpawnService for BevySpawnService {
     fn fill_next(minos: Vec<Mino>) -> Vec<Mino> {
         let waiting = minos
             .iter()
-            .filter(|mino| matches!(mino.state, MinoState::Next { .. }))
+            .filter(|mino| matches!(mino.state(), MinoState::Next { .. }))
             .count() as u32;
         if waiting as usize >= NEXT_LEN {
             return minos;
         }
-        let bag = Self::seven_bag().into_iter().map(|mino| match mino.state {
-            MinoState::Next { count } => Mino {
-                state: MinoState::Next {
-                    count: count + waiting,
-                },
-                ..mino
-            },
-            _ => mino,
-        });
+        let bag = Self::seven_bag()
+            .into_iter()
+            .map(|mino| match mino.state() {
+                MinoState::Next { count } => Mino::new(
+                    mino.kind(),
+                    mino.index(),
+                    mino.direction(),
+                    MinoState::Next {
+                        count: count + waiting,
+                    },
+                ),
+                _ => mino,
+            });
         minos.into_iter().chain(bag).collect()
     }
 
@@ -48,28 +59,32 @@ impl SpawnService for BevySpawnService {
     fn next(minos: Vec<Mino>) -> Vec<Mino> {
         let has_move = minos
             .iter()
-            .any(|mino| matches!(mino.state, MinoState::Move { .. }));
+            .any(|mino| matches!(mino.state(), MinoState::Move { .. }));
         let has_head = minos
             .iter()
-            .any(|mino| mino.state == MinoState::Next { count: 0 });
+            .any(|mino| mino.state() == MinoState::Next { count: 0 });
         if has_move || !has_head {
             return minos;
         }
         minos
             .into_iter()
-            .map(|mino| match mino.state {
-                MinoState::Next { count: 0 } => Mino::spawned(
-                    mino.kind,
+            .map(|mino| match mino.state() {
+                MinoState::Next { count: 0 } => Mino::new(
+                    mino.kind(),
+                    mino.kind().spawn_index(),
+                    Direction::North,
                     MinoState::Move {
                         count: LOCK_DOWN_COUNT,
                         timer: LOCK_DOWN_TIME,
                         last_rotation: None,
                     },
                 ),
-                MinoState::Next { count } => Mino {
-                    state: MinoState::Next { count: count - 1 },
-                    ..mino
-                },
+                MinoState::Next { count } => Mino::new(
+                    mino.kind(),
+                    mino.index(),
+                    mino.direction(),
+                    MinoState::Next { count: count - 1 },
+                ),
                 _ => mino,
             })
             .collect()

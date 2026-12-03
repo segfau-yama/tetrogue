@@ -18,7 +18,7 @@ impl RotationService for BevySuperRotationService {
     fn rotate_cw(mino: Mino, board: &Board) -> Mino {
         use Direction::{East, North, South, West};
         let rotated = <Mino as MinoModel>::rotate_cw(mino);
-        let kicks: &[(i32, i32)] = match (mino.kind, mino.direction) {
+        let kicks: &[(i32, i32)] = match (mino.kind(), mino.direction()) {
             (MinoKind::O, _) => &[(0, 0)],
             (MinoKind::I, North) => &[(0, 0), (-2, 0), (1, 0), (-2, -1), (1, 2)],
             (MinoKind::I, East) => &[(0, 0), (-1, 0), (2, 0), (-1, 2), (2, -1)],
@@ -31,12 +31,16 @@ impl RotationService for BevySuperRotationService {
         };
         kicks
             .iter()
-            .map(|&(dx, dy)| Mino {
-                index: Index {
-                    i: rotated.index.i - dy,
-                    j: rotated.index.j + dx,
-                },
-                ..rotated
+            .map(|&(dx, dy)| {
+                Mino::new(
+                    rotated.kind(),
+                    Index {
+                        i: rotated.index().i - dy,
+                        j: rotated.index().j + dx,
+                    },
+                    rotated.direction(),
+                    rotated.state(),
+                )
             })
             .find(|candidate| !BevyCollisionService::check_collide(candidate, board))
             .unwrap_or(mino)
@@ -45,7 +49,7 @@ impl RotationService for BevySuperRotationService {
     fn rotate_ccw(mino: Mino, board: &Board) -> Mino {
         use Direction::{East, North, South, West};
         let rotated = <Mino as MinoModel>::rotate_ccw(mino);
-        let kicks: &[(i32, i32)] = match (mino.kind, mino.direction) {
+        let kicks: &[(i32, i32)] = match (mino.kind(), mino.direction()) {
             (MinoKind::O, _) => &[(0, 0)],
             (MinoKind::I, East) => &[(0, 0), (2, 0), (-1, 0), (2, 1), (-1, -2)],
             (MinoKind::I, South) => &[(0, 0), (1, 0), (-2, 0), (1, -2), (-2, 1)],
@@ -58,12 +62,16 @@ impl RotationService for BevySuperRotationService {
         };
         kicks
             .iter()
-            .map(|&(dx, dy)| Mino {
-                index: Index {
-                    i: rotated.index.i - dy,
-                    j: rotated.index.j + dx,
-                },
-                ..rotated
+            .map(|&(dx, dy)| {
+                Mino::new(
+                    rotated.kind(),
+                    Index {
+                        i: rotated.index().i - dy,
+                        j: rotated.index().j + dx,
+                    },
+                    rotated.direction(),
+                    rotated.state(),
+                )
             })
             .find(|candidate| !BevyCollisionService::check_collide(candidate, board))
             .unwrap_or(mino)

@@ -37,6 +37,15 @@ impl MinoKind {
         }
     }
 
+    /// 出現位置。形の行列を幅 `SPAWN_BOARD_WIDTH` の盤面の中央に置き、上端を `SPAWN_ROW` に合わせる。
+    /// 出現(`SpawnService`)とホールドから戻すとき(`HoldService`)に使う。向きは北。
+    pub fn spawn_index(self) -> Index {
+        Index {
+            i: SPAWN_ROW,
+            j: (SPAWN_BOARD_WIDTH - self.shape().len() as i32) / 2,
+        }
+    }
+
     /// `id` の逆。
     pub fn from_id(id: i32) -> Option<MinoKind> {
         MinoKind::ALL.into_iter().find(|kind| kind.id() == id)
@@ -140,13 +149,13 @@ pub const LOCK_DOWN_COUNT: u32 = LOCK_DOWN_RESETS + 1;
 pub const LOCK_DOWN_TIME: Duration = Duration::from_millis(500);
 
 /// ミノ。`index` は形状の左上の座標。
-/// フィールドは core の中だけから見える。外からは、読み取り用のメソッドと `MinoModel` で扱う。
+/// フィールドは非公開。読み取りはアクセサ、変更は `MinoModel` か、`Mino::new` で新しい値を作る。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mino {
-    pub(in crate::adapter_bevy::core) kind: MinoKind,
-    pub(in crate::adapter_bevy::core) index: Index,
-    pub(in crate::adapter_bevy::core) direction: Direction,
-    pub(in crate::adapter_bevy::core) state: MinoState,
+    kind: MinoKind,
+    index: Index,
+    direction: Direction,
+    state: MinoState,
 }
 
 impl Mino {
@@ -174,20 +183,6 @@ impl Mino {
 
     pub fn state(&self) -> MinoState {
         self.state
-    }
-
-    /// 北向きのミノを、出現位置に `state` で作る。出現位置は、形の行列を幅 `SPAWN_BOARD_WIDTH` の盤面の中央に置き、
-    /// 上端を `SPAWN_ROW` に合わせる。`SpawnService` と `HoldService` が、状態を移すときに使う(2か所以上で使うので残す)。
-    pub(in crate::adapter_bevy::core) fn spawned(kind: MinoKind, state: MinoState) -> Self {
-        Self::new(
-            kind,
-            Index {
-                i: SPAWN_ROW,
-                j: (SPAWN_BOARD_WIDTH - kind.shape().len() as i32) / 2,
-            },
-            Direction::North,
-            state,
-        )
     }
 
     /// 位置を動かす。操作中のミノは、回転の記録を解除する(`left_shift` など4つが使う)。

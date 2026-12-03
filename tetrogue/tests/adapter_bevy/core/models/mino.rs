@@ -259,3 +259,12 @@ fn t_facing_east_points_right() {
         .collect();
     assert_eq!(cells, HashSet::from([(0, 1), (1, 1), (1, 2), (2, 1)]));
 }
+
+#[test]
+fn spawn_index_centers_the_shape_on_the_spawn_row() {
+    use tetrogue::adapter_bevy::core::models::mino::SPAWN_ROW;
+    assert_eq!(MinoKind::I.spawn_index().i, SPAWN_ROW);
+    assert_eq!(MinoKind::I.spawn_index().j, 3);
+    assert_eq!(MinoKind::T.spawn_index().j, 3);
+    assert_eq!(MinoKind::O.spawn_index().j, 3);
+}

@@ -20,23 +20,23 @@ const LINES_PER_LEVEL: u32 = 10;
 /// 落下間隔の式で使う、レベルの上限。
 const MAX_LEVEL: u32 = 20;
 
-/// 得点板。
+/// 得点板。フィールドは非公開。読み取りはアクセサ、変更は `ScoreBoardModel` か、`ScoreBoard::new` で新しい値を作る。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScoreBoard {
     /// 得点。加算は上限で止まる。
-    pub(in crate::adapter_bevy::core) score: u64,
+    score: u64,
     /// 消去ライン数の合計。
-    pub(in crate::adapter_bevy::core) lines: u32,
+    lines: u32,
     /// 消去が続いた回数。消去のない固定で 0 に戻る。REN はこれから 1 を引いた数。
-    pub(in crate::adapter_bevy::core) combo: u32,
+    combo: u32,
     /// 直前の消去までが Back-to-Back の対象で、途切れていないとき真。
-    pub(in crate::adapter_bevy::core) back_to_back: bool,
+    back_to_back: bool,
     /// 直前の固定で消したライン数。`add_clear` の前に記録する。
-    pub(in crate::adapter_bevy::core) last_lines: u32,
+    last_lines: u32,
     /// 直前の固定がスピンだったとき真。`add_clear` の前に記録する。
-    pub(in crate::adapter_bevy::core) spin: bool,
+    spin: bool,
     /// 直前の固定がパーフェクトクリアだったとき真。`add_clear` の前に記録する。
-    pub(in crate::adapter_bevy::core) perfect_clear: bool,
+    perfect_clear: bool,
 }
 
 impl ScoreBoard {

@@ -9,12 +9,12 @@ pub const GARBAGE: i32 = 8;
 
 /// 盤面。行 0 が上端で、上から `hidden_rows` 行は画面外。
 /// セルは実数で表す(0 が空き、0 以外は `MinoKind::id` か `GARBAGE`)。
-/// フィールドは core の中だけから見える。外からは、読み取り用のメソッドと `BoardModel` で扱う。
+/// フィールドは非公開。読み取りはアクセサ、変更は `BoardModel` か、`Board::from_rows` で新しい値を作る。
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Board {
-    pub(in crate::adapter_bevy::core) cells: Vec<Vec<Complex<i32>>>,
-    pub(in crate::adapter_bevy::core) width: usize,
-    pub(in crate::adapter_bevy::core) hidden_rows: usize,
+    cells: Vec<Vec<Complex<i32>>>,
+    width: usize,
+    hidden_rows: usize,
 }
 
 impl Board {
@@ -28,7 +28,8 @@ impl Board {
         }
     }
 
-    /// セルを指定して盤面を作る(テストや、途中の盤面の復元に使う)。幅は先頭の行の長さで、すべての行の長さを揃える。
+    /// セルを指定して盤面を作る(固定やテスト、途中の盤面の復元に使う)。幅は先頭の行の長さ。
+    /// 行がない、幅が 0、行の長さが不揃い、`hidden_rows` が行数より大きい入力は、`assert!` で拒否する。
     pub fn from_rows(rows: Vec<Vec<Complex<i32>>>, hidden_rows: usize) -> Self {
         let width = rows.first().map_or(0, Vec::len);
         assert!(width > 0, "盤面の幅は1以上にする");
@@ -36,6 +37,7 @@ impl Board {
             rows.iter().all(|line| line.len() == width),
             "行の長さを揃える"
         );
+        assert!(hidden_rows <= rows.len(), "隠し行の数は、行数以下にする");
         Self {
             cells: rows,
             width,

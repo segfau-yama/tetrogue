@@ -13,15 +13,17 @@ impl SpinService for BevySpinService {
     type Board = Board;
 
     fn check_spin(mino: &Mino, board: &Board) -> bool {
-        let raised = Mino {
-            index: Index {
-                i: mino.index.i - 1,
-                ..mino.index
+        let raised = Mino::new(
+            mino.kind(),
+            Index {
+                i: mino.index().i - 1,
+                ..mino.index()
             },
-            ..*mino
-        };
+            mino.direction(),
+            mino.state(),
+        );
         matches!(
-            mino.state,
+            mino.state(),
             MinoState::Move {
                 last_rotation: Some(_),
                 ..

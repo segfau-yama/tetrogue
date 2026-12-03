@@ -17,9 +17,9 @@ impl CollisionService for BevyCollisionService {
             usize::try_from(i)
                 .ok()
                 .zip(usize::try_from(j).ok())
-                .and_then(|(i, j)| board.cells.get(i).and_then(|line| line.get(j)))
+                .and_then(|(i, j)| board.rows().get(i).and_then(|line| line.get(j)))
                 .is_none_or(|&cell| {
-                    let sum = cell + Complex::new(0, mino.kind.id());
+                    let sum = cell + Complex::new(0, mino.kind().id());
                     sum.re != 0 && sum.im != 0
                 })
         })

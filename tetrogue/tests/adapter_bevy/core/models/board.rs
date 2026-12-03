@@ -107,3 +107,33 @@ fn perfect_clear_needs_every_cell_empty() {
     let hidden = board([[T, E], [E, E], [E, E], [E, E]]);
     assert!(!Board::check_perfect_clear(&hidden));
 }
+
+#[test]
+#[should_panic(expected = "行の長さを揃える")]
+fn from_rows_rejects_rows_of_different_lengths() {
+    Board::from_rows(vec![vec![E, E], vec![E]], 0);
+}
+
+#[test]
+#[should_panic(expected = "盤面の幅は1以上にする")]
+fn from_rows_rejects_no_rows() {
+    Board::from_rows(vec![], 0);
+}
+
+#[test]
+#[should_panic(expected = "盤面の幅は1以上にする")]
+fn from_rows_rejects_zero_width() {
+    Board::from_rows(vec![vec![], vec![]], 0);
+}
+
+#[test]
+#[should_panic(expected = "隠し行の数は、行数以下にする")]
+fn from_rows_rejects_more_hidden_rows_than_rows() {
+    Board::from_rows(vec![vec![E], vec![E]], 3);
+}
+
+#[test]
+fn from_rows_accepts_all_rows_hidden() {
+    let made = Board::from_rows(vec![vec![E], vec![E]], 2);
+    assert_eq!(made.hidden_rows(), 2);
+}

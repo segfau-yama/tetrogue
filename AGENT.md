@@ -78,7 +78,10 @@ tetrogue/tests/
 - **Next / Hold** は、専用の型を作らない。ミノを状態(next / move / hold)で分け、ミノの配列で持つ。`SpawnService` と `HoldService` が配列を受け取って返す。
 - **Bevy の system**は、画面ごとの `systems/` に置く。画面ごとの `services/` は置かない(固定の流れなどは、system の中で core の `Bevy*Service` を順に呼んで書く)。
 - **struct・列挙型・実装**は、アダプタに置く。ただし、独自のメソッドは増やさない。処理はトレイトのメソッドの中に書く。型に直接実装するのは、値を作るコンストラクタ(`Mino::new`、`Board::new`)、読み取り用のアクセサ、座標を求める `Mino::cells` に限る。
-- **フィールドは隠す。** core の型(`Mino`・`Board`・`ScoreBoard`)のフィールドは、core の中(models と services)だけから見える(`pub(in crate::adapter_bevy::core)`)。外(cui・gui・テスト)は、読み取り用のメソッドと、トレイトのメソッドで扱う。
+- **フィールドは隠す。** core の型(`Mino`・`Board`・`ScoreBoard`)のフィールドは、完全に非公開(修飾なしの private)にする。`pub(in ...)`・`pub(crate)`・`pub(super)` などの制限付き公開は使わない。services も、外(cui・gui・テスト)と同じく、フィールドに触れない。
+  - 読み取りは、アクセサ(`kind()`・`rows()`・`score()` など)を使う。
+  - 状態の変更は、トレイトのメソッドを使う。トレイトにない変更(位置だけ動かす、盤面に固定する、得点板に消去を記録するなど)は、公開コンストラクタ(`Mino::new`、`Board::from_rows`、`ScoreBoard::new`)で新しい値を作る。`Board::from_rows` は、矩形でない入力や、行数を超える隠し行を拒否する。
+  - 出現位置のような、複数のサービスで使う値は、モデルの独自メソッドにせず、種類ごとのデータとして `MinoKind` に置く(`spawn_index()`)。
 
 ### トレイト
 
@@ -179,11 +182,11 @@ check_spin → lock(固定しないときはここで終了) → check_lock_out 
 
 | 型 | 内容 |
 | --- | --- |
-| `Mino` | `kind: MinoKind`、`index: Index`、`direction: Direction`、`state: MinoState`(フィールドは core の中だけから見える)。`MinoModel` を実装する。公開するのは、`Mino::new(kind, index, direction, state)`、`kind()`・`index()`・`direction()`・`state()`、`cells()`(ミノが占める座標) |
+| `Mino` | `kind: MinoKind`、`index: Index`、`direction: Direction`、`state: MinoState`(フィールドは非公開)。`MinoModel` を実装する。公開するのは、`Mino::new(kind, index, direction, state)`、`kind()`・`index()`・`direction()`・`state()`、`cells()`(ミノが占める座標) |
 | `MinoState` | `Next { count }`(待ち行列。`count` は順番、0 が次)、`Move { count, timer, last_rotation }`(操作中。`count` はロックダウン確定までの残り機会で、`LOCK_DOWN_COUNT`=16 から始まり、やり直せる回数は `count - 1`。`timer` は接地中のカウント。`last_rotation` は、直前の操作が回転だったときの回転前の向き)、`Hold { locked }`(ホールド中。`locked` が真ならホールドできない) |
 | `Index` | 盤面上の座標。`i` は行(下が正)、`j` は列(右が正)。盤面の外も表せるように `i32` にする |
-| `Board` | セルの並び、幅、隠し行の数(フィールドは core の中だけから見える)。`BoardModel` を実装する。公開するのは、`Board::new(width, visible_rows, hidden_rows)`、`Board::from_rows(rows, hidden_rows)`(セルを指定して作る)、`rows()`・`width()`・`hidden_rows()` |
-| `ScoreBoard` | `score`、`lines`、`combo`、`back_to_back`、`last_lines`、`spin`、`perfect_clear`(フィールドは core の中だけから見える)。`ScoreBoardModel` を実装する。公開するのは、`ScoreBoard::new(...)`(7つの値を指定して作る)、`Default`、それぞれのアクセサ、`level()`(消去ライン数の合計から求める) |
+| `Board` | セルの並び、幅、隠し行の数(フィールドは非公開)。`BoardModel` を実装する。公開するのは、`Board::new(width, visible_rows, hidden_rows)`、`Board::from_rows(rows, hidden_rows)`(セルを指定して作る)、`rows()`・`width()`・`hidden_rows()` |
+| `ScoreBoard` | `score`、`lines`、`combo`、`back_to_back`、`last_lines`、`spin`、`perfect_clear`(フィールドは非公開)。`ScoreBoardModel` を実装する。公開するのは、`ScoreBoard::new(...)`(7つの値を指定して作る)、`Default`、それぞれのアクセサ、`level()`(消去ライン数の合計から求める) |
 
 `Complex` は、`num-complex` の `Complex<i32>` を使う。`Mino`・`Board`・`ScoreBoard` は `Component` を derive していて、画面側はそのまま Entity に付ける(包む型は作らない)。描画やエンジン固有の見た目(表示する文字や色)は、core に入れず、画面側の Component(cui_new の `Display`)に持たせる。core が Bevy に依存してよいのは、この `Component` だけ。`tetris_core` は引き続き標準ライブラリだけ。
 
