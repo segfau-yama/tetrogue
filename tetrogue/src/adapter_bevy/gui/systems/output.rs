@@ -4,7 +4,9 @@ use crate::adapter_bevy::core::config::BoardConfig;
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Mino, MinoState};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
-use crate::adapter_bevy::gui::components::{Cell, Display, GameOverCover, Look, ScoreText, Smooth};
+use crate::adapter_bevy::gui::components::{
+    Cell, Display, GameOverCover, Look, Smooth, Stat, StatText, Stats, Textures,
+};
 use crate::adapter_bevy::gui::style::*;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -42,7 +44,11 @@ pub fn board_system(board: Query<&Board, Changed<Board>>, mut cells: Query<(&Cel
 
 /// 追加された `Mino` の Entity に、種類の `Display` と、4マスぶんの子のスプライトを付ける。
 /// 形と位置は `mino_system` が決める。
-pub fn spawn_system(mut commands: Commands, minos: Query<(Entity, &Mino), Added<Mino>>) {
+pub fn spawn_system(
+    mut commands: Commands,
+    textures: Res<Textures>,
+    minos: Query<(Entity, &Mino), Added<Mino>>,
+) {
     for (entity, mino) in &minos {
         let display = Display::from(mino.kind());
         commands
@@ -56,7 +62,12 @@ pub fn spawn_system(mut commands: Commands, minos: Query<(Entity, &Mino), Added<
             ))
             .with_children(|parent| {
                 for _ in 0..4 {
-                    parent.spawn(Sprite::from_color(display.0, Vec2::splat(CELL)));
+                    parent.spawn(Sprite {
+                        image: textures.block().clone(),
+                        color: display.0,
+                        custom_size: Some(Vec2::splat(CELL)),
+                        ..default()
+                    });
                 }
             });
     }
@@ -180,13 +191,46 @@ pub fn mino_system(
     }
 }
 
-/// 得点が変わったとき、得点の文字を更新する。
+/// 得点板が変わったとき、得点・レベル・消去ライン数の文字を更新する。文字が変わるときだけ書き込む。
 pub fn score_system(
     score_board: Query<&ScoreBoard, Changed<ScoreBoard>>,
-    mut text: Single<&mut Text, With<ScoreText>>,
+    mut texts: Query<(&StatText, &mut Text)>,
 ) {
-    if let Ok(score_board) = score_board.single() {
-        text.0 = score_board.score().to_string();
+    let Ok(score_board) = score_board.single() else {
+        return;
+    };
+    for (stat, mut text) in &mut texts {
+        let value = match stat.0 {
+            Stat::Score => score_board.score().to_string(),
+            Stat::Level => score_board.level().to_string(),
+            Stat::Lines => score_board.lines().to_string(),
+            _ => continue,
+        };
+        if text.0 != value {
+            text.0 = value;
+        }
+    }
+}
+
+/// 統計が変わったとき、経過時間・置いたミノの数・PPS の文字を更新する。文字が変わるときだけ書き込む。
+pub fn stats_text_system(
+    stats: Query<&Stats, Changed<Stats>>,
+    mut texts: Query<(&StatText, &mut Text)>,
+) {
+    let Ok(stats) = stats.single() else {
+        return;
+    };
+    let seconds = stats.elapsed().as_secs();
+    for (stat, mut text) in &mut texts {
+        let value = match stat.0 {
+            Stat::Time => format!("{}:{:02}", seconds / 60, seconds % 60),
+            Stat::Pieces => stats.pieces().to_string(),
+            Stat::Pps => format!("{:.2}", stats.pps()),
+            _ => continue,
+        };
+        if text.0 != value {
+            text.0 = value;
+        }
     }
 }
 

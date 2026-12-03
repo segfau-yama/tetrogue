@@ -29,6 +29,7 @@ fn world() -> World {
     ));
     world.insert_resource(config);
     world.init_resource::<Messages<Locked>>();
+    world.init_resource::<crate::adapter_bevy::gui::components::Textures>();
     world.spawn((Camera2d, Trauma::default()));
     world.spawn(ResultLog);
     world.run_system_once(ghost_setup_system).unwrap();

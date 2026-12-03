@@ -25,17 +25,34 @@ pub const HEADER_PADDING: f32 = 20.0;
 pub const SCORE_FONT: f32 = 60.0;
 /// 見出しの文字の大きさ。
 pub const FONT: f32 = 40.0;
+/// 統計の文字の大きさと、行の中の見出しと値の間隔。
+pub const STAT_FONT: f32 = 32.0;
+pub const STAT_GAP: f32 = 16.0;
+pub const STAT_LABEL_COLOR: Color = Color::srgb(0.7, 0.75, 0.9);
 /// ゲームオーバーの文字の大きさ。
 pub const GAME_OVER_FONT: f32 = 80.0;
 
 /// 重なりの順番(`Transform` の z)。大きいほど手前。
+/// 背景 < 地 < グリッド・枠 < 固定ブロック < ゴースト < 残像 < 操作中のミノ < 演出。HUD は UI で、最も手前。
+pub const Z_BACKGROUND: f32 = 0.0;
 pub const Z_PANEL: f32 = 1.0;
+pub const Z_GRID: f32 = 2.0;
 pub const Z_BLOCK: f32 = 3.0;
 pub const Z_ACTIVE: f32 = 5.0;
 
 pub const BACKGROUND: Color = Color::BLACK;
-/// 盤面と枠の地の色。
-pub const PANEL_COLOR: Color = Color::srgb(0.02, 0.02, 0.03);
+/// 盤面と枠の地の色。半透明で、背景が透ける。
+pub const PANEL_COLOR: Color = Color::srgba(0.02, 0.02, 0.03, 0.78);
+/// 背景の画像を敷く大きさ(world)と、色の乗算。16:9 の画像を、ウィンドウの縦横比がおよそ 0.5〜3.5 の間で、
+/// 端が切れず黒帯も出ないように、設計解像度より大きく敷く(`AutoMin` は、見える範囲が設計解像度以上になるため)。
+pub const BACKGROUND_SIZE: Vec2 = Vec2::new(6000.0, 3375.0);
+pub const BACKGROUND_TINT: Color = Color::WHITE;
+/// マス目の線の太さと色。
+pub const GRID_THICKNESS: f32 = 2.0;
+pub const GRID_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);
+/// 外枠(盤面と HOLD・NEXT の枠の外側)の太さと色。
+pub const FRAME_THICKNESS: f32 = 6.0;
+pub const FRAME_COLOR: Color = Color::srgba(0.75, 0.82, 1.0, 0.9);
 /// 見出しの帯の色。
 pub const HEADER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
 /// ゲームオーバーの覆いの色。
@@ -104,9 +121,9 @@ pub fn next_slot(config: &BoardConfig, count: u32) -> Vec2 {
 
 // ここから下は、演出の調整用。world の座標は、盤面の1マス(`CELL`)が 80。
 
-/// ゴーストと残像の重なり(`Z_PANEL` と `Z_BLOCK` の間、`Z_BLOCK` と `Z_ACTIVE` の間)。
-pub const Z_GHOST: f32 = 2.0;
-pub const Z_TRAIL: f32 = 4.0;
+/// ゴースト(固定ブロックの手前)と残像(ゴーストの手前、操作中のミノの奥)の重なり。
+pub const Z_GHOST: f32 = 4.0;
+pub const Z_TRAIL: f32 = 4.5;
 /// フラッシュ、ライン消去、粒子の重なり。操作中のミノの手前。
 pub const Z_EFFECT: f32 = 6.0;
 

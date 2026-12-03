@@ -5,14 +5,15 @@ use crate::adapter_bevy::core::models::board::{Board, GARBAGE};
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::gui::components::{
-    Cell, Display, Field, GameOverCover, ScoreText, Smooth,
+    Cell, Display, Field, GameOverCover, Smooth, Stat, StatText, Textures,
 };
 use crate::adapter_bevy::gui::style::{
     CELL, DIM, MINI_CELL, Z_ACTIVE, cell_center, design_size, hold_slot, next_slot,
 };
 use crate::adapter_bevy::gui::systems::{
-    board_system, camera_setup_system, field_setup_system, game_over_system, hud_setup_system,
-    mino_system, panel_setup_system, score_system, spawn_system, ui_scale_system,
+    background_setup_system, board_system, camera_setup_system, field_setup_system,
+    game_over_system, hud_setup_system, mino_system, panel_setup_system, score_system,
+    spawn_system, stats_setup_system, stats_text_system, ui_scale_system,
 };
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -29,6 +30,9 @@ fn world(minos: Vec<Mino>) -> World {
     ));
     world.insert_resource(config);
     world.init_resource::<UiScale>();
+    world.init_resource::<Textures>();
+    world.run_system_once(background_setup_system).unwrap();
+    world.run_system_once(stats_setup_system).unwrap();
     world.run_system_once(camera_setup_system).unwrap();
     world.run_system_once(field_setup_system).unwrap();
     world.run_system_once(panel_setup_system).unwrap();
@@ -47,6 +51,7 @@ fn sync() -> Schedule {
         board_system,
         (spawn_system, mino_system).chain(),
         score_system,
+        stats_text_system,
         game_over_system,
     ));
     schedule
@@ -162,18 +167,37 @@ fn setup_creates_the_hud_with_a_hidden_game_over_cover() {
         .map(|text| text.0.clone())
         .collect::<Vec<_>>();
     labels.sort();
-    assert_eq!(labels, ["0", "GAME OVER", "HOLD", "NEXT", "SCORE"]);
+    assert_eq!(
+        labels,
+        [
+            "0",
+            "0",
+            "0",
+            "0.00",
+            "0:00",
+            "1",
+            "GAME OVER",
+            "HOLD",
+            "LEVEL",
+            "LINES",
+            "NEXT",
+            "PIECES",
+            "PPS",
+            "SCORE",
+            "TIME"
+        ]
+    );
     // 文字には影が付く。
     assert_eq!(
         world.query::<(&Text, &TextShadow)>().iter(&world).count(),
-        5
+        15
     );
     let cover = world
         .query_filtered::<&Visibility, With<GameOverCover>>()
         .single(&world)
         .unwrap();
     assert_eq!(*cover, Visibility::Hidden);
-    assert_eq!(world.query::<&ScoreText>().iter(&world).count(), 1);
+    assert_eq!(world.query::<&StatText>().iter(&world).count(), 6);
 }
 
 #[test]
@@ -444,11 +468,11 @@ fn score_text_follows_the_score_board() {
     let mut schedule = sync();
     let text = |world: &mut World| {
         world
-            .query_filtered::<&Text, With<ScoreText>>()
-            .single(world)
+            .query::<(&StatText, &Text)>()
+            .iter(world)
+            .find(|(stat, _)| stat.0 == Stat::Score)
+            .map(|(_, text)| text.0.clone())
             .unwrap()
-            .0
-            .clone()
     };
     schedule.run(&mut world);
     assert_eq!(text(&mut world), "0");
@@ -604,4 +628,71 @@ fn next_appearing_in_the_visible_slots_is_placed_without_sliding() {
         world.get::<Smooth>(hidden).unwrap().target()
     );
     assert!(world.get::<Transform>(hidden).unwrap().translation.y > next_slot(&config, 5).y);
+}
+
+/// 数値の文字(種類 → 文字)。
+fn stat_texts(world: &mut World) -> std::collections::BTreeMap<String, String> {
+    world
+        .query::<(&StatText, &Text)>()
+        .iter(world)
+        .map(|(stat, text)| (format!("{:?}", stat.0), text.0.clone()))
+        .collect()
+}
+
+#[test]
+fn level_and_lines_texts_follow_the_score_board() {
+    let mut world = world(vec![]);
+    let mut schedule = sync();
+    schedule.run(&mut world);
+    let texts = stat_texts(&mut world);
+    assert_eq!(
+        (texts["Level"].as_str(), texts["Lines"].as_str()),
+        ("1", "0")
+    );
+    // 25 ライン消すと、レベル 3。
+    *world
+        .query::<&mut ScoreBoard>()
+        .single_mut(&mut world)
+        .unwrap() = ScoreBoard::new(5000, 25, 0, false, 0, false, false);
+    schedule.run(&mut world);
+    let texts = stat_texts(&mut world);
+    assert_eq!(texts["Score"], "5000");
+    assert_eq!(texts["Lines"], "25");
+    assert_eq!(texts["Level"], "3");
+}
+
+#[test]
+fn stat_texts_are_written_only_when_the_value_changes() {
+    let mut world = world(vec![]);
+    let mut schedule = sync();
+    schedule.run(&mut world);
+    // 手で書き換えた文字は、得点板が変わらないかぎり、そのまま残る。
+    for (stat, mut text) in world.query::<(&StatText, &mut Text)>().iter_mut(&mut world) {
+        if stat.0 == Stat::Level {
+            text.0 = "manual".to_owned();
+        }
+    }
+    schedule.run(&mut world);
+    assert_eq!(stat_texts(&mut world)["Level"], "manual");
+}
+
+#[test]
+fn time_pieces_and_pps_texts_follow_the_stats() {
+    use crate::adapter_bevy::gui::components::Stats;
+    use std::time::Duration;
+    let mut world = world(vec![]);
+    let mut schedule = sync();
+    schedule.run(&mut world);
+    {
+        let mut stats = world.query::<&mut Stats>().single_mut(&mut world).unwrap();
+        stats.tick(Duration::from_secs(75));
+        for _ in 0..30 {
+            stats.place();
+        }
+    }
+    schedule.run(&mut world);
+    let texts = stat_texts(&mut world);
+    assert_eq!(texts["Time"], "1:15");
+    assert_eq!(texts["Pieces"], "30");
+    assert_eq!(texts["Pps"], "0.40");
 }

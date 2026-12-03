@@ -4,6 +4,7 @@ mod animation;
 pub mod effects;
 mod output;
 mod setup;
+mod stats;
 
 pub use animation::{
     fade_system, lifetime_system, scale_system, smooth_system, trauma_system, velocity_system,
@@ -13,9 +14,11 @@ pub use effects::{
     trail_system,
 };
 pub use output::{
-    board_system, game_over_system, mino_system, score_system, spawn_system, ui_scale_system,
+    board_system, game_over_system, mino_system, score_system, spawn_system, stats_text_system,
+    ui_scale_system,
 };
 pub use setup::{
-    camera_setup_system, field_setup_system, ghost_setup_system, hud_setup_system,
-    panel_setup_system,
+    background_setup_system, camera_setup_system, field_setup_system, ghost_setup_system,
+    hud_setup_system, panel_setup_system, stats_setup_system, textures_setup_system,
 };
+pub use stats::stats_system;

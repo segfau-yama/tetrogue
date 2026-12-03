@@ -85,8 +85,8 @@ fn every_mino_has_a_look_after_startup() {
 fn hud_is_created_at_startup() {
     let mut app = app();
     let world = app.world_mut();
-    // 見出し 2、得点の見出しと数字、ゲームオーバー。
-    assert_eq!(world.query::<&Text>().iter(world).count(), 5);
+    // 見出し 2、統計 5 組(見出しと値)、得点の見出しと数字、ゲームオーバー。
+    assert_eq!(world.query::<&Text>().iter(world).count(), 15);
 }
 
 #[test]
@@ -184,4 +184,29 @@ fn hard_drop_makes_effects_that_shake_and_disappear() {
             .truncate(),
         Vec2::ZERO
     );
+}
+
+#[test]
+fn background_and_stats_exist_and_the_hard_drop_counts_a_piece() {
+    use crate::adapter_bevy::gui::components::{Stats, Textures};
+    use crate::adapter_bevy::gui::style::BACKGROUND_SIZE;
+    let mut app = app();
+    app.update();
+    let world = app.world_mut();
+    assert!(world.get_resource::<Textures>().is_some());
+    let backgrounds = world
+        .query::<&Sprite>()
+        .iter(world)
+        .filter(|sprite| sprite.custom_size == Some(BACKGROUND_SIZE))
+        .count();
+    assert_eq!(backgrounds, 1);
+    assert_eq!(world.query::<&Stats>().single(world).unwrap().pieces(), 0);
+    let mut input = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    input.clear();
+    input.press(KeyCode::Space);
+    app.update();
+    let world = app.world_mut();
+    let stats = *world.query::<&Stats>().single(world).unwrap();
+    assert_eq!(stats.pieces(), 1);
+    assert!(stats.elapsed() > Duration::ZERO);
 }
