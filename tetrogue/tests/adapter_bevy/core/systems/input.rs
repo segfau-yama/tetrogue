@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use std::time::Duration;
 use tetrogue::adapter_bevy::core::components::{GameOver, Shift, SoftDrop};
 use tetrogue::adapter_bevy::core::config::{ControlConfig, HandlingConfig};
-use tetrogue::adapter_bevy::core::events::{HardDropped, Locked};
+
 use tetrogue::adapter_bevy::core::models::board::Board;
 use tetrogue::adapter_bevy::core::models::mino::{
     Direction, Index, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind,
@@ -19,7 +19,6 @@ use tetrogue::adapter_bevy::core::models::mino::{
 use tetrogue::adapter_bevy::core::models::score_board::ScoreBoard;
 use tetrogue::adapter_bevy::core::services::BevyCollisionService;
 use tetrogue::adapter_bevy::core::systems::*;
-use tetrogue::tetris_core::models::mino::MinoModel;
 use tetrogue::tetris_core::services::collision::CollisionService;
 
 #[test]
@@ -560,43 +559,4 @@ fn hold_and_hard_drop_pressed_are_true_only_on_the_frame_the_key_is_pressed() {
     world.resource_mut::<ButtonInput<KeyCode>>().clear();
     assert!(!world.run_system_once(hold_pressed).unwrap());
     assert!(!world.run_system_once(hard_drop_pressed).unwrap());
-}
-
-#[test]
-fn hard_drop_sends_hard_dropped_and_locked_with_the_same_mino() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), vec![], false);
-    schedule.run(&mut world);
-    press(&mut world, &[KeyCode::KeyW]);
-    schedule.run(&mut world);
-    // 北向きの T は、行 5 から行 38 まで落ちて、ロックダウンが確定する。
-    let landed = Mino::lock_down(t_at(38, 3));
-    let dropped = world
-        .resource_mut::<Messages<HardDropped>>()
-        .drain()
-        .collect::<Vec<_>>();
-    assert_eq!(
-        dropped,
-        [HardDropped {
-            from: t_at(5, 3),
-            landed
-        }]
-    );
-    let locked = world
-        .resource_mut::<Messages<Locked>>()
-        .drain()
-        .collect::<Vec<_>>();
-    assert_eq!(locked.len(), 1);
-    assert_eq!(locked[0].mino, landed);
-    assert_eq!(locked[0].cells, landed.cells());
-}
-
-#[test]
-fn hard_dropped_is_not_sent_without_the_key_or_while_holding() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), vec![], false);
-    schedule.run(&mut world);
-    press(&mut world, &[KeyCode::KeyH, KeyCode::KeyW]);
-    schedule.run(&mut world);
-    assert_eq!(world.resource::<Messages<HardDropped>>().len(), 0);
-    // ホールドでは、固定の通知も出ない。
-    assert_eq!(world.resource::<Messages<Locked>>().len(), 0);
 }

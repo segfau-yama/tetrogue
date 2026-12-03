@@ -2,7 +2,6 @@ use crate::adapter_bevy::core::components::{
     GameOver, Shift, ShiftKeys, ShiftMove, Side, SoftDrop,
 };
 use crate::adapter_bevy::core::config::{ControlConfig, HandlingConfig};
-use crate::adapter_bevy::core::events::HardDropped;
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Mino, MinoState};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
@@ -98,10 +97,8 @@ pub fn rotate_system(
 }
 
 /// ミノを着地位置まで落とし、ロックダウンを確定させる。固定と次のミノの出現は、`lock_system` が行う。
-/// 落としたミノを `HardDropped` で知らせる。
 /// ハードドロップキーが押されたときだけ実行する(`hard_drop_pressed`)。
 pub fn hard_drop_system(
-    mut dropped_messages: MessageWriter<HardDropped>,
     player: Single<(&Board, &mut ScoreBoard), Without<GameOver>>,
     mut minos: Query<&mut Mino>,
 ) {
@@ -113,10 +110,6 @@ pub fn hard_drop_system(
         return;
     };
     let (dropped, scored) = BevyPlacementService::hard_drop(*mino, board, *score_board);
-    dropped_messages.write(HardDropped {
-        from: *mino,
-        landed: dropped,
-    });
     mino.set_if_neq(dropped);
     score_board.set_if_neq(scored);
 }
