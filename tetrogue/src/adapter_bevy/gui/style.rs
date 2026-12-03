@@ -53,7 +53,7 @@ pub const HEADER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
 /// ゲームオーバーの覆いの色。
 pub const SHADE_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 /// 使用済みのホールドに掛ける明るさの倍率。
-pub const DIM: f32 = 0.35;
+pub const DIM: f32 = 0.6;
 
 /// 盤面(見える行だけ)の大きさ。
 pub fn board_size(config: &BoardConfig) -> Vec2 {
