@@ -1,0 +1,6 @@
+[package]
+name = "tetris_core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

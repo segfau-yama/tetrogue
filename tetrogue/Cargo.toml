@@ -1,25 +1,8 @@
 [package]
 name = "tetrogue"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 
 [dependencies]
-bevy = { version = "0.20.1", default-features = false, features = [
-    "std",
-    "keyboard",
-    "bevy_winit",
-    "x11",
-    "wayland",
-    "bevy_render",
-    "bevy_core_pipeline",
-    "bevy_camera",
-    "bevy_sprite_render",
-    "bevy_ui_render",
-    "default_font",
-    "png",
-    "serialize",
-] }
-num-complex = "0.4"
-rand = "0.9"
-serde = { version = "1", features = ["derive"] }
-toml = "0.9"
+tetris_core.workspace = true
+bevy.workspace = true
