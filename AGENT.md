@@ -487,7 +487,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 - **world と UI の位置合わせ:** UI の `Node` は、設計解像度と同じ大きさ(`Val::Px`)の箱を、画面の中央に置き、その中に、world の座標を左上原点に直して並べる。`ui_scale_system` が、ウィンドウ(論理サイズ)が設計解像度の何倍かの小さい方を `UiScale` に設定する。これは `AutoMin` の拡縮と同じなので、ウィンドウの大きさが変わっても、world と UI の位置はずれない。
 - **座標・寸法・色:** `style.rs` にある。演出の時間・色・強さも、ここで調整する。
 - **背景:** 黒の単色(`ClearColor`、`BACKGROUND`)。背景の画像は使わない。
-- **画像:** `Textures`(Resource)が `AssetServer` で `assets/gui/block.png` を読んで持つ(段階4.5で、`textures_setup_system` から、build の `init_resource`(`FromWorld`)に変えた)。
+- **画像:** `textures_setup_system` が `AssetServer`(なければ既定のハンドル)で `assets/gui/block.png` を読み、`Textures`(Resource)に持つ。`MinimalPlugins` のテストでも動く。
 - **枠とグリッド:** `Material2d`(`frame.wesl`)でなく、細い `Sprite` で作る(マス目の線 31 本、外枠 4 辺ずつ)。線と枠の太さ・色は `style.rs`。シェーダーより実装が少なく、枠が増えても同じ部品で済むため。角丸やぼかしが必要になったら、`4a05413` の `frame.wesl` を参考に `Material2d` にする。
 - **重なり(world の z):** 地 1 < グリッド・枠 2 < 固定ブロック 3 < ゴースト 4 < 残像 4.5 < 操作中のミノ 5 < 演出 6。HUD は UI で、最も手前。
 - **重なり:** UI は、world のスプライトの手前に描かれる。ミノを UI の下に隠さないため、枠の地は world の `Sprite` にし、UI は見出しの帯と文字だけにする。
@@ -655,7 +655,7 @@ game/core/
 ```text
 game/
   plugin.rs     game::Plugin(設定の Resource、Locked、Set の順序、カメラ、UiScale、各 Plugin を束ねる)
-  shared/       config.rs(BoardConfig・ControlConfig・HandlingConfig・EnemyConfig・BattleConfig。段階4・4.5で追加)、message.rs(Locked・LockResult・Attacked)、schedule.rs(Set・EnterSet・AppState・InRun。段階3の StartupSet は段階4で EnterSet に置き換えた)、layout.rs(画面の配置・フォントの差し替え)
+  shared/       config.rs(BoardConfig・ControlConfig・HandlingConfig)、message.rs(Locked・LockResult)、schedule.rs(Set・StartupSet。段階4で States もここに置く)、layout.rs(画面の配置)
   board/        component.rs(Defeated・Cell・Display・Textures・…)、system.rs(プレイヤー作成・ブロックアウト)、view.rs(盤面・敵の枠・敗北の覆い)、plugin.rs
   mino/         component.rs(Gravity・SoftDrop・Shift・LockDown・Ghost・Look)、system.rs(操作・重力・固定・ルールの値の追加)、view.rs(操作中のミノ・ゴースト)、plugin.rs
   next/         component.rs(NextVisible・NextPanel)、system.rs(補充・出現)、view.rs(NEXT の枠・Next のミノ)、plugin.rs
@@ -666,9 +666,10 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 
 - **描画は各関心事の `view.rs`、画面の配置は `shared/layout.rs`。** 見た目の定数は使う `view.rs` の先頭に置き、複数で使う値(セルの大きさ、z の順、枠の色、設計解像度)だけを `layout.rs` に置く。`mod.rs` は宣言だけで、Plugin は各フォルダの `plugin.rs` に置く。
 - **名前:** services の `GameOver`(判定の型)と区別するため、Bevy の Component は `Defeated`(`board/component.rs`)にした。
+- **(段階3当時の記録)** 以下の `setup_system`・`On<Add<Board>>` の observer・Startup の順序などは段階3当時のもの。現在の構成は、最新の段階(段階4.5)の節を見る。
 - **ルールの値の持ち方:** プレイヤーの Entity の Component。`Board`(幅・行数・隠し行)、`ScoreBoard`、`LockDown { count, time }`(出現するミノのロックダウン。古典ルールは 0)、`NextVisible`(画面に出す Next の数。古典ルールは 0。`NEXT_LEN` に切り詰める)。`board::system::setup_system` が作るのは `Board` と `ScoreBoard` だけ。ほかの値の初期値は、その値を持つ関心事の Plugin が、`Board` の追加を見る observer(`On<Add<Board>>`)で付ける(`mino`: `Gravity`・`Shift`・`SoftDrop`・`LockDown`、`next`: `NextVisible`)。`LockDown` のフィールドは private で、`LockDown::new` が「`count > 0` なら `time > 0`」を `assert!` で守る。`spawn_system` は、`RandomSpawn::next` が出したミノの `MinoState::Move` を、`LockDown` の値で作り直す(`timer` は `time` で始める)。カードやレリックは、この Component を書き換える。
 - **固定の流れの順序(Update):** `SpawnCheck`(ブロックアウト)→ `Operate`(`shift` → `rotate` → `hard_drop`)→ `OperateCheck` → `Fall`(`soft_drop` → `gravity`)→ `Lock`(接地の確認 → スピン → 固定 → ロックアウト → ライン消去 → `Locked`)→ `Next`(`fill_next` → `next`)→ `FallCheck`(ブロックアウト)→ `Render`(描画)。ロックダウンなしは、`Lock` で接地を確かめて、回数 0 のミノを固定することで実現する。空中のミノは固定しない。
-- **Startup の順序(段階3の記録。段階4.5で `Textures` は `FromWorld` の Resource になり、フォントとともに build で用意する。Startup に残るのはカメラだけ):** `Player`(プレイヤーの Entity)→ `Assets`(画像)→ `View`(カメラ、盤面、枠、HUD、ゴースト)。描画の Entity は、プレイヤーの `Board` のデータから作る。
+- **Startup の順序:** `Player`(プレイヤーの Entity)→ `Assets`(画像)→ `View`(カメラ、盤面、枠、HUD、ゴースト)。描画の Entity は、プレイヤーの `Board` のデータから作る。
 - **描画:** 持続する Entity を起動時に作り、状態が変わったときだけ更新する(`Changed`、`Look`)。world は `Sprite`、HUD は Bevy UI(`ui_node` で world の座標から置く)。背景は黒。設計解像度は 1920x1080(16:9)で、左半分が自分(盤面、HOLD・NEXT の枠、LEVEL・LINES・SCORE)、右半分が敵(いまは枠だけ)。HOLD の枠は、`hold/` を作る段階5まで作らない。NEXT の枠と Next のミノは、`NextVisible` が 0 の間は非表示。
 - **z の順(大きいほど手前):** 地 1 < グリッド・枠 2 < 固定ブロック・Next のミノ 3 < ゴースト 4 < 操作中のミノ 5。HUD と敗北の覆いは UI で、最も手前。
 - **`Locked`:** 固定のたびに1つ出る(ミノ、マス、消えた行、`LockResult`)。`LockResult::points` は、ドロップの点を含まない固定1回の得点。段階4のダメージは、`ScoreBoard` の `score()` の増分を読む(ドロップの点を含む)。`Locked` は、せり上がりの判定(ライン消去がなかったか)などに使う。
@@ -690,8 +691,9 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
   - 戦闘ごとに作り直すものは、`OnEnter(Battle)` で、プレイヤーの Entity へ insert して置き換える。`EnterSet::Player`: `Board`(`BoardSize` から作る)・`ScoreBoard`・`AttackQueue`・`CountedScore`、前の戦闘の `Defeated` を外す(remove。勝ちと敗北が同じ更新で重なると、勝ちを優先して `Defeated` が付いたまま次の階へ進むため、外さないとすぐ負けになる)。`EnterSet::Rule`: ルールの値から作る戦闘ごとの状態(`Gravity` のタイマー(`GravityInterval` から)・`Shift`・`SoftDrop`)。別の Entity(ミノ、敵、描画)は、`DespawnOnExit(Battle)` で消えて、`EnterSet::Player`・`EnterSet::View` で作り直される。`Messages<Attacked>` と `Messages<Locked>` は、戦闘の開始時に空にする。
 - **デバフ(段階5eで実装):** デバフの Component を、戦闘の開始時にプレイヤーに付け、戦闘の終了時に外す。ルールの値は書き換えず、Component を重ねるだけにする。デバフの Component は、影響を受ける関心事(`mino/`、`next/`、`board/`(盤面を隠すなど))に置き、付け外しは、上の層の `debuff/` で行う。
 - **`OnEnter(初期 State)` は `Startup` より先に動く。画面が読む Resource は、build で入れるか `FromWorld` にする。`Startup` には頼らない。** `Textures` は `FromWorld`(`AssetServer` が必要)、フォントは `Plugin::build` で `Assets<Font>` を差し替える。そのため、`MinimalPlugins` のテストは、`AssetPlugin` と `init_asset::<Image>()`・`init_asset::<Font>()` を足す(`fixtures::title_app`。画像やフォントの読み込みは起きない)。カメラは `Startup` に残す(どの `OnEnter` の system も読まず、UI の描画は最初のフレームまでにカメラを見つけるため)。
+- **型に置く関数の例外:** 型に置く関数は、コンストラクタとアクセサだけにする。例外は `Board::check_size`(盤面の大きさの検証を1か所にまとめるため。`Board::new`・`BoardSize::new`・`BoardConfig::parse` が使う)。
 - **3種類のデータの使い分け:**
-  - **toml(設定):** ビルド時に `include_str!` で埋め込む、変わらない基準値(`board.toml`・`control.toml`・`handling.toml`・`enemy.toml`・`battle.toml`)。`shared/config.rs` の Resource になる。読み込みで値を確かめる(`parse` が不正な値で panic する)。盤面の大きさは `core::models::board::check_size`(`Board::new`・`BoardSize::new` と共通)、敵は係数が0以下でないことと、`EnemyStats::check`(1階と最初のボスの階で HP が0にならない)を、起動時に確かめる。
+  - **toml(設定):** ビルド時に `include_str!` で埋め込む、変わらない基準値(`board.toml`・`control.toml`・`handling.toml`・`enemy.toml`・`battle.toml`)。`shared/config.rs` の Resource になる。読み込みで値を確かめる(`parse` が不正な値で panic する)。盤面の大きさは `Board::check_size`(`Board::new`・`BoardSize::new` と共通)、敵は係数が0以下でないことと、`EnemyStats::check`(1階と最初のボスの階で HP が0にならない)を、起動時に確かめる。
   - **保存データ(段階5a):** `save.toml`。ゴールドと永続のレリックを、実行時に読み書きする。
   - **Component:** 戦闘中やラン中に変わる値。初期値は toml から作る。
 

@@ -1,4 +1,4 @@
-use crate::game::core::models::board::{GARBAGE, check_size};
+use crate::game::core::models::board::{Board, GARBAGE};
 use crate::game::core::models::mino::{Index, MinoKind};
 use bevy::prelude::*;
 use num_complex::Complex;
@@ -21,7 +21,7 @@ pub struct BoardSize {
 impl BoardSize {
     /// ミノが出現できない値(幅が `MIN_WIDTH` 未満、表示行か隠し行が 0)は `assert!` で拒否する。
     pub fn new(width: usize, visible_rows: usize, hidden_rows: usize) -> Self {
-        check_size(width, visible_rows, hidden_rows);
+        Board::check_size(width, visible_rows, hidden_rows);
         Self {
             width,
             visible_rows,

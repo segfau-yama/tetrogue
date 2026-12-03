@@ -1,6 +1,6 @@
 use super::system::{
-    gravity_system, hard_drop_pressed, hard_drop_system, lock_system, rotate_system,
-    rule_setup_system, reset_system, shift_system, soft_drop_system,
+    gravity_system, hard_drop_pressed, hard_drop_system, lock_system, reset_system, rotate_system,
+    rule_setup_system, shift_system, soft_drop_system,
 };
 use super::view::{ghost_setup_system, ghost_system, mino_spawn_system, mino_system};
 use crate::game::shared::schedule::{AppState, EnterSet, Set};

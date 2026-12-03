@@ -68,9 +68,7 @@ fn battle_config_は相殺の基準を読む() {
 #[test]
 #[should_panic(expected = "盤面の幅")]
 fn board_config_は幅が小さすぎると読み込めない() {
-    BoardConfig::parse(
-        "width = 3\nvisible_rows = 20\nhidden_rows = 20\ngravity_seconds = 1.0",
-    );
+    BoardConfig::parse("width = 3\nvisible_rows = 20\nhidden_rows = 20\ngravity_seconds = 1.0");
 }
 
 #[test]

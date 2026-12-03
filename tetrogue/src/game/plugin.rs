@@ -1,4 +1,4 @@
-use super::board::component::{Player, Textures};
+use super::board::component::Player;
 use super::shared::config::{
     BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
 };
@@ -9,16 +9,15 @@ use super::{battle, board, enemy, mino, next, run, score, title};
 use bevy::prelude::*;
 
 /// ゲーム全体。設定の読み込み、メッセージ(`Locked`、`Attacked`)の登録、画面の State(`AppState`)と system の実行順の設定を行い、関心事ごとの Plugin を束ねる。
-/// 戦闘中の system(`Set` の各セット)は、`AppState::Battle` の間だけ動く。`StatesPlugin`(`DefaultPlugins` に含まれる)が必要。
+/// 戦闘中の system(`Set` の各セット)は、`AppState::Battle` の間だけ動く。
+/// 前提: `StatesPlugin`、`AssetServer`、`Assets<Font>`、`Assets<Image>` が先にあること(`DefaultPlugins` なら全部ある。`MinimalPlugins` のテストは、`StatesPlugin`・`AssetPlugin` と `init_asset::<Image>()`・`init_asset::<Font>()` を足す)。
 pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
-        // 画面が読む Resource とフォントは build で用意する(初期 State の `OnEnter` は `Startup` より先に動く)。
-        // `AssetServer` と、`Assets<Font>`・`Assets<Image>`(`DefaultPlugins`、テストでは `AssetPlugin` と `init_asset`)が必要。
+        // フォントは build で差し替える(初期 State の `OnEnter` は `Startup` より先に動く)。
         install_font(&mut app.world_mut().resource_mut::<Assets<Font>>());
-        app.init_resource::<Textures>()
-            .init_state::<AppState>()
+        app.init_state::<AppState>()
             .add_computed_state::<InRun>()
             .add_message::<Locked>()
             .add_message::<Attacked>()

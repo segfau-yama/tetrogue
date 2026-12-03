@@ -1,5 +1,5 @@
 //! 画面の配置の計算。設計解像度、左右の領域、盤面の位置と大きさ、枠の位置、セルの中心座標を求める式と、
-//! 複数の関心事の `view.rs` で使う値(セルの大きさ、重なりの順、枠の色)を置く。カメラ、`UiScale`、文字のフォント(`text_font`、`font_setup_system`)もここ。
+//! 複数の関心事の `view.rs` で使う値(セルの大きさ、重なりの順、枠の色)を置く。カメラ、`UiScale`、文字のフォント(`text_font`、`install_font`)もここ。
 //! world は、画面の中心が原点、x は右が正、y は上が正。UI(Bevy UI)も、同じ座標で `ui_node` に渡す。
 //! カメラは設計解像度が収まるように拡縮し、`UiScale` も同じ倍率にそろえるので、world と UI の位置は、ウィンドウの大きさによらずそろう。
 //! 画面は 16:9。左半分が自分の領域(被弾予定のゲージ、盤面、HOLD と NEXT の枠、統計、SCORE)、右半分が敵の領域。上端に、FLOOR の帯。
@@ -130,7 +130,7 @@ pub fn ui_scale_system(
     }
 }
 
-/// 文字の `TextFont`。フォントは、既定のフォントを日本語の Noto Sans JP に差し替えてあるので(`font_setup_system`)、大きさだけを決める。
+/// 文字の `TextFont`。フォントは、既定のフォントを日本語の Noto Sans JP に差し替えてあるので(`install_font`)、大きさだけを決める。
 pub fn text_font(size: f32) -> TextFont {
     TextFont::from_font_size(FontSize::Px(size))
 }

@@ -17,7 +17,7 @@ pub struct EnemyStats {
 }
 
 impl EnemyStats {
-    /// 設定から作る能力値が成り立つか(HP が0にならないか)を、1階と最初のボスの階で確かめる。成り立たなければ panic する。起動時に呼ぶ。
+    /// `EnemyConfig::parse` では確かめられないこと、つまり係数の組み合わせで、1階と最初のボスの階の HP が0にならないか(割合の端数で0になることがある)を確かめる。成り立たなければ panic する。起動時に呼ぶ。
     pub fn check(config: &EnemyConfig) {
         for (floor, boss) in [(1, false), (BOSS_EVERY, true)] {
             assert!(

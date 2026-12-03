@@ -1,6 +1,6 @@
+use super::component::EnemyStats;
 use super::system::{attack_system, enemy_spawn_system};
 use super::view::{attack_bar_system, health_system, panel_setup_system};
-use super::component::EnemyStats;
 use crate::game::shared::config::EnemyConfig;
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
@@ -11,6 +11,7 @@ pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
+        // `game::Plugin` が、`add_plugins` より前に `EnemyConfig` を入れている前提。
         EnemyStats::check(app.world().resource::<EnemyConfig>());
         app.add_systems(
             OnEnter(AppState::Battle),

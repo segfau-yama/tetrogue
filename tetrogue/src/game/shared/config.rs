@@ -1,4 +1,4 @@
-use crate::game::core::models::board::check_size;
+use crate::game::core::models::board::Board;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::Resource;
 use serde::Deserialize;
@@ -20,10 +20,10 @@ impl BoardConfig {
         Self::parse(include_str!("../../../config/board.toml"))
     }
 
-    /// toml の文字列から作る。盤面の大きさは `check_size`(`Board::new` と同じ)、重力の間隔は0より大きいことを確かめる。
+    /// toml の文字列から作る。盤面の大きさは `Board::check_size`(`Board::new` と同じ)、重力の間隔は0より大きいことを確かめる。
     pub fn parse(text: &str) -> Self {
         let config: Self = toml::from_str(text).expect("board.toml の形式が正しくない");
-        check_size(config.width, config.visible_rows, config.hidden_rows);
+        Board::check_size(config.width, config.visible_rows, config.hidden_rows);
         assert!(
             config.gravity_seconds.is_finite() && config.gravity_seconds > 0.0,
             "gravity_seconds は0より大きくする"

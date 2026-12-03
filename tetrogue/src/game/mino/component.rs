@@ -29,7 +29,10 @@ pub struct Gravity(Timer);
 impl Gravity {
     /// 重力の間隔から、繰り返しのタイマーを作る。
     pub fn new(interval: &GravityInterval) -> Self {
-        Self(Timer::from_seconds(interval.seconds(), TimerMode::Repeating))
+        Self(Timer::from_seconds(
+            interval.seconds(),
+            TimerMode::Repeating,
+        ))
     }
 
     /// 時間を進め、このtickで満了した回数を返す。

@@ -501,11 +501,7 @@ mod states {
         let mut app = battle_app(1);
         let timer_seconds = |app: &mut App| {
             let world = app.world_mut();
-            world
-                .query::<&Gravity>()
-                .single(world)
-                .unwrap()
-                .seconds()
+            world.query::<&Gravity>().single(world).unwrap().seconds()
         };
         assert_eq!(timer_seconds(&mut app), 1.0);
         insert_on_player(&mut app, GravityInterval::new(0.25));
