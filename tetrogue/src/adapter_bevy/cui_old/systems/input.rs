@@ -1,9 +1,9 @@
 use crate::adapter_bevy::cui_old::config::ControlConfig;
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiGameOver, CuiHold, CuiMino, CuiNext};
 use crate::adapter_bevy::cui_old::services::{CuiServices, finish_turn};
-use crate::tetris_core::models::mino::MinoService;
-use crate::tetris_core::services::hold::HoldService;
-use crate::tetris_core::services::placement::PlacementService;
+use crate::adapter_bevy::cui_old::legacy::traits::MinoService;
+use crate::adapter_bevy::cui_old::legacy::traits::HoldService;
+use crate::adapter_bevy::cui_old::legacy::traits::PlacementService;
 use bevy::app::AppExit;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;

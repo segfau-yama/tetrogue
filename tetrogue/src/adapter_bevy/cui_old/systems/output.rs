@@ -1,7 +1,7 @@
 use crate::adapter_bevy::cui_old::config::BoardConfig;
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiGameOver, CuiHold, CuiMino, CuiNext};
 use crate::adapter_bevy::cui_old::services::CuiServices;
-use crate::tetris_core::services::placement::PlacementService;
+use crate::adapter_bevy::cui_old::legacy::traits::PlacementService;
 use bevy::prelude::*;
 use std::io::{Write, stdout};
 

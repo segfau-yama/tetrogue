@@ -1,12 +1,12 @@
-use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
-use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
+use crate::adapter_bevy::cui_old::legacy::models::board::{Board, Cell};
+use crate::adapter_bevy::cui_old::legacy::models::hold::Hold;
+use crate::adapter_bevy::cui_old::legacy::models::mino::{Direction, Index, Mino, MinoKind};
+use crate::adapter_bevy::cui_old::legacy::models::next::Next;
 use crate::adapter_bevy::cui_old::models::{
     CuiBoard, CuiCell, CuiHold, CuiMino, CuiMinoKind, CuiNext,
 };
-use crate::tetris_core::models::board::BoardService;
-use crate::tetris_core::models::mino::MinoService;
+use crate::adapter_bevy::cui_old::legacy::traits::BoardService;
+use crate::adapter_bevy::cui_old::legacy::traits::MinoService;
 
 fn mino() -> Mino {
     Mino {

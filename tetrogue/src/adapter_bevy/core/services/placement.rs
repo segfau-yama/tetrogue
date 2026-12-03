@@ -1,27 +1,45 @@
-use crate::adapter_bevy::core::models::board::{Board, Cell};
+use super::BevyCollisionService;
+use crate::adapter_bevy::core::models::board::Board;
+use crate::adapter_bevy::core::models::complex::Complex;
 use crate::adapter_bevy::core::models::mino::{Index, Mino};
-use crate::tetris_core::models::mino::MinoService;
+use crate::adapter_bevy::core::models::score_board::ScoreBoard;
+use crate::tetris_core::models::board::BoardModel;
+use crate::tetris_core::models::mino::MinoModel;
+use crate::tetris_core::models::score_board::ScoreBoardModel;
+use crate::tetris_core::services::collision::CollisionService;
 use crate::tetris_core::services::placement::PlacementService;
 
-/// 盤面への置き方を判定する。状態は持たない。
+/// ミノの着地・固定・ライン消去を行う。状態は持たない。
 pub struct BevyPlacementService;
 
 impl PlacementService for BevyPlacementService {
-    type Board = Board;
     type Mino = Mino;
+    type Board = Board;
+    type ScoreBoard = ScoreBoard;
 
-    fn is_valid(board: &Board, mino: &Mino) -> bool {
-        mino.cells().into_iter().all(|index| {
-            // 負の座標は、usize に変換すると盤面の外の大きな値になる。
-            board
-                .cells
-                .get(index.i as usize)
-                .and_then(|line| line.get(index.j as usize))
-                == Some(&Cell::Empty)
-        })
+    fn ghost(mino: Mino, board: &Board) -> Mino {
+        let lowered = <Mino as MinoModel>::fall(mino);
+        if BevyCollisionService::check_collide(&lowered, board) {
+            mino
+        } else {
+            Self::ghost(lowered, board)
+        }
     }
 
-    fn lock(board: Board, mino: &Mino) -> Board {
+    fn hard_drop(mino: Mino, board: &Board, score_board: ScoreBoard) -> (Mino, ScoreBoard) {
+        let landed = Self::ghost(mino, board);
+        let cells = (landed.index.i - mino.index.i).max(0) as u32;
+        (
+            Mino { count: 0, ..landed },
+            <ScoreBoard as ScoreBoardModel>::add_hard_drop(score_board, cells),
+        )
+    }
+
+    /// 盤面の外にはみ出したセルは書き込まない。
+    fn lock(mino: &Mino, board: Board) -> Option<Board> {
+        if mino.count != 0 {
+            return None;
+        }
         let locked = mino.cells();
         let cells = board
             .cells
@@ -32,7 +50,7 @@ impl PlacementService for BevyPlacementService {
                     .zip(0..)
                     .map(|(old, j)| {
                         if locked.contains(&Index { i, j }) {
-                            Cell::Mino(mino.kind)
+                            Complex::real(mino.kind.id())
                         } else {
                             old
                         }
@@ -40,15 +58,25 @@ impl PlacementService for BevyPlacementService {
                     .collect()
             })
             .collect();
-        Board { cells, ..board }
+        Some(Board { cells, ..board })
     }
 
-    fn hard_drop(board: &Board, mino: Mino) -> Mino {
-        let lowered = mino.soft_drop();
-        if Self::is_valid(board, &lowered) {
-            Self::hard_drop(board, lowered)
-        } else {
-            mino
-        }
+    fn clear(board: Board, score_board: ScoreBoard, spin: bool) -> (Board, ScoreBoard) {
+        let lines = board
+            .cells
+            .iter()
+            .filter(|line| !line.contains(&Complex::ZERO))
+            .count() as u32;
+        let cleared = <Board as BoardModel>::clear_line(board);
+        let recorded = ScoreBoard {
+            last_lines: lines,
+            spin,
+            perfect_clear: <Board as BoardModel>::check_perfect_clear(&cleared),
+            ..score_board
+        };
+        (
+            cleared,
+            <ScoreBoard as ScoreBoardModel>::add_clear(recorded),
+        )
     }
 }

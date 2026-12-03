@@ -1,10 +1,10 @@
-use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::hold::Hold;
-use crate::adapter_bevy::core::models::next::Next;
+use crate::adapter_bevy::cui_old::legacy::models::board::Board;
+use crate::adapter_bevy::cui_old::legacy::models::hold::Hold;
+use crate::adapter_bevy::cui_old::legacy::models::next::Next;
 use crate::adapter_bevy::cui_old::config::BoardConfig;
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiGravity, CuiHold, CuiNext};
 use crate::adapter_bevy::cui_old::services::CuiServices;
-use crate::tetris_core::services::spawn::SpawnService;
+use crate::adapter_bevy::cui_old::legacy::traits::SpawnService;
 use bevy::prelude::*;
 
 /// 1人分の Entity を作り、`CuiBoard`・`CuiMino`・`CuiNext`・`CuiHold`・`CuiGravity` を付ける。

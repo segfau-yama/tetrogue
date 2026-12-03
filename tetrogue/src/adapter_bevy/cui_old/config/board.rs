@@ -1,4 +1,4 @@
-use crate::adapter_bevy::core::models::mino::MinoKind;
+use crate::adapter_bevy::cui_old::legacy::models::mino::MinoKind;
 use bevy::prelude::Resource;
 use serde::Deserialize;
 

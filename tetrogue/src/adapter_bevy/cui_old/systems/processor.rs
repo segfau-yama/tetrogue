@@ -1,11 +1,11 @@
-use crate::adapter_bevy::core::models::mino::MinoKind;
+use crate::adapter_bevy::cui_old::legacy::models::mino::MinoKind;
 use crate::adapter_bevy::cui_old::models::{
     CuiBoard, CuiGameOver, CuiGravity, CuiHold, CuiMino, CuiNext,
 };
 use crate::adapter_bevy::cui_old::services::{CuiServices, finish_turn};
-use crate::tetris_core::models::mino::MinoService;
-use crate::tetris_core::services::placement::PlacementService;
-use crate::tetris_core::services::spawn::SpawnService;
+use crate::adapter_bevy::cui_old::legacy::traits::MinoService;
+use crate::adapter_bevy::cui_old::legacy::traits::PlacementService;
+use crate::adapter_bevy::cui_old::legacy::traits::SpawnService;
 use bevy::prelude::*;
 
 /// タイマーが満了したら、操作中のミノを1マス落とす。落とせなければ `finish_turn` を呼ぶ。

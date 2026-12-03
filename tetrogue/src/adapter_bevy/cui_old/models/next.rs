@@ -1,5 +1,5 @@
 use super::mino::CuiMinoKind;
-use crate::adapter_bevy::core::models::next::Next;
+use crate::adapter_bevy::cui_old::legacy::models::next::Next;
 use bevy::prelude::Component;
 
 /// 次に出てくるミノの待ち行列。

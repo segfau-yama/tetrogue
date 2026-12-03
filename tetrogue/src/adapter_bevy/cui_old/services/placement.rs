@@ -1,7 +1,7 @@
 use super::CuiServices;
-use crate::adapter_bevy::core::services::BevyPlacementService;
+use crate::adapter_bevy::cui_old::legacy::services::BevyPlacementService;
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiMino};
-use crate::tetris_core::services::placement::PlacementService;
+use crate::adapter_bevy::cui_old::legacy::traits::PlacementService;
 
 impl PlacementService for CuiServices {
     type Board = CuiBoard;

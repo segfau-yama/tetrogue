@@ -1,7 +1,7 @@
 use super::CuiServices;
-use crate::adapter_bevy::core::services::BevySpawnService;
+use crate::adapter_bevy::cui_old::legacy::services::BevySpawnService;
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiMino, CuiNext};
-use crate::tetris_core::services::spawn::SpawnService;
+use crate::adapter_bevy::cui_old::legacy::traits::SpawnService;
 
 impl SpawnService for CuiServices {
     type Board = CuiBoard;

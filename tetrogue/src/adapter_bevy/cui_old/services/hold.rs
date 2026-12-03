@@ -1,7 +1,7 @@
 use super::CuiServices;
-use crate::adapter_bevy::core::services::BevyHoldService;
+use crate::adapter_bevy::cui_old::legacy::services::BevyHoldService;
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiHold, CuiMino, CuiNext};
-use crate::tetris_core::services::hold::HoldService;
+use crate::adapter_bevy::cui_old::legacy::traits::HoldService;
 
 impl HoldService for CuiServices {
     type Board = CuiBoard;

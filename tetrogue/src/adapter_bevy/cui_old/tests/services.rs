@@ -1,14 +1,14 @@
 use super::fixtures::{board, board_with_bottom_six, bottom_i, next, spawned};
-use crate::adapter_bevy::core::models::hold::Hold;
-use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::core::services::{
+use crate::adapter_bevy::cui_old::legacy::models::hold::Hold;
+use crate::adapter_bevy::cui_old::legacy::models::mino::{Index, Mino, MinoKind};
+use crate::adapter_bevy::cui_old::legacy::services::{
     BevyHoldService, BevyPlacementService, BevySpawnService,
 };
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiHold, CuiMino, CuiNext};
 use crate::adapter_bevy::cui_old::services::{CuiServices, finish_turn};
-use crate::tetris_core::services::hold::HoldService;
-use crate::tetris_core::services::placement::PlacementService;
-use crate::tetris_core::services::spawn::SpawnService;
+use crate::adapter_bevy::cui_old::legacy::traits::HoldService;
+use crate::adapter_bevy::cui_old::legacy::traits::PlacementService;
+use crate::adapter_bevy::cui_old::legacy::traits::SpawnService;
 
 // --- CuiServices ---
 

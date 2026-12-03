@@ -1,5 +1,5 @@
 use super::mino::CuiMinoKind;
-use crate::adapter_bevy::core::models::hold::Hold;
+use crate::adapter_bevy::cui_old::legacy::models::hold::Hold;
 use bevy::prelude::Component;
 use std::fmt;
 

@@ -1,7 +1,7 @@
-use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::hold::Hold;
-use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
+use crate::adapter_bevy::cui_old::legacy::models::board::{Board, Cell};
+use crate::adapter_bevy::cui_old::legacy::models::hold::Hold;
+use crate::adapter_bevy::cui_old::legacy::models::mino::{Direction, Index, Mino, MinoKind};
+use crate::adapter_bevy::cui_old::legacy::models::next::Next;
 use crate::adapter_bevy::cui_old::config::ControlConfig;
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiGameOver, CuiHold, CuiMino, CuiNext};
 use crate::adapter_bevy::cui_old::systems::{game_input_system, quit_input_system};

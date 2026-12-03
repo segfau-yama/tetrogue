@@ -1,6 +1,6 @@
 use super::mino::CuiMinoKind;
-use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::tetris_core::models::board::BoardService;
+use crate::adapter_bevy::cui_old::legacy::models::board::{Board, Cell};
+use crate::adapter_bevy::cui_old::legacy::traits::BoardService;
 use bevy::prelude::{Component, Deref};
 use std::fmt;
 

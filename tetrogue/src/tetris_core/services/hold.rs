@@ -1,20 +1,11 @@
-/// Board / Hold / Next / Mino にまたがるルール。1回のロックにつき1回だけホールドできる。
+/// ホールド。ミノは配列で持ち、状態(next / move / hold)で役割を分ける。
 pub trait HoldService {
-    type Board;
-    type Hold;
-    type Next;
-    type Mino;
+    type Minos;
 
-    /// 操作中のミノをホールドし、代わりのミノを盤面の出現位置に出す。
-    /// ホールド枠が空なら Next の先頭のミノを、あればホールド中のミノを出す。
-    /// 使用済みなら、受け取った値をそのまま返す。
-    /// ホールド枠と Next がどちらも空のときは呼ばない。
-    fn hold(
-        board: &Self::Board,
-        hold: Self::Hold,
-        next: Self::Next,
-        mino: Self::Mino,
-    ) -> (Self::Hold, Self::Next, Self::Mino);
-    /// ミノがロックされたときに、ホールドの使用済みを解除する。
-    fn unlock_hold(hold: Self::Hold) -> Self::Hold;
+    /// hold 状態のミノが lock されていなければ、move 状態のミノを hold 状態にして lock する。
+    /// すでに hold 状態のミノがあれば、そのミノを出現位置で move 状態にする。
+    /// lock されているときや、move 状態のミノがないときは、配列をそのまま返す。
+    fn hold(minos: Self::Minos) -> Self::Minos;
+    /// hold 状態のミノの lock を解除する。
+    fn unlock_hold(minos: Self::Minos) -> Self::Minos;
 }

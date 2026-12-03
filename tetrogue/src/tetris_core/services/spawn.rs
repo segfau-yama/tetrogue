@@ -1,12 +1,11 @@
-/// Board / Next / Mino にまたがるルール(ミノの供給)。
+/// ミノの供給。ミノは配列で持ち、状態(next / move / hold)で役割を分ける。
 pub trait SpawnService {
-    type Board;
-    type Next;
-    type Mino;
+    type Minos;
 
-    /// 7種を1巡分、順番をシャッフルして Next の末尾に追加する。
-    fn fill_next(next: Self::Next) -> Self::Next;
-    /// Next の先頭のミノを、盤面の出現位置に出す。Next が空のときは呼ばない。
-    /// 戻り値は (先頭を除いた Next, 出したミノ)。
-    fn spawn(board: &Self::Board, next: Self::Next) -> (Self::Next, Self::Mino);
+    /// 7種のミノを、順番をシャッフルして、next 状態の配列で返す。
+    fn seven_bag() -> Self::Minos;
+    /// next 状態のミノの数が表示数より少なければ、`seven_bag` で補充した配列を返す。
+    fn fill_next(minos: Self::Minos) -> Self::Minos;
+    /// move 状態のミノがなければ、next 状態のうちカウントが 0 のミノを、出現位置で move 状態にする。
+    fn next(minos: Self::Minos) -> Self::Minos;
 }

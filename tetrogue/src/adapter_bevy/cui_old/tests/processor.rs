@@ -1,8 +1,8 @@
 use super::fixtures::{board, board_with_bottom_six, bottom_i, config, next, spawned};
-use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::hold::Hold;
-use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
+use crate::adapter_bevy::cui_old::legacy::models::board::Board;
+use crate::adapter_bevy::cui_old::legacy::models::hold::Hold;
+use crate::adapter_bevy::cui_old::legacy::models::mino::{Index, Mino, MinoKind};
+use crate::adapter_bevy::cui_old::legacy::models::next::Next;
 use crate::adapter_bevy::cui_old::models::{
     CuiBoard, CuiGameOver, CuiGravity, CuiHold, CuiMino, CuiNext,
 };

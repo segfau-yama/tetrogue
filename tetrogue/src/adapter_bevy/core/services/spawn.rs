@@ -1,33 +1,61 @@
-use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::core::models::next::Next;
+use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_RESETS, Mino, MinoKind, MinoState};
 use crate::tetris_core::services::spawn::SpawnService;
 use rand::seq::IndexedRandom;
 
-/// ミノの出現と Next の補充を行う。状態は持たない。
+/// next 状態のミノを、この数以上に保つ(表示数)。
+pub const NEXT_LEN: usize = 7;
+
+/// ミノの出現と、next 状態のミノの補充を行う。状態は持たない。
 pub struct BevySpawnService;
 
 impl SpawnService for BevySpawnService {
-    type Board = Board;
-    type Next = Next;
-    type Mino = Mino;
+    type Minos = Vec<Mino>;
 
-    fn fill_next(next: Next) -> Next {
-        // 7種から7個を重複なしで選ぶ。選ばれる順番もランダムになる。
-        let kinds = MinoKind::ALL.choose_multiple(&mut rand::rng(), MinoKind::ALL.len());
-        Next(next.0.into_iter().chain(kinds.copied()).collect())
+    /// `rand` の `choose_multiple` で、7種から7個を重複なしで選ぶ。選ばれる順番もランダムになる。
+    /// カウントは 0 から順に振る。
+    fn seven_bag() -> Vec<Mino> {
+        MinoKind::ALL
+            .choose_multiple(&mut rand::rng(), MinoKind::ALL.len())
+            .zip(0..)
+            .map(|(&kind, count)| Mino::spawned(kind, MinoState::Next, count))
+            .collect()
     }
 
-    fn spawn(board: &Board, next: Next) -> (Next, Mino) {
-        let (&kind, rest) = next
-            .0
-            .split_first()
-            .expect("Next が空。先に fill_next で補充する");
-        // 形の行列を盤面の中央に置き、上端を隠し行の最下段に合わせる。
-        let index = Index {
-            i: board.hidden_rows as i32 - 1,
-            j: (board.width as i32 - kind.shape().len() as i32) / 2,
-        };
-        (Next(rest.to_vec()), Mino::new(kind, index))
+    /// 補充したミノのカウントは、いまある next 状態のミノの数から続ける。
+    fn fill_next(minos: Vec<Mino>) -> Vec<Mino> {
+        let waiting = minos
+            .iter()
+            .filter(|mino| mino.state == MinoState::Next)
+            .count();
+        if waiting >= NEXT_LEN {
+            return minos;
+        }
+        let bag = Self::seven_bag().into_iter().map(|mino| Mino {
+            count: mino.count + waiting as u32,
+            ..mino
+        });
+        minos.into_iter().chain(bag).collect()
+    }
+
+    /// 出したあと、残りの next 状態のミノのカウントを 1 減らす。
+    fn next(minos: Vec<Mino>) -> Vec<Mino> {
+        let has_move = minos.iter().any(|mino| mino.state == MinoState::Move);
+        let has_head = minos
+            .iter()
+            .any(|mino| mino.state == MinoState::Next && mino.count == 0);
+        if has_move || !has_head {
+            return minos;
+        }
+        minos
+            .into_iter()
+            .map(|mino| match (mino.state, mino.count) {
+                (MinoState::Next, 0) => Mino::spawned(mino.kind, MinoState::Move, LOCK_DOWN_RESETS),
+                (MinoState::Next, count) => Mino {
+                    count: count - 1,
+                    ..mino
+                },
+                _ => mino,
+            })
+            .collect()
     }
 }

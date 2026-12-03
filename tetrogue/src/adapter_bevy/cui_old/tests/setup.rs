@@ -1,6 +1,6 @@
 use super::fixtures::{board, config, spawned};
-use crate::adapter_bevy::core::models::hold::Hold;
-use crate::adapter_bevy::core::models::mino::MinoKind;
+use crate::adapter_bevy::cui_old::legacy::models::hold::Hold;
+use crate::adapter_bevy::cui_old::legacy::models::mino::MinoKind;
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiGravity, CuiHold, CuiMino, CuiNext};
 use crate::adapter_bevy::cui_old::systems::setup_system;
 use bevy::ecs::system::RunSystemOnce;

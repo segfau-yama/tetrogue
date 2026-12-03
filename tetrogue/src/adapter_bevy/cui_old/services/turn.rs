@@ -1,9 +1,9 @@
 use super::CuiServices;
 use crate::adapter_bevy::cui_old::models::{CuiBoard, CuiHold, CuiMino, CuiNext};
-use crate::tetris_core::models::board::BoardService;
-use crate::tetris_core::services::hold::HoldService;
-use crate::tetris_core::services::placement::PlacementService;
-use crate::tetris_core::services::spawn::SpawnService;
+use crate::adapter_bevy::cui_old::legacy::traits::BoardService;
+use crate::adapter_bevy::cui_old::legacy::traits::HoldService;
+use crate::adapter_bevy::cui_old::legacy::traits::PlacementService;
+use crate::adapter_bevy::cui_old::legacy::traits::SpawnService;
 
 /// 操作中のミノを固定し、次のミノを出すまでを続けて行う。
 /// 順番は、固定、ライン消去、ホールドの解除、次のミノの出現。

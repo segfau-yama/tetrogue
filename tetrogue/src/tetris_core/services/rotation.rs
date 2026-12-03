@@ -1,13 +1,11 @@
-/// Board と Mino にまたがる回転のルール。壁蹴りをするかは実装による。
-/// どのメソッドも、回転できなければ、受け取ったミノをそのまま返す。
+/// 盤面を見る回転のルール。
 pub trait RotationService {
-    type Board;
     type Mino;
+    type Board;
 
-    /// 時計回りに回転する。
-    fn rotate_cw(board: &Self::Board, mino: Self::Mino) -> Self::Mino;
-    /// 反時計回りに回転する。
-    fn rotate_ccw(board: &Self::Board, mino: Self::Mino) -> Self::Mino;
-    /// 180度回転する。
-    fn rotate_half(board: &Self::Board, mino: Self::Mino) -> Self::Mino;
+    /// `MinoModel::rotate_cw` / `rotate_ccw` で回転したミノを受け取る。
+    /// 回転後に盤面と接触するなら、補正位置を順に試し、最初に接触しなかったミノを返す。
+    /// 回転後にそのまま接触しないなら、受け取ったミノをそのまま返す。
+    /// どの位置でも接触するときは、受け取ったミノをそのまま返すので、呼び出し側が接触を確かめて捨てる。
+    fn super_rotation(mino: Self::Mino, board: &Self::Board) -> Self::Mino;
 }

@@ -1,8 +1,9 @@
-use super::{BevyNormalRotationService, BevyPlacementService};
+use super::normal_rotation::rotate_or_keep;
+use super::{BevyCollisionService, BevyNormalRotationService};
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
-use crate::tetris_core::models::mino::MinoService;
-use crate::tetris_core::services::placement::PlacementService;
+use crate::tetris_core::models::mino::MinoModel;
+use crate::tetris_core::services::collision::CollisionService;
 use crate::tetris_core::services::rotation::RotationService;
 
 /// SRS の壁蹴りの候補。回転前→回転後の向きごとに、(x, y) を順に試す。
@@ -32,38 +33,47 @@ fn kicks(kind: MinoKind, from: Direction, to: Direction) -> &'static [(i32, i32)
     }
 }
 
-/// 回転済みのミノを候補の順にずらし、最初に置けたものを返す。どれも置けなければ `mino` を返す。
-fn kick(board: &Board, mino: Mino, rotated: Mino) -> Mino {
-    kicks(mino.kind, mino.direction, rotated.direction)
-        .iter()
-        .map(|&(dx, dy)| Mino {
-            index: Index {
-                i: rotated.index.i - dy,
-                j: rotated.index.j + dx,
-            },
-            ..rotated
-        })
-        .find(|candidate| BevyPlacementService::is_valid(board, candidate))
-        .unwrap_or(mino)
-}
-
 /// SRS の回転。壁蹴りの候補を順に試す。状態は持たない。
 pub struct BevySuperRotationService;
 
 impl RotationService for BevySuperRotationService {
-    type Board = Board;
     type Mino = Mino;
+    type Board = Board;
 
-    fn rotate_cw(board: &Board, mino: Mino) -> Mino {
-        kick(board, mino, MinoService::rotate_cw(mino))
+    /// 回転前の向きは、ミノが記録している(`last_rotation`)。回転の記録がなければ、そのまま返す。
+    fn super_rotation(mino: Mino, board: &Board) -> Mino {
+        let Some(from) = mino.last_rotation else {
+            return mino;
+        };
+        kicks(mino.kind, from, mino.direction)
+            .iter()
+            .map(|&(dx, dy)| Mino {
+                index: Index {
+                    i: mino.index.i - dy,
+                    j: mino.index.j + dx,
+                },
+                ..mino
+            })
+            .find(|candidate| !BevyCollisionService::check_collide(candidate, board))
+            .unwrap_or(mino)
+    }
+}
+
+impl BevySuperRotationService {
+    /// 時計回りに回し、壁蹴りを試す。回転できなければ、受け取ったミノをそのまま返す。
+    pub fn rotate_cw(board: &Board, mino: Mino) -> Mino {
+        let rotated = Self::super_rotation(<Mino as MinoModel>::rotate_cw(mino), board);
+        rotate_or_keep(board, mino, rotated)
     }
 
-    fn rotate_ccw(board: &Board, mino: Mino) -> Mino {
-        kick(board, mino, MinoService::rotate_ccw(mino))
+    /// 反時計回りに回し、壁蹴りを試す。回転できなければ、受け取ったミノをそのまま返す。
+    pub fn rotate_ccw(board: &Board, mino: Mino) -> Mino {
+        let rotated = Self::super_rotation(<Mino as MinoModel>::rotate_ccw(mino), board);
+        rotate_or_keep(board, mino, rotated)
     }
 
     /// 180度回転の壁蹴りはないので、通常の回転と同じにする。
-    fn rotate_half(board: &Board, mino: Mino) -> Mino {
+    pub fn rotate_half(board: &Board, mino: Mino) -> Mino {
         BevyNormalRotationService::rotate_half(board, mino)
     }
 }

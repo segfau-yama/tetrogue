@@ -27,17 +27,21 @@ tetrogue/src/
 ├─ main.rs
 ├─ tetris_core/
 │  ├─ models/
-│  │  ├─ mino.rs          MinoService
-│  │  └─ board.rs         BoardService
+│  │  ├─ mino.rs          MinoModel
+│  │  ├─ board.rs         BoardModel
+│  │  └─ score_board.rs   ScoreBoardModel
 │  └─ services/
+│     ├─ collision.rs     CollisionService
 │     ├─ placement.rs     PlacementService
+│     ├─ rotation.rs      RotationService
 │     ├─ spawn.rs         SpawnService
 │     ├─ hold.rs          HoldService
-│     └─ rotation.rs      RotationService
+│     ├─ spin.rs          SpinService
+│     └─ game_over.rs     GameOverService
 └─ adapter_bevy/
    ├─ core/
-   │  ├─ models/          Mino, Board, Next, Hold
-   │  ├─ services/        BevyPlacementService、BevySpawnService、BevyHoldService、BevyNormalRotationService、BevySuperRotationService(SRS)
+   │  ├─ models/          Complex, Mino, Board, ScoreBoard
+   │  ├─ services/        BevyCollisionService、BevyPlacementService、BevySuperRotationService(SRS)、BevyNormalRotationService、BevySpawnService、BevyHoldService、BevySpinService、BevyGameOverService
    │  └─ tests/
    ├─ cui_new/
    │  ├─ plugin.rs        CuiPlugin(設定の登録と、`CuiSet` による system の実行順)
@@ -50,7 +54,7 @@ tetrogue/src/
    │  │  ├─ output.rs     画面表示
    │  │  └─ setup.rs      起動時の初期化
    │  └─ tests/
-   └─ cui_old/            古いルールの CUI。比較用。構成は cui_new と同じ
+   └─ cui_old/            古いルールの CUI。比較用。構成は cui_new と同じ。旧 core と旧トレイトの写しを `legacy/` に持つ
 ```
 
 `mod.rs` は省略している。
@@ -59,22 +63,22 @@ tetrogue/src/
 
 ### 置き場所
 
-- **1つのモデルで完結する動き**は、`tetris_core/models` のトレイトに置く(例: ミノの移動、ライン消去)。
-- **複数のモデルが関わる処理**は、`tetris_core/services` のトレイトに置く。Next や Hold のように、状態の違うミノ同士が関わる処理も含む。
-- **固有の動きがないモデル**(Next / Hold)には、モデルのトレイトを作らない。型はアダプタで定義し、services の関連型に指定する。
+- **1つのモデルで完結する動き**は、`tetris_core/models` のトレイトに置く(例: ミノの移動、ライン消去、得点の加算)。
+- **複数のモデルが関わる処理**は、`tetris_core/services` のトレイトに置く(例: 衝突判定、ホールド、スピンの判定)。
+- **Next / Hold** は、専用の型を作らない。ミノを状態(next / move / hold)で分け、ミノの配列で持つ。`SpawnService` と `HoldService` が配列を受け取って返す。
 - **Bevy の system**は、画面ごとの `systems/` に置く。`services/` には、トレイトの実装と、複数の service をまとめた関数(`finish_turn`)だけを置く。
 - **struct・列挙型・実装**は、アダプタに置く。値を作る関数(例: `Board::new`)や、値を求めるメソッド(例: `Mino::cells`)は、アダプタの型に直接実装する。
 
 ### トレイト
 
 - トレイトには宣言だけを書き、既定メソッドで実装しない。
-- **models のトレイト:** 状態を変えるメソッドは、`self` だけを受け取って `Self` を返す。引数で動作を切り替えず、操作ごとにメソッドを分ける。関連型は使わない。
-- **services のトレイト:** 使うモデルを関連型(`type`)で宣言し、モデルごとに引数で受け取る。`self` は受け取らない。
-  - 変更するモデルは値で受け取り、変更後の値を返す。複数あるときはタプルで返す。
-  - 読むだけのモデルは参照で受け取る。
-- どちらのトレイトでも、元の値は書き換えない。
-- services のトレイト同士は継承させず、使う側で `T: PlacementService + SpawnService + HoldService` のように組み合わせる。
-- 各トレイトの関連型は独立している。ジェネリックな処理で `Board` などの型を揃える必要があれば、使う側の `where` 句で指定する。
+- どのトレイトも、使うデータを関連型(`type`)で宣言し、`self` は受け取らない。実装する型は、アダプタの状態を持たない型(`BevyPlacementService` など)か、モデルそのもの(`Mino`、`Board`、`ScoreBoard`)。
+  - 変更するデータは値で受け取り、変更後の値を返す。複数あるときはタプルで返す。
+  - 読むだけのデータや、判定(`check_*`)に使うデータは、参照で受け取る。
+  - 引数で動作を切り替えず、操作ごとにメソッドを分ける。
+- どのトレイトでも、元の値は書き換えない。
+- トレイト同士は継承させず(スーパートレイトにしない)、他のトレイトの機能が必要なときは、具象側で組み合わせる(例: `BevyPlacementService` が `BevyCollisionService` を使う)。使う側は `T: PlacementService + SpawnService + HoldService` のように組み合わせる。
+- 各トレイトの関連型は独立している。ジェネリックな処理で型を揃える必要があれば、使う側の `where` 句で指定する。
 
 ### モジュール結合度
 
@@ -101,41 +105,52 @@ tetrogue/src/
 
 ## 4. `tetris_core` の契約
 
-### MinoService
+どのメソッドも、データを受け取り、変換したデータを返す(判定は `bool`)。衝突判定は models に含めず、`CollisionService::check_collide` で行う。
 
-| メソッド | 動作 |
-| --- | --- |
-| `shift_left` / `shift_right` | 左右に1マス移動する |
-| `rotate_cw` / `rotate_ccw` / `rotate_half` | 時計回り / 反時計回りに90度、または180度回転する |
-| `soft_drop` | 1マス下げる |
+### models
 
-衝突判定と壁蹴りは含まない。呼び出し側は、動かした後のミノを `PlacementService::is_valid` で確かめ、置けなければ元のミノを使う。盤面を見て回転するときは、`RotationService` を使う。
+| トレイト | メソッド | 動作 |
+| --- | --- | --- |
+| `MinoModel`(`type Mino`) | `left_shift` / `right_shift` | 左右に1マス動かす。回転の記録を解除する |
+| | `soft_drop` / `fall` | 1マス下げる(操作 / 重力)。回転の記録を解除する |
+| | `rotate_cw` / `rotate_ccw` | 90度回転する(補正位置は試さない)。直前の操作が回転だったことを記録する |
+| | `lock_down` | ロックダウンを確定させる(`count` を 0 にする) |
+| | `reset_lock_down` | 接地中の移動・回転で、やり直しを1回使う(`count` を 1 減らす。0 なら 0 のまま) |
+| `BoardModel`(`type Board`) | `add_line` | せり上がり。最下段に1マス空いた行を足して、全体を1行上げる。押し出された最上段にブロックがあれば、上端を超えたことを記録する |
+| | `clear_line` | 揃った行を消して詰める |
+| | `check_top_out` | せり上がりで、ブロックが盤面の上端を超えたか |
+| | `check_perfect_clear` | 盤面にブロックが残っていないか |
+| `ScoreBoardModel`(`type ScoreBoard`) | `add_clear` | 得点板に記録した直前の消去ライン数・スピン・パーフェクトクリアから、得点・消去ライン数の合計・コンボ・Back-to-Back を更新する |
+| | `add_soft_drop` | 1セルにつき1点を加算する |
+| | `add_hard_drop` | 落下したセル数を受け取り、1セルにつき2点を加算する |
+| | `fall_interval` | レベルから落下間隔(`Duration`)を返す |
 
-### BoardService
-
-| メソッド | 動作 |
-| --- | --- |
-| `clear_lines` | 揃った行を消して詰める |
+得点板は、得点・消去ライン数の合計・コンボ・Back-to-Back・直前の消去ライン数・スピン・パーフェクトクリアを持つ。レベルは、消去ライン数の合計から求める。
 
 ### services
 
-| トレイト | メソッド | 変更して返すモデル | 動作 |
-| --- | --- | --- | --- |
-| `PlacementService` | `is_valid` | なし(`bool` を返す) | ミノが盤面内に収まり、固定済みブロックと重ならないかを返す |
-| | `lock` | Board | ミノを盤面に固定する |
-| | `hard_drop` | Mino | ミノを着地するまで落とす。盤面には固定しない |
-| `SpawnService` | `fill_next` | Next | 7種を1つずつ、ランダムな順番で Next の末尾に追加する |
-| | `spawn` | Next、Mino | Next の先頭のミノを出現位置に出す |
-| `RotationService` | `rotate_cw` / `rotate_ccw` | Mino | 時計回り / 反時計回りに90度回転する。壁蹴りをするかは実装による。回転できなければ、受け取ったミノをそのまま返す |
-| | `rotate_half` | Mino | 180度回転する。回転できなければ、受け取ったミノをそのまま返す |
-| `HoldService` | `hold` | Hold、Next、Mino | 操作中のミノをホールドし、代わりのミノを出す。ホールド枠が空なら Next から出す。使用済みなら何も変えない |
-| | `unlock_hold` | Hold | 再びホールドできるようにする。ミノを固定した後に呼ぶ |
+| トレイト | メソッド | 動作 |
+| --- | --- | --- |
+| `CollisionService` | `check_collide` | ミノと盤面の接触・重複を判定する |
+| `PlacementService` | `ghost` | 着地位置のミノを返す |
+| | `hard_drop` | 着地位置に動かし、`count` を 0 にしたミノと、`add_hard_drop` で更新した得点板を返す |
+| | `lock` | `count` が 0 のとき、盤面にミノを固定した盤面を返す。固定しないときは `None` |
+| | `clear` | ライン消去した盤面と、消去ライン数・スピン・パーフェクトクリアを記録して `add_clear` で更新した得点板を返す |
+| `RotationService` | `super_rotation` | 回転後のミノが接触するなら、補正位置を順に試したミノを返す |
+| `SpawnService` | `seven_bag` | 7種のミノを、シャッフルして next 状態の配列で返す |
+| | `fill_next` | next 状態のミノが表示数より少なければ、`seven_bag` で補充する |
+| | `next` | move 状態のミノがなければ、next 状態でカウントが 0 のミノを、出現位置で move 状態にする |
+| `HoldService` | `hold` | hold 状態のミノが lock されていなければ、move 状態のミノを hold 状態にして lock する。hold 状態のミノがあれば、そのミノを出現位置で move 状態にする。lock されているときは、配列をそのまま返す |
+| | `unlock_hold` | hold 状態のミノの lock を解除する |
+| `SpinService` | `check_spin` | 直前の操作が回転で、ミノが上下左右に動けないとき、スピンと判定する(Mini の区別なし。すべてのミノを同じに扱う) |
+| `GameOverService` | `check_block_out` | 出現したミノが盤面と重なるか |
+| | `check_lock_out` | 固定したミノのセルがすべて表示領域より上にあるか |
 
-呼び出し側は、次の条件を守る。
+### 固定の流れ
 
-- `lock` は、`is_valid` が真のときだけ呼ぶ。
-- `spawn` は、Next が空でないときだけ呼ぶ。
-- `hold` は、ホールド枠と Next がどちらも空のときには呼ばない。
+```text
+check_spin → lock(固定しないときはここで終了) → check_lock_out → clear → unlock_hold → fill_next → next → check_block_out
+```
 
 ## 5. 共有する具象(`adapter_bevy/core`)
 
@@ -143,16 +158,22 @@ tetrogue/src/
 
 | 型 | 内容 |
 | --- | --- |
-| `Mino` | `kind: MinoKind`、`index: Index`、`direction: Direction` |
+| `Complex` | 自前の小さな複素数 `re`、`im`。`+` で足せる。`is_overlapped` は、実部・虚部がともに 0 でないかを返す |
+| `Mino` | `kind: MinoKind`、`index: Index`、`direction: Direction`、`state: MinoState`、`count`、`locked`、`last_rotation`。`MinoModel` を実装する |
+| `MinoState` | `Next`(待ち行列。`count` は順番)、`Move`(操作中。`count` はロックダウンのやり直しの残り回数)、`Hold`(ホールド中。`locked` が真ならホールドできない) |
 | `Index` | 盤面上の座標。`i` は行(下が正)、`j` は列(右が正)。盤面の外も表せるように `i32` にする |
-| `Board` | マスの並び `cells`、幅 `width`、隠し行の数 `hidden_rows` |
-| `Cell` | `Empty`、`Mino(MinoKind)` |
-| `Next` | `Vec<MinoKind>`。先頭が次に出る |
-| `Hold` | ホールド中の種類 `kind` と、使用済みかを表す `used` |
+| `Board` | セルの並び `cells: Vec<Vec<Complex>>`、幅 `width`、隠し行の数 `hidden_rows`、上端を超えたか `overflowed`。`BoardModel` を実装する |
+| `Cell` | 表示用。`Empty`、`Mino(MinoKind)`、`Garbage`。`Board::cell` で得る。`Complex` と相互に変換できる |
+| `ScoreBoard` | `score`、`lines`、`combo`、`back_to_back`、`last_lines`、`spin`、`perfect_clear`。`level()` は消去ライン数の合計から求める。`ScoreBoardModel` を実装する |
 
 どの型も `Component` を derive しない。画面ごとに包んだ型を Component にする。
 
-Next は、ミノ1つごとに Entity を作らず、複数の `MinoKind` を1つにまとめて持つ。ホールド中のミノも、`Hold` に種類だけを持たせる。
+Next と Hold は、専用の型を持たない。`Vec<Mino>` を、状態で分けて持つ。
+
+### セルの表現
+
+- Board のセルは実数(`im` が 0)、Mino のセルは実部のない虚数(`re` が 0)で表す。0 は空き、0 以外はミノの種類(`MinoKind::id`、1〜7)。せり上がりのブロックは 8。
+- `BevyCollisionService::check_collide` は、Board のセルに Mino のセルを足し、実部・虚部がともに 0 でないセルがあれば、重なりと判定する。盤面の外(左右の壁、床、上端より上)は、ブロックがあるものとして扱う(`Board::at`)。
 
 ### ミノの形
 
@@ -165,9 +186,8 @@ Next は、ミノ1つごとに Entity を作らず、複数の `MinoKind` を1�
 
 - 行 0 が上端で、上から `hidden_rows` 行は画面に表示しない。
 - 空の盤面は `Board::new` で作る。
-- マスを読み書きするメソッドは作らない。`is_valid` や `lock` など、必要な処理の中で `cells` を直接使う。
 - `cells` を作り直すときは、すべての行の長さを `width` に揃える。
-- `lock` は、盤面の外にはみ出したマスを書き込まない。panic もしないので、呼ぶ前に `is_valid` で確かめる。
+- `lock` は、盤面の外にはみ出したマスを書き込まない。
 - 盤面には固定済みのブロックだけを書き込む。操作中のミノは書き込まない。
 
 ### services
@@ -176,26 +196,26 @@ Next は、ミノ1つごとに Entity を作らず、複数の `MinoKind` を1�
 
 | 型 | ファイル | 実装するトレイト |
 | --- | --- | --- |
+| `BevyCollisionService` | `collision.rs` | `CollisionService` |
 | `BevyPlacementService` | `placement.rs` | `PlacementService` |
+| `BevySuperRotationService` | `super_rotation.rs` | `RotationService`(SRS) |
+| `BevyNormalRotationService` | `normal_rotation.rs` | なし(壁蹴りなしの回転。具象だけ) |
 | `BevySpawnService` | `spawn.rs` | `SpawnService` |
 | `BevyHoldService` | `hold.rs` | `HoldService` |
-| `BevyNormalRotationService` | `normal_rotation.rs` | `RotationService`(通常の回転) |
-| `BevySuperRotationService` | `super_rotation.rs` | `RotationService`(SRS) |
+| `BevySpinService` | `spin.rs` | `SpinService` |
+| `BevyGameOverService` | `game_over.rs` | `GameOverService` |
 
-置けるかどうかは、どの型も `BevyPlacementService::is_valid` で確かめる。どのトレイトにも `Board` などの関連型があり、`Self::Board` では曖昧になるので、実装には具体的な型名を書く。
-
-- **ミノの補充:** `fill_next` は、`rand` の `choose_multiple` で、7種から7個を重複なしで選ぶ。選ばれる順番もランダムになる。
-- **出現位置:** 北向きで出す。`i` は `hidden_rows - 1`、`j` は `(width - 行列の一辺) / 2` とする。隠し行が1行以上必要。
-- **出現時の衝突:** `spawn` と `hold` は、出現位置が空いているかを確認しない。呼び出し側が `is_valid` で確かめる。
-- **通常の回転:** `BevyNormalRotationService` が行う。壁蹴りはなく、3方向とも、その場で置けるときだけ回る。置けなければ、元のミノを返す。
-- **回転(SRS):** `BevySuperRotationService` が `super_rotation.rs` に実装する。壁蹴りの表も、このファイルに置く。
-  - `Direction` の North・East・South・West を、SRS の 0・R・2・L とする。
-  - `rotate_cw` と `rotate_ccw` は、先にその場で回転し、J・L・S・T・Z 用と I 用の壁蹴りの表の候補を順に試して、最初に置けた位置を返す。どれも置けなければ、元のミノを返す。
-  - O は壁蹴りをしない。
-  - `rotate_half` は、SRS に表がないので、`BevyNormalRotationService::rotate_half` を呼ぶ。
-- **ハードドロップ:** 1マスずつ `is_valid` で確かめながら下げる。`LockDown` の有無では判定しない。`Commands` による Component の付与はすぐに反映されず、同じ system 内のループでは着地を検知できないため。
+- **ミノの補充:** `seven_bag` は、`rand` の `choose_multiple` で、7種を重複なしでシャッフルする。`fill_next` は、next 状態のミノが `NEXT_LEN`(7)個より少ないときだけ補充する。カウントは、待ち行列の順番になる。
+- **出現位置:** 北向きで出す。`i` は `SPAWN_ROW`(隠し行 2 行の盤面の、隠し行の最下段)、`j` は幅 `SPAWN_BOARD_WIDTH`(10)の盤面の中央(`Mino::spawn_index`)。`SpawnService` の引数に盤面がないので、出現位置は盤面の大きさに合わせず、固定する。
+- **ロックダウン:** `Mino::count` は、やり直しの残り回数(最大 `LOCK_DOWN_RESETS`=15)。`count` が 0 のミノだけを、`lock` で固定できる。`hard_drop` は 0 にする。接地時間(ロック遅延)の計測は、アプリ側で行う。
+- **回転:** `MinoModel::rotate_cw` / `rotate_ccw` が、回転前の向きを `last_rotation` に記録する。`BevySuperRotationService::super_rotation` は、その向きと回転後の向きから、SRS の壁蹴りの表の候補を順に試す。どれも置けなければ、受け取ったミノをそのまま返すので、呼び出し側が接触を確かめて捨てる。`BevySuperRotationService::rotate_cw` / `rotate_ccw` / `rotate_half` と、`BevyNormalRotationService` の同名のメソッドは、この確認まで行い、回転できなければ元のミノを返す(具象だけの便利関数)。180度回転(`Mino::rotate_half`)は、SRS に表がないので、壁蹴りをしない。
+- **スピン:** `check_spin` は、`last_rotation` が記録されていて、ミノが左右・下・上のすべてに動けないときに真。T 以外のミノも、Mini の区別なしで、同じに扱う。
+- **得点:** 点数にレベルを掛ける。消去の表は、1〜4 ライン(100・300・500・800)、スピン(400・800・1200・1600)。Back-to-Back(4 ライン消去と、1 ライン以上を消したスピンが続くとき)は 1.5 倍、コンボは 1 回につき 50 点、パーフェクトクリアは 800・1200・1800・2000(Back-to-Back の 4 ライン消去は 3200)。
+- **落下間隔:** `fall_interval` は、ガイドラインの式 `(0.8 - (level - 1) * 0.007) ^ (level - 1)` 秒。レベルは 20 を上限とする。
 
 ## 6. CUI(`adapter_bevy/cui_new`)
+
+> 注意: この節と GUI は、新しい `tetris_core` / `adapter_bevy/core`(第4・5節)に未追従。追従する作業で更新する。
 
 キーは Bevy のウィンドウで受け取り、画面はターミナルに表示する。ウィンドウには何も描画しない。
 
@@ -352,9 +372,9 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 - `tetrogue/` で `cargo test` を実行する。
 - テストは実装ファイルに書かず、`core/tests/` か `cui_new/tests/` に書く。新しいファイルは `tests/mod.rs` に追加する。
 - `tests/` は、`core/mod.rs` と `cui_new/mod.rs` の `#[cfg(test)] mod tests;` から読み込む。このクレートはバイナリだけなので、Cargo の統合テスト(`tetrogue/tests/`)からは内部のモジュールを参照できない。
-- `core/tests/super_rotation.rs` には SRS の壁蹴りのテストを、`core/tests/normal_rotation.rs` には通常の回転のテストを書く。
+- `core/tests/` には、mino、board、score_board、placement(衝突・着地・固定・消去)、rotation(SRS と通常の回転)、spawn、hold、spin、game_over のテストを書く。
 - `cui_new/tests/` には、config、models、services、input(shift・quit・soft_drop)、lock_down、hold、rotate、hard_drop、processor、output、setup、shift、plugin(プラグイン全体の流れと実行条件)のテストを書く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
-- `cui_old/tests/` は、編集せずに残す。`cargo test` で実行される。
+- `cui_old/tests/` は、編集せずに残す。`cargo test` で実行される。`cui_old/legacy/` は、旧 core と旧トレイトの写しで、新しい core の設計には追従しない。
 - models と services は、Bevy の `World` を使わずにテストする。
 - system は、ウィンドウを開かず、`World` と `Schedule` でテストする。
 

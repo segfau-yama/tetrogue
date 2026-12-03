@@ -1,5 +1,5 @@
-use crate::adapter_bevy::core::models::mino::{Mino, MinoKind};
-use crate::tetris_core::models::mino::MinoService;
+use crate::adapter_bevy::cui_old::legacy::models::mino::{Mino, MinoKind};
+use crate::adapter_bevy::cui_old::legacy::traits::MinoService;
 use bevy::prelude::{Component, Deref};
 use std::fmt;
 
