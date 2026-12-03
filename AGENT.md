@@ -67,16 +67,7 @@ tetrogue/src/
    │  │  ├─ output.rs     描画の同期(毎フレーム、`Changed` などで必要なものだけ)。`board_system`・`spawn_system`・`mino_system`・`score_system`・`game_over_system`・`ui_scale_system`
    │  │  ├─ effects.rs    演出。`Locked` と `Smooth` の変化から、一時的な Entity を作る(`flash_system`・`line_system`・`particle_system`・`shake_system`・`result_system`・`trail_system`)。ゴースト(`ghost_system`)は、持続する Entity を更新する。ミノの表示名 `name`
    │  │  └─ animation.rs  汎用の Component を動かす(`smooth_system`・`velocity_system`・`scale_system`・`fade_system`・`lifetime_system`・`trauma_system`)
-   │  └─ tests/           output(Display、display_system、画面表示)、Plugin(`Display` が付くこと)
-   ├─ gui/
-   │  ├─ plugin.rs        Plugin(`core::Plugin` に、起動時の作成と、`Set::Sync`・`Set::Effect`・`Set::Animate` の system を加える)と、`gui::Set`
-   │  ├─ style.rs         寸法・位置・色・演出の時間と強さの定数(調整はここ)と、`Index` から world 座標を求める式
-   │  ├─ components/      描画の Entity に付ける、動きの汎用 Component。`Smooth`(目標の位置と大きさ)、`Lifetime`、`Fade`、`Scale`、`Velocity`、`Trauma`
-   │  ├─ systems/
-   │  │  ├─ output.rs     描画の同期。`Display`(見た目)、起動時の作成 `setup_system`、状態の反映(`board_system`・`spawn_system`・`mino_system`・`score_system`・`game_over_system`)、`ui_scale_system`
-   │  │  ├─ effects.rs    演出。`Locked` と `Smooth` の変化から、一時的な Entity を作る(`flash_system`・`line_system`・`particle_system`・`shake_system`・`result_system`・`trail_system`)。ゴースト(`ghost_system`)は、持続する Entity を更新する
-   │  │  └─ animation.rs  汎用の Component を動かす(`smooth_system`・`velocity_system`・`scale_system`・`fade_system`・`lifetime_system`・`trauma_system`)
-   │  └─ tests/           output(`Display`、起動時の Entity、セル、ミノの目標位置と見た目、得点、ゲームオーバー、`UiScale`)、animation(各 Component と system)、effects(ゴースト、各演出の生成、揺れ、結果の文字)、plugin(起動直後の Entity、持続、演出の生成と消滅)
+   │  └─ tests/           output(`Display`、起動時の Entity、セル、ミノの目標位置と見た目、得点、ゲームオーバー、`UiScale`)、animation(各 Component と system)、effects(ゴースト、各演出の生成、揺れ、結果の文字、表示名)、plugin(起動直後の Entity、持続、演出の生成と消滅)
    └─ cui_old/            古いルールの CUI。比較用。構成は cui_new と同じ。旧 core と旧トレイトの写しを `legacy/` に持つ
 ```
 
