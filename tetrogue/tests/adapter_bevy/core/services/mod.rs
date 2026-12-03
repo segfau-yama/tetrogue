@@ -1,9 +1,7 @@
-mod board;
+mod collision;
 mod game_over;
 mod hold;
-mod mino;
 mod placement;
 mod rotation;
-mod score_board;
 mod spawn;
 mod spin;

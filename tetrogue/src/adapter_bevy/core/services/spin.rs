@@ -1,6 +1,6 @@
 use super::BevyCollisionService;
 use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::mino::{Index, Mino};
+use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoState};
 use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::services::collision::CollisionService;
 use crate::tetris_core::services::spin::SpinService;
@@ -20,14 +20,19 @@ impl SpinService for BevySpinService {
             },
             ..*mino
         };
-        mino.is_rotated()
-            && [
-                <Mino as MinoModel>::left_shift(*mino),
-                <Mino as MinoModel>::right_shift(*mino),
-                <Mino as MinoModel>::soft_drop(*mino),
-                raised,
-            ]
-            .iter()
-            .all(|moved| BevyCollisionService::check_collide(moved, board))
+        matches!(
+            mino.state,
+            MinoState::Move {
+                last_rotation: Some(_),
+                ..
+            }
+        ) && [
+            <Mino as MinoModel>::left_shift(*mino),
+            <Mino as MinoModel>::right_shift(*mino),
+            <Mino as MinoModel>::soft_drop(*mino),
+            raised,
+        ]
+        .iter()
+        .all(|moved| BevyCollisionService::check_collide(moved, board))
     }
 }

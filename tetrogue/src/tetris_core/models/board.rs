@@ -5,11 +5,10 @@ pub trait BoardModel {
     type Board;
 
     /// せり上がり。最下段に、1マスだけ空いた行を足し、全体を1行上げる。
-    /// 押し出された最上段にブロックがあれば、盤面の上端を超えたことを記録する。
     fn add_line(board: Self::Board) -> Self::Board;
     /// 揃った行を消して詰める。
     fn clear_line(board: Self::Board) -> Self::Board;
-    /// せり上がりで、ブロックが盤面の上端を超えたか。
+    /// 盤面の最上段(行 0)にブロックがあるか。
     fn check_top_out(board: &Self::Board) -> bool;
     /// 盤面にブロックが1つも残っていないか。
     fn check_perfect_clear(board: &Self::Board) -> bool;

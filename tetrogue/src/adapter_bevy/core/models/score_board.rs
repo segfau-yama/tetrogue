@@ -19,41 +19,78 @@ const LINES_PER_LEVEL: u32 = 10;
 /// 落下間隔の式で使う、レベルの上限。
 const MAX_LEVEL: u32 = 20;
 
-/// 表の `lines` 番目。表より大きければ最後の値。
-fn table(points: &[u64], lines: u32) -> u64 {
-    points[(lines as usize).min(points.len() - 1)]
-}
-
 /// 得点板。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScoreBoard {
     /// 得点。加算は上限で止まる。
-    pub score: u64,
+    pub(in crate::adapter_bevy::core) score: u64,
     /// 消去ライン数の合計。
-    pub lines: u32,
+    pub(in crate::adapter_bevy::core) lines: u32,
     /// 消去が続いた回数。消去のない固定で 0 に戻る。REN はこれから 1 を引いた数。
-    pub combo: u32,
+    pub(in crate::adapter_bevy::core) combo: u32,
     /// 直前の消去までが Back-to-Back の対象で、途切れていないとき真。
-    pub back_to_back: bool,
+    pub(in crate::adapter_bevy::core) back_to_back: bool,
     /// 直前の固定で消したライン数。`add_clear` の前に記録する。
-    pub last_lines: u32,
+    pub(in crate::adapter_bevy::core) last_lines: u32,
     /// 直前の固定がスピンだったとき真。`add_clear` の前に記録する。
-    pub spin: bool,
+    pub(in crate::adapter_bevy::core) spin: bool,
     /// 直前の固定がパーフェクトクリアだったとき真。`add_clear` の前に記録する。
-    pub perfect_clear: bool,
+    pub(in crate::adapter_bevy::core) perfect_clear: bool,
 }
 
 impl ScoreBoard {
+    /// 値を指定して得点板を作る(テストや、途中の得点板の復元に使う)。
+    pub fn new(
+        score: u64,
+        lines: u32,
+        combo: u32,
+        back_to_back: bool,
+        last_lines: u32,
+        spin: bool,
+        perfect_clear: bool,
+    ) -> Self {
+        Self {
+            score,
+            lines,
+            combo,
+            back_to_back,
+            last_lines,
+            spin,
+            perfect_clear,
+        }
+    }
+
+    pub fn score(&self) -> u64 {
+        self.score
+    }
+
+    pub fn lines(&self) -> u32 {
+        self.lines
+    }
+
+    pub fn combo(&self) -> u32 {
+        self.combo
+    }
+
+    pub fn back_to_back(&self) -> bool {
+        self.back_to_back
+    }
+
+    pub fn last_lines(&self) -> u32 {
+        self.last_lines
+    }
+
+    pub fn spin(&self) -> bool {
+        self.spin
+    }
+
+    pub fn perfect_clear(&self) -> bool {
+        self.perfect_clear
+    }
+
     /// レベル。消去ライン数の合計から求める(1 から始まる)。
     pub fn level(&self) -> u32 {
         self.lines / LINES_PER_LEVEL + 1
-    }
-
-    fn added(self, points: u64) -> Self {
-        Self {
-            score: self.score.saturating_add(points),
-            ..self
-        }
     }
 }
 
@@ -72,17 +109,20 @@ impl ScoreBoardModel for ScoreBoard {
         } else {
             0
         };
+        // 表の `lines` 番目。表より大きければ最後の値。
         let base = if board.spin {
-            table(&SPIN_POINTS, lines)
+            SPIN_POINTS[(lines as usize).min(SPIN_POINTS.len() - 1)]
         } else {
-            table(&LINE_POINTS, lines)
+            LINE_POINTS[(lines as usize).min(LINE_POINTS.len() - 1)]
         };
         let line_points = if back_to_back { base + base / 2 } else { base };
         let combo_points = COMBO_POINTS.saturating_mul(combo.saturating_sub(1).into());
         let perfect_clear_points = match (board.perfect_clear && cleared, lines) {
             (false, _) => 0,
             (true, 4..) if back_to_back => PERFECT_CLEAR_B2B_QUAD_POINTS,
-            (true, lines) => table(&PERFECT_CLEAR_POINTS, lines - 1),
+            (true, lines) => {
+                PERFECT_CLEAR_POINTS[(lines as usize - 1).min(PERFECT_CLEAR_POINTS.len() - 1)]
+            }
         };
         let points = line_points
             .saturating_add(combo_points)
@@ -99,16 +139,25 @@ impl ScoreBoardModel for ScoreBoard {
             } else {
                 board.back_to_back
             },
-            ..board.added(points)
+            score: board.score.saturating_add(points),
+            ..board
         }
     }
 
     fn add_soft_drop(board: ScoreBoard) -> ScoreBoard {
-        board.added(SOFT_DROP_POINTS)
+        ScoreBoard {
+            score: board.score.saturating_add(SOFT_DROP_POINTS),
+            ..board
+        }
     }
 
     fn add_hard_drop(board: ScoreBoard, cells: u32) -> ScoreBoard {
-        board.added(HARD_DROP_POINTS.saturating_mul(cells.into()))
+        ScoreBoard {
+            score: board
+                .score
+                .saturating_add(HARD_DROP_POINTS.saturating_mul(cells.into())),
+            ..board
+        }
     }
 
     /// ガイドラインの式 `(0.8 - (level - 1) * 0.007) ^ (level - 1)` 秒。

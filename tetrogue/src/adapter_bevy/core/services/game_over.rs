@@ -18,6 +18,6 @@ impl GameOverService for BevyGameOverService {
     fn check_lock_out(mino: &Mino, board: &Board) -> bool {
         mino.cells()
             .iter()
-            .all(|index| index.i < board.hidden_rows as i32)
+            .all(|index| index.i < board.hidden_rows() as i32)
     }
 }

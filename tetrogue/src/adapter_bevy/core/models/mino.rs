@@ -1,5 +1,5 @@
-use super::complex::Complex;
 use crate::tetris_core::models::mino::MinoModel;
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MinoKind {
@@ -23,7 +23,7 @@ impl MinoKind {
         MinoKind::L,
     ];
 
-    /// 盤面・ミノのセルに使う、種類ごとの 1 以上の番号。
+    /// 盤面・ミノのセルに使う、種類ごとの 1 以上の番号(せり上がりのブロックは `GARBAGE`)。
     pub const fn id(self) -> i32 {
         match self {
             MinoKind::I => 1,
@@ -102,80 +102,126 @@ pub struct Index {
     pub j: i32,
 }
 
-/// ミノの状態。配列の中でのミノの役割を表す。
+/// ミノの状態。配列の中でのミノの役割と、その役割ごとのデータを表す。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MinoState {
-    /// 次に出てくるミノ。`count` は待ち行列の順番(0 が次)。
-    Next,
-    /// 操作中のミノ。`count` はロックダウン確定までの残り機会(やり直しの残り回数 + 1)。
-    Move,
-    /// ホールド中のミノ。`locked` が真の間は、ホールドできない。
-    Hold,
+    /// 次に出てくるミノ。
+    Next {
+        /// 待ち行列の順番(0 が次)。
+        count: u32,
+    },
+    /// 操作中のミノ。
+    Move {
+        /// ロックダウン確定までの残り機会(やり直しの残り回数 + 1)。
+        /// `LOCK_DOWN_COUNT` から始まり、やり直しごとに 1 減る。0 で確定し、固定できる。
+        count: u32,
+        /// 接地中のカウントダウン。`LOCK_DOWN_TIME` から始まり、0 になったら `count` を 0 にする。
+        timer: Duration,
+        /// 直前の操作が回転だったとき、回転する前の向き。回転以外の操作で `None` に戻る。
+        last_rotation: Option<Direction>,
+    },
+    /// ホールド中のミノ。
+    Hold {
+        /// 真の間は、ホールドできない。
+        locked: bool,
+    },
 }
 
-/// 出現位置の行。隠し行が 2 行の盤面で、行列の上端を隠し行の最下段に合わせる。
-pub const SPAWN_ROW: i32 = 1;
+/// 出現位置の行。隠し行が 20 行の盤面で、形の行列の上端を隠し行の最下段に合わせる。
+pub const SPAWN_ROW: i32 = 19;
 /// 出現位置を決める盤面の幅。
 pub const SPAWN_BOARD_WIDTH: i32 = 10;
 /// ロックダウンのやり直しの回数(Extended Placement)。
 pub const LOCK_DOWN_RESETS: u32 = 15;
 /// 操作中のミノの `count` の初期値。やり直しを使い切った後の、もう1回(固定の機会)を含む。
 pub const LOCK_DOWN_COUNT: u32 = LOCK_DOWN_RESETS + 1;
+/// 接地してから、ロックダウンが確定するまでの時間。操作でやり直す。
+pub const LOCK_DOWN_TIME: Duration = Duration::from_millis(500);
 
-/// ミノ。`index` は形状の左上の座標。セルは、実部のない虚数で表す。
+/// ミノ。`index` は形状の左上の座標。
+/// フィールドは core の中だけから見える。外からは、読み取り用のメソッドと `MinoModel` で扱う。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mino {
-    pub kind: MinoKind,
-    pub index: Index,
-    pub direction: Direction,
-    pub state: MinoState,
-    /// `Next` では待ち行列の順番、`Move` ではロックダウン確定までの残り機会(`LOCK_DOWN_COUNT` から始まり、やり直しごとに 1 減る。0 でロックダウン確定。やり直せる回数は、`count - 1`)。
-    pub count: u32,
-    /// `Hold` で、ホールドを禁止している(ロックされている)とき真。
-    pub locked: bool,
-    /// 直前の操作が回転だったとき、回転する前の向き。回転以外の操作で `None` に戻る。
-    pub last_rotation: Option<Direction>,
+    pub(in crate::adapter_bevy::core) kind: MinoKind,
+    pub(in crate::adapter_bevy::core) index: Index,
+    pub(in crate::adapter_bevy::core) direction: Direction,
+    pub(in crate::adapter_bevy::core) state: MinoState,
 }
 
 impl Mino {
-    /// 北向きの、操作中のミノを作る。
-    pub fn new(kind: MinoKind, index: Index) -> Self {
+    /// ミノを作る。
+    pub fn new(kind: MinoKind, index: Index, direction: Direction, state: MinoState) -> Self {
         Self {
             kind,
             index,
-            direction: Direction::North,
-            state: MinoState::Move,
-            count: LOCK_DOWN_COUNT,
-            locked: false,
-            last_rotation: None,
-        }
-    }
-
-    /// 出現位置(北向き)のミノを、`state` と `count` を指定して作る。
-    pub fn spawned(kind: MinoKind, state: MinoState, count: u32) -> Self {
-        Self {
+            direction,
             state,
-            count,
-            ..Self::new(kind, Self::spawn_index(kind))
         }
     }
 
-    /// 出現位置。形の行列を盤面(幅 `SPAWN_BOARD_WIDTH`)の中央に置き、上端を `SPAWN_ROW` に合わせる。
-    pub fn spawn_index(kind: MinoKind) -> Index {
-        Index {
-            i: SPAWN_ROW,
-            j: (SPAWN_BOARD_WIDTH - kind.shape().len() as i32) / 2,
+    pub fn kind(&self) -> MinoKind {
+        self.kind
+    }
+
+    pub fn index(&self) -> Index {
+        self.index
+    }
+
+    pub fn direction(&self) -> Direction {
+        self.direction
+    }
+
+    pub fn state(&self) -> MinoState {
+        self.state
+    }
+
+    /// 北向きのミノを、出現位置に `state` で作る。出現位置は、形の行列を幅 `SPAWN_BOARD_WIDTH` の盤面の中央に置き、
+    /// 上端を `SPAWN_ROW` に合わせる。`SpawnService` と `HoldService` が、状態を移すときに使う(2か所以上で使うので残す)。
+    pub(in crate::adapter_bevy::core) fn spawned(kind: MinoKind, state: MinoState) -> Self {
+        Self::new(
+            kind,
+            Index {
+                i: SPAWN_ROW,
+                j: (SPAWN_BOARD_WIDTH - kind.shape().len() as i32) / 2,
+            },
+            Direction::North,
+            state,
+        )
+    }
+
+    /// 位置を動かす。操作中のミノは、回転の記録を解除する(`left_shift` など4つが使う)。
+    fn shifted(self, di: i32, dj: i32) -> Self {
+        Self {
+            index: Index {
+                i: self.index.i + di,
+                j: self.index.j + dj,
+            },
+            state: match self.state {
+                MinoState::Move { count, timer, .. } => MinoState::Move {
+                    count,
+                    timer,
+                    last_rotation: None,
+                },
+                state => state,
+            },
+            ..self
         }
     }
 
-    /// 直前の操作が回転だったか。
-    pub fn is_rotated(&self) -> bool {
-        self.last_rotation.is_some()
-    }
-
-    /// ミノのセル(実部のない虚数)。
-    pub fn cell(&self) -> Complex {
-        Complex::imaginary(self.kind.id())
+    /// 向きを変える。操作中のミノは、回転前の向きを記録する(`rotate_cw` / `rotate_ccw` が使う)。
+    fn rotated(self, direction: Direction) -> Self {
+        Self {
+            direction,
+            state: match self.state {
+                MinoState::Move { count, timer, .. } => MinoState::Move {
+                    count,
+                    timer,
+                    last_rotation: Some(self.direction),
+                },
+                state => state,
+            },
+            ..self
+        }
     }
 
     /// ミノが占める盤面上の座標。
@@ -208,42 +254,6 @@ impl Mino {
             })
             .collect()
     }
-
-    /// ミノが占める最も低い行(`Index::i` の最大値)。
-    pub fn lowest_row(&self) -> i32 {
-        self.cells()
-            .iter()
-            .map(|cell| cell.i)
-            .max()
-            .unwrap_or(self.index.i)
-    }
-
-    /// 180度回転する(`MinoModel` にはない、具象だけの操作)。回転だったことを記録する。
-    pub fn rotate_half(self) -> Self {
-        Self {
-            last_rotation: Some(self.direction),
-            ..<Mino as MinoModel>::rotate_cw(<Mino as MinoModel>::rotate_cw(self))
-        }
-    }
-
-    fn shifted(self, di: i32, dj: i32) -> Self {
-        Self {
-            index: Index {
-                i: self.index.i + di,
-                j: self.index.j + dj,
-            },
-            last_rotation: None,
-            ..self
-        }
-    }
-
-    fn rotated(self, direction: Direction) -> Self {
-        Self {
-            last_rotation: Some(self.direction),
-            direction,
-            ..self
-        }
-    }
 }
 
 impl MinoModel for Mino {
@@ -266,33 +276,77 @@ impl MinoModel for Mino {
     }
 
     fn rotate_cw(mino: Mino) -> Mino {
-        let direction = match mino.direction {
+        mino.rotated(match mino.direction {
             Direction::North => Direction::East,
             Direction::East => Direction::South,
             Direction::South => Direction::West,
             Direction::West => Direction::North,
-        };
-        mino.rotated(direction)
+        })
     }
 
     fn rotate_ccw(mino: Mino) -> Mino {
-        let direction = match mino.direction {
+        mino.rotated(match mino.direction {
             Direction::North => Direction::West,
             Direction::East => Direction::North,
             Direction::South => Direction::East,
             Direction::West => Direction::South,
-        };
-        mino.rotated(direction)
+        })
     }
 
     fn lock_down(mino: Mino) -> Mino {
-        Mino { count: 0, ..mino }
+        match mino.state {
+            MinoState::Move {
+                timer,
+                last_rotation,
+                ..
+            } => Mino {
+                state: MinoState::Move {
+                    count: 0,
+                    timer,
+                    last_rotation,
+                },
+                ..mino
+            },
+            _ => mino,
+        }
     }
 
     fn reset_lock_down(mino: Mino) -> Mino {
-        Mino {
-            count: mino.count.saturating_sub(1),
-            ..mino
+        match mino.state {
+            MinoState::Move {
+                count,
+                last_rotation,
+                ..
+            } => Mino {
+                state: MinoState::Move {
+                    count: count.saturating_sub(1),
+                    timer: LOCK_DOWN_TIME,
+                    last_rotation,
+                },
+                ..mino
+            },
+            _ => mino,
+        }
+    }
+
+    fn tick_lock_down(mino: Mino, delta: Duration) -> Mino {
+        match mino.state {
+            MinoState::Move {
+                count,
+                timer,
+                last_rotation,
+            } => {
+                let timer = timer.saturating_sub(delta);
+                Mino {
+                    state: MinoState::Move {
+                        count: if timer.is_zero() { 0 } else { count },
+                        timer,
+                        last_rotation,
+                    },
+                    ..mino
+                }
+            }
+            _ => mino,
         }
     }
 }

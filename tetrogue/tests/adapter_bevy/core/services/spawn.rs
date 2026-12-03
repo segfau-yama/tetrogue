@@ -1,12 +1,26 @@
-use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::mino::{Index, LOCK_DOWN_COUNT, Mino, MinoKind, MinoState};
-use crate::adapter_bevy::core::services::{BevyCollisionService, BevySpawnService, NEXT_LEN};
-use crate::tetris_core::services::collision::CollisionService;
-use crate::tetris_core::services::spawn::SpawnService;
+use crate::fixtures::{MOVE, mino};
 use std::collections::HashSet;
+use tetrogue::adapter_bevy::core::models::board::Board;
+use tetrogue::adapter_bevy::core::models::mino::{
+    Direction, Index, Mino, MinoKind, MinoState, SPAWN_ROW,
+};
+use tetrogue::adapter_bevy::core::services::{BevyCollisionService, BevySpawnService, NEXT_LEN};
+use tetrogue::tetris_core::services::collision::CollisionService;
+use tetrogue::tetris_core::services::spawn::SpawnService;
 
 fn kinds(minos: &[Mino]) -> Vec<MinoKind> {
-    minos.iter().map(|mino| mino.kind).collect()
+    minos.iter().map(|mino| mino.kind()).collect()
+}
+
+/// 待ち行列の順番。
+fn counts(minos: &[Mino]) -> Vec<u32> {
+    minos
+        .iter()
+        .map(|mino| match mino.state() {
+            MinoState::Next { count } => count,
+            state => panic!("next 状態ではない: {state:?}"),
+        })
+        .collect()
 }
 
 fn is_one_of_each(kinds: &[MinoKind]) -> bool {
@@ -14,7 +28,15 @@ fn is_one_of_each(kinds: &[MinoKind]) -> bool {
 }
 
 fn waiting(kind: MinoKind, count: u32) -> Mino {
-    Mino::spawned(kind, MinoState::Next, count)
+    Mino::new(
+        kind,
+        Index {
+            i: SPAWN_ROW,
+            j: (10 - kind.shape().len() as i32) / 2,
+        },
+        Direction::North,
+        MinoState::Next { count },
+    )
 }
 
 #[test]
@@ -22,11 +44,7 @@ fn seven_bag_has_each_kind_once_in_next_state_with_counts_from_zero() {
     for _ in 0..20 {
         let bag = BevySpawnService::seven_bag();
         assert!(is_one_of_each(&kinds(&bag)));
-        assert!(bag.iter().all(|mino| mino.state == MinoState::Next));
-        assert_eq!(
-            bag.iter().map(|mino| mino.count).collect::<Vec<_>>(),
-            (0..7).collect::<Vec<_>>()
-        );
+        assert_eq!(counts(&bag), (0..7).collect::<Vec<_>>());
     }
 }
 
@@ -44,10 +62,7 @@ fn fill_next_adds_a_bag_when_fewer_than_the_display_count() {
     assert_eq!(filled.len(), 9);
     assert_eq!(filled[..2], queue);
     assert!(is_one_of_each(&kinds(&filled[2..])));
-    assert_eq!(
-        filled.iter().map(|mino| mino.count).collect::<Vec<_>>(),
-        (0..9).collect::<Vec<_>>()
-    );
+    assert_eq!(counts(&filled), (0..9).collect::<Vec<_>>());
 }
 
 #[test]
@@ -59,11 +74,11 @@ fn fill_next_does_nothing_when_enough_are_waiting() {
 
 #[test]
 fn fill_next_counts_only_next_state_minos() {
-    let moving = Mino::new(MinoKind::T, Index { i: 1, j: 3 });
+    let moving = mino(MinoKind::T, 19, 3);
     let filled = BevySpawnService::fill_next(vec![moving]);
     assert_eq!(filled.len(), 8);
     assert_eq!(filled[0], moving);
-    assert_eq!(filled[1].count, 0);
+    assert_eq!(counts(&filled[1..]), (0..7).collect::<Vec<_>>());
 }
 
 #[test]
@@ -75,31 +90,41 @@ fn next_moves_the_head_to_the_spawn_position_and_advances_the_queue() {
     ];
     let expected = vec![
         waiting(MinoKind::O, 0),
-        Mino::spawned(MinoKind::T, MinoState::Move, LOCK_DOWN_COUNT),
+        Mino::new(MinoKind::T, Index { i: 19, j: 3 }, Direction::North, MOVE),
         waiting(MinoKind::I, 1),
     ];
     assert_eq!(BevySpawnService::next(queue), expected);
-    let spawned = Mino::spawned(MinoKind::T, MinoState::Move, LOCK_DOWN_COUNT);
-    assert_eq!(spawned.index, Index { i: 1, j: 3 });
+}
+
+#[test]
+fn spawn_position_aligns_the_top_of_the_shape_with_the_bottom_hidden_row() {
+    for kind in MinoKind::ALL {
+        let spawned = &BevySpawnService::next(vec![waiting(kind, 0)])[0];
+        assert_eq!(spawned.index().i, 19, "{kind:?}");
+        assert_eq!(spawned.index().j, (10 - kind.shape().len() as i32) / 2);
+        assert_eq!(spawned.direction(), Direction::North);
+        // 行列の上端の行が 19、その下が 20(見える最上段)。I は行列の 2 行目にだけセルがある。
+        let top = spawned.cells().iter().map(|c| c.i).min().unwrap();
+        assert_eq!(top, if kind == MinoKind::I { 20 } else { 19 }, "{kind:?}");
+    }
 }
 
 #[test]
 fn next_does_nothing_while_a_mino_is_moving() {
-    let queue = vec![
-        Mino::new(MinoKind::S, Index { i: 4, j: 4 }),
-        waiting(MinoKind::T, 0),
-    ];
+    let queue = vec![mino(MinoKind::S, 24, 4), waiting(MinoKind::T, 0)];
     assert_eq!(BevySpawnService::next(queue.clone()), queue);
 }
 
 #[test]
 fn next_does_nothing_without_a_head() {
     assert_eq!(BevySpawnService::next(Vec::new()), Vec::new());
+    let queue = vec![waiting(MinoKind::T, 1)];
+    assert_eq!(BevySpawnService::next(queue.clone()), queue);
 }
 
 #[test]
 fn spawned_mino_fits_empty_board() {
-    let board = Board::new(10, 20, 2);
+    let board = Board::new(10, 20, 20);
     for kind in MinoKind::ALL {
         let spawned = BevySpawnService::next(vec![waiting(kind, 0)]);
         assert!(

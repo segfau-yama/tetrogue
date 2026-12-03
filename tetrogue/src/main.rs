@@ -1,9 +1,6 @@
-mod adapter_bevy;
-mod tetris_core;
-
-use adapter_bevy::cui_new::CuiPlugin;
-use adapter_bevy::gui::{GuiPlugin, GuiViewPlugin};
 use bevy::prelude::*;
+use tetrogue::adapter_bevy::cui_new::CuiPlugin;
+use tetrogue::adapter_bevy::gui::{GuiPlugin, GuiViewPlugin};
 
 /// 引数なしなら CUI、`gui` なら GUI を起動する。
 fn main() -> AppExit {

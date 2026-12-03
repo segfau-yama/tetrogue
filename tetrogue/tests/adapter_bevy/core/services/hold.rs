@@ -1,25 +1,31 @@
-use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_COUNT, Mino, MinoKind, MinoState};
-use crate::adapter_bevy::core::services::BevyHoldService;
-use crate::tetris_core::services::hold::HoldService;
+use crate::fixtures::{MOVE, facing};
+use std::time::Duration;
+use tetrogue::adapter_bevy::core::models::mino::{
+    Direction, Index, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState, SPAWN_ROW,
+};
+use tetrogue::adapter_bevy::core::services::BevyHoldService;
+use tetrogue::tetris_core::models::mino::MinoModel;
+use tetrogue::tetris_core::services::hold::HoldService;
 
+/// 出現位置(北向き)のミノ。
+fn spawned(kind: MinoKind, state: MinoState) -> Mino {
+    // 幅 10 の盤面の中央(I は 4x4、ほかは 3x3 の行列の左端)。
+    let j = (10 - kind.shape().len() as i32) / 2;
+    Mino::new(kind, Index { i: SPAWN_ROW, j }, Direction::North, state)
+}
+
+/// 動かしたあと(回転して、ロックダウンも進んだ)のミノ。
 fn moving(kind: MinoKind) -> Mino {
-    // 動かしたあとのミノ。
-    Mino {
-        count: 3,
-        direction: crate::adapter_bevy::core::models::mino::Direction::East,
-        ..Mino::spawned(kind, MinoState::Move, 0)
-    }
+    let mino = Mino::rotate_cw(Mino::soft_drop(facing(kind, 5, 4, Direction::North)));
+    Mino::tick_lock_down(Mino::reset_lock_down(mino), Duration::from_millis(100))
 }
 
 fn held(kind: MinoKind, locked: bool) -> Mino {
-    Mino {
-        locked,
-        ..Mino::spawned(kind, MinoState::Hold, 0)
-    }
+    spawned(kind, MinoState::Hold { locked })
 }
 
 fn waiting(kind: MinoKind, count: u32) -> Mino {
-    Mino::spawned(kind, MinoState::Next, count)
+    spawned(kind, MinoState::Next { count })
 }
 
 #[test]
@@ -30,18 +36,29 @@ fn first_hold_locks_the_moving_mino_and_leaves_no_moving_mino() {
 }
 
 #[test]
-fn hold_swaps_with_the_held_mino_and_locks() {
+fn hold_swaps_with_the_held_mino_and_starts_the_lock_down_fresh() {
     let queue = vec![
         held(MinoKind::S, false),
         moving(MinoKind::T),
         waiting(MinoKind::I, 0),
     ];
-    let expected = vec![
-        Mino::spawned(MinoKind::S, MinoState::Move, LOCK_DOWN_COUNT),
-        held(MinoKind::T, true),
-        waiting(MinoKind::I, 0),
-    ];
-    assert_eq!(BevyHoldService::hold(queue), expected);
+    let swapped = BevyHoldService::hold(queue);
+    assert_eq!(
+        swapped,
+        vec![
+            spawned(MinoKind::S, MOVE),
+            held(MinoKind::T, true),
+            waiting(MinoKind::I, 0),
+        ]
+    );
+    assert_eq!(
+        swapped[0].state(),
+        MinoState::Move {
+            count: LOCK_DOWN_COUNT,
+            timer: LOCK_DOWN_TIME,
+            last_rotation: None,
+        }
+    );
 }
 
 #[test]
@@ -60,7 +77,7 @@ fn hold_changes_nothing_without_a_moving_mino() {
 fn held_mino_returns_to_the_spawn_position_unrotated() {
     let hold = BevyHoldService::hold(vec![moving(MinoKind::T)]);
     assert_eq!(hold[0], held(MinoKind::T, true));
-    assert_eq!(hold[0].last_rotation, None);
+    assert_eq!(hold[0].direction(), Direction::North);
 }
 
 #[test]
@@ -85,7 +102,7 @@ fn hold_is_possible_once_per_lock_and_again_after_unlock() {
     let with_next = [first, vec![moving(MinoKind::I)]].concat();
     assert_eq!(BevyHoldService::hold(with_next.clone()), with_next);
     let again = BevyHoldService::hold(BevyHoldService::unlock_hold(with_next));
-    assert_eq!(again[0].state, MinoState::Move);
-    assert_eq!(again[0].kind, MinoKind::T);
+    assert_eq!(again[0].state(), MOVE);
+    assert_eq!(again[0].kind(), MinoKind::T);
     assert_eq!(again[1], held(MinoKind::I, true));
 }

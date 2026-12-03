@@ -1,13 +1,13 @@
 use super::BevyCollisionService;
 use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::complex::Complex;
-use crate::adapter_bevy::core::models::mino::{Index, Mino};
+use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoState};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::tetris_core::models::board::BoardModel;
 use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::models::score_board::ScoreBoardModel;
 use crate::tetris_core::services::collision::CollisionService;
 use crate::tetris_core::services::placement::PlacementService;
+use num_complex::Complex;
 
 /// ミノの着地・固定・ライン消去を行う。状態は持たない。
 pub struct BevyPlacementService;
@@ -30,14 +30,14 @@ impl PlacementService for BevyPlacementService {
         let landed = Self::ghost(mino, board);
         let cells = (landed.index.i - mino.index.i).max(0) as u32;
         (
-            Mino { count: 0, ..landed },
+            <Mino as MinoModel>::lock_down(landed),
             <ScoreBoard as ScoreBoardModel>::add_hard_drop(score_board, cells),
         )
     }
 
-    /// 盤面の外にはみ出したセルは書き込まない。
+    /// move 状態で回数が 0 のときだけ固定する。盤面の外にはみ出したセルは書き込まない。
     fn lock(mino: &Mino, board: Board) -> Option<Board> {
-        if mino.count != 0 {
+        if !matches!(mino.state, MinoState::Move { count: 0, .. }) {
             return None;
         }
         let locked = mino.cells();
@@ -50,7 +50,7 @@ impl PlacementService for BevyPlacementService {
                     .zip(0..)
                     .map(|(old, j)| {
                         if locked.contains(&Index { i, j }) {
-                            Complex::real(mino.kind.id())
+                            Complex::new(mino.kind.id(), 0)
                         } else {
                             old
                         }

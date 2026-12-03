@@ -1,4 +1,6 @@
-use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_COUNT, Mino, MinoKind, MinoState};
+use crate::adapter_bevy::core::models::mino::{
+    LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
+};
 use crate::tetris_core::services::spawn::SpawnService;
 use rand::seq::IndexedRandom;
 
@@ -17,7 +19,7 @@ impl SpawnService for BevySpawnService {
         MinoKind::ALL
             .choose_multiple(&mut rand::rng(), MinoKind::ALL.len())
             .zip(0..)
-            .map(|(&kind, count)| Mino::spawned(kind, MinoState::Next, count))
+            .map(|(&kind, count)| Mino::spawned(kind, MinoState::Next { count }))
             .collect()
     }
 
@@ -25,33 +27,47 @@ impl SpawnService for BevySpawnService {
     fn fill_next(minos: Vec<Mino>) -> Vec<Mino> {
         let waiting = minos
             .iter()
-            .filter(|mino| mino.state == MinoState::Next)
-            .count();
-        if waiting >= NEXT_LEN {
+            .filter(|mino| matches!(mino.state, MinoState::Next { .. }))
+            .count() as u32;
+        if waiting as usize >= NEXT_LEN {
             return minos;
         }
-        let bag = Self::seven_bag().into_iter().map(|mino| Mino {
-            count: mino.count + waiting as u32,
-            ..mino
+        let bag = Self::seven_bag().into_iter().map(|mino| match mino.state {
+            MinoState::Next { count } => Mino {
+                state: MinoState::Next {
+                    count: count + waiting,
+                },
+                ..mino
+            },
+            _ => mino,
         });
         minos.into_iter().chain(bag).collect()
     }
 
     /// 出したあと、残りの next 状態のミノのカウントを 1 減らす。
     fn next(minos: Vec<Mino>) -> Vec<Mino> {
-        let has_move = minos.iter().any(|mino| mino.state == MinoState::Move);
+        let has_move = minos
+            .iter()
+            .any(|mino| matches!(mino.state, MinoState::Move { .. }));
         let has_head = minos
             .iter()
-            .any(|mino| mino.state == MinoState::Next && mino.count == 0);
+            .any(|mino| mino.state == MinoState::Next { count: 0 });
         if has_move || !has_head {
             return minos;
         }
         minos
             .into_iter()
-            .map(|mino| match (mino.state, mino.count) {
-                (MinoState::Next, 0) => Mino::spawned(mino.kind, MinoState::Move, LOCK_DOWN_COUNT),
-                (MinoState::Next, count) => Mino {
-                    count: count - 1,
+            .map(|mino| match mino.state {
+                MinoState::Next { count: 0 } => Mino::spawned(
+                    mino.kind,
+                    MinoState::Move {
+                        count: LOCK_DOWN_COUNT,
+                        timer: LOCK_DOWN_TIME,
+                        last_rotation: None,
+                    },
+                ),
+                MinoState::Next { count } => Mino {
+                    state: MinoState::Next { count: count - 1 },
                     ..mino
                 },
                 _ => mino,
