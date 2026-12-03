@@ -22,16 +22,16 @@ pub fn label(choice: Choice) -> &'static str {
 }
 
 /// 四隅の表示の文字の大きさと、画面の端からの余白。
-pub const CORNER_FONT: f32 = 36.0;
-pub const CORNER_MARGIN: f32 = 40.0;
+const CORNER_FONT: f32 = 36.0;
+const CORNER_MARGIN: f32 = 40.0;
 
 /// ゴールドの累計の表示。
-pub fn gold_text(profile: &Profile) -> String {
+fn gold_text(profile: &Profile) -> String {
     format!("GOLD {}", profile.gold())
 }
 
 /// 最高到達階の表示。
-pub fn best_floor_text(profile: &Profile) -> String {
+fn best_floor_text(profile: &Profile) -> String {
     format!("最高到達 FLOOR {}", profile.best_floor())
 }
 

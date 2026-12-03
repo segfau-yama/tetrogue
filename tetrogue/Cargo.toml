@@ -10,7 +10,7 @@ path = "tests/game/main.rs"
 
 [dependencies]
 tetris_core.workspace = true
-bevy = { workspace = true, features = ["bevy_state"] }
+bevy = { workspace = true, features = ["bevy_state", "bevy_log"] }
 num-complex.workspace = true
 rand.workspace = true
 serde.workspace = true

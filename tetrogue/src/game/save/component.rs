@@ -39,6 +39,14 @@ impl Profile {
         self.best_floor
     }
 
+    /// 版を今の版(`VERSION`)にそろえる。古い版のセーブを読んだとき、`load` が呼ぶ(移行の場所はそこだけ)。
+    pub fn migrated(self) -> Self {
+        Self {
+            version: VERSION,
+            ..self
+        }
+    }
+
     /// ゴールドを `amount` 増やす。あふれたら、最大で止める。
     pub fn earn(self, amount: u64) -> Self {
         Self {

@@ -47,7 +47,8 @@ impl SaveStore {
             }
         };
         match toml::from_str::<Profile>(&text) {
-            Ok(profile) if profile.version() <= VERSION => (profile, self.clone()),
+            // 版の移行は、ここ1か所で行う(いまは、版を今のものにそろえるだけ)。
+            Ok(profile) if profile.version() <= VERSION => (profile.migrated(), self.clone()),
             Ok(profile) => {
                 warn!(
                     "セーブの版({})が新しい({}): {}",
@@ -78,6 +79,13 @@ impl SaveStore {
                 warn!("壊れたセーブを退避できない。このセッションは保存しない: {error}");
                 Self::Memory
             }
+        }
+    }
+
+    /// 保存データを書く。失敗しても警告を出すだけで、ゲームは続ける。
+    pub fn save(&self, profile: &Profile) {
+        if let Err(error) = self.write(profile) {
+            warn!("セーブを書けない: {error}");
         }
     }
 

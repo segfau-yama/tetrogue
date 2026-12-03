@@ -1,9 +1,12 @@
-use crate::fixtures::{battle_app, frame, kill_enemy, run_of, state_of, tap, title_app_with};
+use crate::fixtures::{
+    TempDir, battle_app, block_spawn, frame, go, kill_enemy, run_of, state_of, tap, title_app_with,
+};
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::fs;
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
+use tetrogue::game::shared::message::{BattleWon, RunEnded};
 use tetrogue::game::shared::schedule::AppState;
 
 fn profile(app: &App) -> Profile {
@@ -18,7 +21,7 @@ fn win(app: &mut App) {
 
 /// 盤面の出現位置をふさいで、ブロックアウトで負ける。
 fn lose(app: &mut App) {
-    crate::fixtures::block_spawn(app);
+    block_spawn(app);
     frame(app, 16, &[], &[]);
     frame(app, 16, &[], &[]);
 }
@@ -84,14 +87,11 @@ fn 二回目のランでも_ゴールドは累積し_ランの獲得は数え直
 
 #[test]
 fn 勝つたびにファイルへ保存される() {
-    let dir = std::env::temp_dir().join(format!("tetrogue-test-system-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    let path = dir.join("save.toml");
-    let mut app = title_app_with(Some(SaveStore::File(path.clone())));
-    crate::fixtures::go(&mut app, AppState::Battle);
+    let dir = TempDir::new();
+    let mut app = title_app_with(Some(SaveStore::File(dir.save())));
+    go(&mut app, AppState::Battle);
     win(&mut app);
-    let saved: Profile = toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    let _ = fs::remove_dir_all(&dir);
+    let saved: Profile = toml::from_str(&fs::read_to_string(dir.save()).unwrap()).unwrap();
     assert_eq!(saved.gold(), 10);
     assert_eq!(saved.best_floor(), 2);
 }
@@ -104,13 +104,57 @@ fn 保存先がなければ_保存しないで動く() {
 
 #[test]
 fn 保存済みの値から始まる() {
-    let dir = std::env::temp_dir().join(format!("tetrogue-test-load-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("save.toml"), "gold = 250\nbest_floor = 12").unwrap();
-    let app = title_app_with(Some(SaveStore::File(dir.join("save.toml"))));
-    let loaded = profile(&app);
-    let _ = fs::remove_dir_all(&dir);
-    assert_eq!(loaded.gold(), 250);
-    assert_eq!(loaded.best_floor(), 12);
+    let dir = TempDir::new();
+    fs::create_dir_all(dir.path()).unwrap();
+    fs::write(dir.save(), "gold = 250\nbest_floor = 12").unwrap();
+    let app = title_app_with(Some(SaveStore::File(dir.save())));
+    assert_eq!(profile(&app).gold(), 250);
+    assert_eq!(profile(&app).best_floor(), 12);
+}
+
+/// 通知が出た回数。
+#[derive(Resource, Default)]
+struct Counts {
+    won: u32,
+    ended: u32,
+}
+
+fn counting_app() -> App {
+    let mut app = battle_app(1);
+    app.init_resource::<Counts>()
+        .add_observer(|_: On<BattleWon>, mut counts: ResMut<Counts>| counts.won += 1)
+        .add_observer(|_: On<RunEnded>, mut counts: ResMut<Counts>| counts.ended += 1);
+    app
+}
+
+fn counts(app: &App) -> (u32, u32) {
+    let counts = app.world().resource::<Counts>();
+    (counts.won, counts.ended)
+}
+
+#[test]
+fn 勝つと_勝ちの通知は1回だけ出る() {
+    let mut app = counting_app();
+    win(&mut app);
+    (0..5).for_each(|_| frame(&mut app, 16, &[], &[]));
+    assert_eq!(counts(&app), (1, 0));
+}
+
+#[test]
+fn 負けると_ラン終了の通知は1回だけ出る() {
+    let mut app = counting_app();
+    lose(&mut app);
+    (0..5).for_each(|_| frame(&mut app, 16, &[], &[]));
+    assert_eq!(counts(&app), (0, 1));
+}
+
+#[test]
+fn 勝ちと敗北が同じ更新なら_勝ちだけを通知する() {
+    let mut app = counting_app();
+    kill_enemy(&mut app, 100);
+    block_spawn(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    frame(&mut app, 16, &[], &[]);
+    (0..3).for_each(|_| frame(&mut app, 16, &[], &[]));
+    assert_eq!(counts(&app), (1, 0));
 }

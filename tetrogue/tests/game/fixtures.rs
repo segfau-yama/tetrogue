@@ -384,3 +384,35 @@ pub fn kill_enemy(app: &mut App, score: u64) {
 pub fn tap(app: &mut App, key: KeyCode) {
     frame(app, 16, &[key], &[key]);
 }
+
+/// 一時フォルダ(`std::env::temp_dir()` 配下の一意な名前)。テストが panic しても、落とすときに中身ごと消す。
+pub struct TempDir(std::path::PathBuf);
+
+impl TempDir {
+    pub fn new() -> Self {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "tetrogue-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        Self(dir)
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
+    /// フォルダの中のセーブのファイルの場所。
+    pub fn save(&self) -> std::path::PathBuf {
+        self.0.join("save.toml")
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}

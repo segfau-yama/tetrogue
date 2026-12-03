@@ -22,7 +22,6 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "default_font",
     "png",
     "serialize",
-    "bevy_log",
 ] }
 num-complex = "0.4"
 rand = "0.9"
