@@ -54,11 +54,15 @@ pub enum Set {
     Render,
 }
 
-/// `OnEnter(Battle)` の実行順。プレイヤーと敵の Entity(プレイヤーは、ランの最初の戦闘でだけ作る)、
-/// 戦闘ごとに作り直すプレイヤーの Component(盤面、スコア、キューなど)、描画の Entity の順。描画の Entity は、プレイヤーのデータから作る。
+/// `OnEnter(Battle)` の実行順。親の State(`Battle`)の `OnEnter` は、計算された State(`InRun`)の `OnEnter` より先に動くので、
+/// ランの最初の戦闘のプレイヤーは、`InRun` の `OnEnter` ではなく、ここ(`Run`)で作る。
+/// `Run`: プレイヤーがいなければ作る(ランの開始)。`Player`: プレイヤーの戦闘ごとの値(盤面、スコア、キューなど)と敵を作り直す。
+/// `Rule`: ルールの値から、戦闘ごとの状態(重力のタイマー、操作の状態)を作る。段階5で、デバフの付け外しや開始時のラインもここ。
+/// `View`: 描画の Entity を、プレイヤーのデータから作る。
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EnterSet {
+    Run,
     Player,
-    Reset,
+    Rule,
     View,
 }

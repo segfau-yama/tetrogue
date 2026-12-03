@@ -6,7 +6,7 @@ use crate::game::enemy::system::attack_system;
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
 
-/// プレイヤーへの `OffsetRate` の追加(`Player` の追加を見る)と、戦闘の開始時(`OnEnter(Battle)`)のキューの入れ直しと郵便受けの掃除(`EnterSet::Reset`)、ゲージの作成(`EnterSet::View`)。
+/// プレイヤーへの `OffsetRate` の追加(`Player` の追加を見る)と、戦闘の開始時(`OnEnter(Battle)`)のキューの入れ直しと郵便受けの掃除(`EnterSet::Player`)、ゲージの作成(`EnterSet::View`)。
 /// 戦闘中は、`Set::Battle` で、キュー、ダメージと相殺、せり上がりの順に動く(敵の攻撃バーの進行 `attack_system` のあと)。
 /// そのあと `Set::Judge` で勝敗を決め、`Set::Render` でゲージを更新する。
 pub struct Plugin;
@@ -17,7 +17,7 @@ impl bevy::prelude::Plugin for Plugin {
             .add_systems(
                 OnEnter(AppState::Battle),
                 (
-                    reset_system.in_set(EnterSet::Reset),
+                    reset_system.in_set(EnterSet::Player),
                     gauge_setup_system.in_set(EnterSet::View),
                 ),
             )

@@ -1,5 +1,5 @@
 //! タイトル画面の描画(UI)。タイトルと、メニューの項目。選んでいる項目は、色と「>」で示す。
-use crate::game::shared::layout::Fonts;
+use crate::game::shared::layout::text_font;
 use crate::game::shared::schedule::AppState;
 use crate::game::title::component::{Choice, Menu, MenuItem};
 use bevy::prelude::*;
@@ -21,7 +21,7 @@ pub fn label(choice: Choice) -> &'static str {
 }
 
 /// タイトル画面(UI)。`OnEnter(Title)` で作り、タイトルを出るときに消える。選択の `Menu` は、ここで作る。
-pub fn title_setup_system(mut commands: Commands, fonts: Res<Fonts>) {
+pub fn title_setup_system(mut commands: Commands) {
     commands
         .spawn((
             Menu::default(),
@@ -39,14 +39,14 @@ pub fn title_setup_system(mut commands: Commands, fonts: Res<Fonts>) {
         .with_children(|screen| {
             screen.spawn((
                 Text::new("TETROGUE"),
-                fonts.text(TITLE_FONT),
+                text_font(TITLE_FONT),
                 TextShadow::default(),
             ));
             for choice in Choice::ALL {
                 screen.spawn((
                     MenuItem(choice),
                     Text::new(label(choice)),
-                    fonts.text(ITEM_FONT),
+                    text_font(ITEM_FONT),
                     TextColor(NORMAL_COLOR),
                     TextShadow::default(),
                 ));

@@ -97,3 +97,31 @@ fn ブロックアウトの原因が敗北に残る() {
     let defeated = world.query::<&Defeated>().single(world).unwrap();
     assert_eq!(defeated.cause(), DefeatCause::BlockOut);
 }
+
+#[test]
+fn board_size_は盤面の大きさを持つ() {
+    use tetrogue::game::board::component::BoardSize;
+    let size = BoardSize::new(12, 22, 20);
+    assert_eq!(
+        (size.width(), size.visible_rows(), size.hidden_rows()),
+        (12, 22, 20)
+    );
+}
+
+#[test]
+#[should_panic(expected = "盤面の幅")]
+fn board_size_は出現できない幅を拒否する() {
+    tetrogue::game::board::component::BoardSize::new(3, 20, 20);
+}
+
+#[test]
+#[should_panic(expected = "表示する行")]
+fn board_size_は表示行_0_を拒否する() {
+    tetrogue::game::board::component::BoardSize::new(10, 0, 20);
+}
+
+#[test]
+#[should_panic(expected = "隠し行")]
+fn board_size_は隠し行_0_を拒否する() {
+    tetrogue::game::board::component::BoardSize::new(10, 20, 0);
+}

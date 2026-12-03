@@ -3,7 +3,26 @@ use crate::game::shared::config::HandlingConfig;
 use bevy::prelude::{Component, Timer};
 use std::time::Duration;
 
-/// 自動で1マス落ちるまでの時間を計るタイマー。
+/// 重力の基準(ルールの値)。自動で1マス落ちるまでの秒数。ランの間ずっと残り、初期値は `board.toml`。カードやレリックで変える。
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct GravityInterval(f32);
+
+impl GravityInterval {
+    /// 0 以下や有限でない値は、タイマーが動かなくなるので、パニックする。
+    pub fn new(seconds: f32) -> Self {
+        assert!(
+            seconds.is_finite() && seconds > 0.0,
+            "重力の間隔は有限で0より大きくする(seconds: {seconds})"
+        );
+        Self(seconds)
+    }
+
+    pub fn seconds(&self) -> f32 {
+        self.0
+    }
+}
+
+/// 自動で1マス落ちるまでの時間を計るタイマー。戦闘ごとに、`GravityInterval` から作り直す。
 #[derive(Component, Clone, Debug)]
 pub struct Gravity(pub Timer);
 

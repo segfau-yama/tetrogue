@@ -7,8 +7,8 @@ use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
 use crate::game::next::component::{NextPanel, NextVisible};
 use crate::game::shared::layout::{
-    CELL, FRAME_COLOR, Fonts, PANEL_COLOR, SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars,
-    right_panel, ui_node,
+    CELL, FRAME_COLOR, PANEL_COLOR, SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, right_panel,
+    text_font, ui_node,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -35,15 +35,18 @@ fn slot(board: &Board, count: u32) -> Vec2 {
 }
 
 /// NEXT の枠の地と外枠(world)、見出しの帯(UI)。戦闘の開始時に作り、戦闘が終わると消える。作った直後は非表示で、`panel_system` が表示数に合わせる。
-pub fn next_setup_system(mut commands: Commands, board: Single<&Board>, fonts: Res<Fonts>) {
-    let (center, size) = panel(*board);
+pub fn next_setup_system(mut commands: Commands, player: Single<(&Board, &NextVisible)>) {
+    let (board, next_visible) = *player;
+    let (center, size) = panel(board);
+    // 戦闘ごとに作り直すので、作るときに表示数を読んで、枠を出すかを決める(`panel_system` は、表示数が変わったときだけ動く)。
+    let shown = shown(next_visible);
     commands
         .spawn((
             NextPanel,
             DespawnOnExit(AppState::Battle),
             Sprite::from_color(PANEL_COLOR, size),
             Transform::from_translation(center.extend(Z_PANEL)),
-            Visibility::Hidden,
+            shown,
         ))
         .with_children(|panel| {
             for (offset, bar) in frame_bars(size) {
@@ -63,10 +66,19 @@ pub fn next_setup_system(mut commands: Commands, board: Single<&Board>, fonts: R
                 ..ui_node(center + Vec2::new(0.0, size.y / 2.0 - HEADER / 2.0), header)
             },
             BackgroundColor(HEADER_COLOR),
-            Visibility::Hidden,
+            shown,
             DespawnOnExit(AppState::Battle),
         ))
-        .with_child((Text::new("NEXT"), fonts.text(FONT), TextShadow::default()));
+        .with_child((Text::new("NEXT"), text_font(FONT), TextShadow::default()));
+}
+
+/// 表示数が 0 より大きいときだけ、枠を表示する。
+fn shown(next_visible: &NextVisible) -> Visibility {
+    if next_visible.count() > 0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    }
 }
 
 /// NEXT の枠は、表示する Next があるときだけ表示する。
@@ -74,11 +86,7 @@ pub fn panel_system(
     next_visible: Single<&NextVisible, Changed<NextVisible>>,
     mut panels: Query<&mut Visibility, With<NextPanel>>,
 ) {
-    let shown = if next_visible.count() > 0 {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    let shown = shown(&next_visible);
     for mut visibility in &mut panels {
         visibility.set_if_neq(shown);
     }

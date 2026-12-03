@@ -1,7 +1,7 @@
 use super::shared::config::{
     BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
 };
-use super::shared::layout::{Fonts, camera_setup_system, ui_scale_system};
+use super::shared::layout::{camera_setup_system, font_setup_system, ui_scale_system};
 use super::shared::message::{Attacked, Locked};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
 use super::{battle, board, enemy, mino, next, run, score, title};
@@ -13,15 +13,13 @@ pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
-        let fonts = Fonts::load(app.world());
         app.init_state::<AppState>()
             .add_computed_state::<InRun>()
             .add_message::<Locked>()
             .add_message::<Attacked>()
             .init_resource::<UiScale>()
             .insert_resource(ClearColor(Color::BLACK))
-            .insert_resource(fonts)
-            .add_systems(Startup, camera_setup_system)
+            .add_systems(Startup, (camera_setup_system, font_setup_system))
             .add_systems(Update, ui_scale_system)
             .insert_resource(BoardConfig::load())
             .insert_resource(ControlConfig::load())
@@ -30,7 +28,13 @@ impl bevy::prelude::Plugin for Plugin {
             .insert_resource(BattleConfig::load())
             .configure_sets(
                 OnEnter(AppState::Battle),
-                (EnterSet::Player, EnterSet::Reset, EnterSet::View).chain(),
+                (
+                    EnterSet::Run,
+                    EnterSet::Player,
+                    EnterSet::Rule,
+                    EnterSet::View,
+                )
+                    .chain(),
             )
             .configure_sets(
                 Update,

@@ -8,7 +8,7 @@ use crate::game::core::services::placement::Placement;
 use crate::game::core::services::rotation::normal::NormalRotation;
 use crate::game::core::services::spin::Spin;
 use crate::game::mino::component::{
-    Gravity, LockDown, Shift, ShiftKeys, ShiftMove, Side, SoftDrop,
+    Gravity, GravityInterval, LockDown, Shift, ShiftKeys, ShiftMove, Side, SoftDrop,
 };
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
@@ -267,25 +267,28 @@ pub fn lock_system(
     shift.set_if_neq(cut);
 }
 
-/// プレイヤーに、ミノの操作と固定のルールの値を付ける。`Player` が追加されたときに動く。
+/// プレイヤーに、ミノの操作と固定のルールの値(`GravityInterval`、`LockDown`)の既定値を付ける。`Player` が追加されたときに動く。
 /// ルールの値は古典ルール(ロックダウンなし)。重力の間隔は設定から読む。
 pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: Res<BoardConfig>) {
     commands.entity(add.entity).insert((
-        Gravity(Timer::from_seconds(
-            config.gravity_seconds,
-            TimerMode::Repeating,
-        )),
-        Shift::default(),
-        SoftDrop::default(),
+        GravityInterval::new(config.gravity_seconds),
         LockDown::default(),
     ));
 }
 
-/// 戦闘の開始時(`OnEnter(Battle)`)に、前の戦闘の操作の状態(落下の時間、自動移動、ソフトドロップ)を戻す。
-/// ルールの値(重力の間隔、`LockDown`)は、そのまま残す。
-pub fn reset_system(mut player: Single<(&mut Gravity, &mut Shift, &mut SoftDrop), With<Player>>) {
-    let (gravity, shift, soft_drop) = &mut *player;
-    gravity.0.reset();
-    **shift = Shift::default();
-    **soft_drop = SoftDrop::default();
+/// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Rule`)に、ルールの値から、戦闘ごとの操作の状態を作り直す。
+/// 重力のタイマー(`GravityInterval` から)、自動移動(`Shift`)、ソフトドロップ(`SoftDrop`)。ルールの値は、そのまま残す。
+pub fn rule_system(
+    mut commands: Commands,
+    player: Single<(Entity, &GravityInterval), With<Player>>,
+) {
+    let (entity, interval) = *player;
+    commands.entity(entity).insert((
+        Gravity(Timer::from_seconds(
+            interval.seconds(),
+            TimerMode::Repeating,
+        )),
+        Shift::default(),
+        SoftDrop::default(),
+    ));
 }

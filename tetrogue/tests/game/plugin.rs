@@ -101,7 +101,7 @@ mod states {
     use tetrogue::game::core::services::spawn::random::NEXT_LEN;
     use tetrogue::game::enemy::component::{AttackFill, Enemy, EnemyPanel, HealthFill};
     use tetrogue::game::mino::component::Ghost;
-    use tetrogue::game::mino::component::LockDown;
+    use tetrogue::game::mino::component::{Gravity, GravityInterval, LockDown};
     use tetrogue::game::next::component::NextPanel;
     use tetrogue::game::next::component::NextVisible;
     use tetrogue::game::shared::message::{Attacked, LockResult, Locked};
@@ -411,5 +411,69 @@ mod states {
         go(&mut app, AppState::Battle);
         assert!(!is_defeated(&mut app));
         crate::fixtures::moving(&mut app);
+    }
+
+    #[test]
+    fn 勝ちと敗北が重なっても_次の階の戦闘は敗北のまま始まらない() {
+        let mut app = battle_app(1);
+        block_spawn(&mut app);
+        kill_enemy(&mut app, 100);
+        frame(&mut app, 16, &[], &[]);
+        // この更新で、勝ちが優先され、`Defeated` が付いたまま、次の戦闘へ進む。
+        assert!(is_defeated(&mut app));
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::Battle);
+        assert_eq!(run_of(&app).floor(), 2);
+        assert!(!is_defeated(&mut app));
+        crate::fixtures::moving(&mut app);
+        // そのあとも、敗北にならない。
+        (0..5).for_each(|_| frame(&mut app, 16, &[], &[]));
+        assert!(!is_defeated(&mut app));
+        assert_eq!(state_of(&app), AppState::Battle);
+    }
+
+    fn next_panels_shown(app: &mut App) -> Vec<bool> {
+        let world = app.world_mut();
+        world
+            .query_filtered::<&Visibility, With<NextPanel>>()
+            .iter(world)
+            .map(|visibility| *visibility != Visibility::Hidden)
+            .collect()
+    }
+
+    #[test]
+    fn 二回目の戦闘でも_表示数が1以上なら_next_の枠が出る() {
+        let mut app = battle_app(1);
+        assert_eq!(next_panels_shown(&mut app), vec![false, false]);
+        insert_on_player(&mut app, NextVisible::new(2));
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(next_panels_shown(&mut app), vec![true, true]);
+        win(&mut app);
+        // 作り直した枠も、作るときに表示数を読んで出る。
+        assert_eq!(next_panels_shown(&mut app), vec![true, true]);
+        // 表示数を 0 に戻すと、次の戦闘では出ない。
+        insert_on_player(&mut app, NextVisible::new(0));
+        win(&mut app);
+        assert_eq!(next_panels_shown(&mut app), vec![false, false]);
+    }
+
+    #[test]
+    fn 重力の基準を変えると_次の戦闘の重力のタイマーに反映される() {
+        let mut app = battle_app(1);
+        let timer_seconds = |app: &mut App| {
+            let world = app.world_mut();
+            world
+                .query::<&Gravity>()
+                .single(world)
+                .unwrap()
+                .0
+                .duration()
+                .as_secs_f32()
+        };
+        assert_eq!(timer_seconds(&mut app), 1.0);
+        insert_on_player(&mut app, GravityInterval::new(0.25));
+        assert_eq!(timer_seconds(&mut app), 1.0);
+        win(&mut app);
+        assert_eq!(timer_seconds(&mut app), 0.25);
     }
 }

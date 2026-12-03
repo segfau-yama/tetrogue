@@ -118,3 +118,23 @@ fn lock_down_は回数0なら猶予0を許す() {
 fn lock_down_は回数があるのに猶予0なら拒む() {
     let _ = LockDown::new(1, Duration::ZERO);
 }
+
+#[test]
+fn gravity_interval_は秒数を持つ() {
+    assert_eq!(
+        tetrogue::game::mino::component::GravityInterval::new(0.5).seconds(),
+        0.5
+    );
+}
+
+#[test]
+#[should_panic(expected = "重力の間隔")]
+fn gravity_interval_は_0_を拒否する() {
+    tetrogue::game::mino::component::GravityInterval::new(0.0);
+}
+
+#[test]
+#[should_panic(expected = "重力の間隔")]
+fn gravity_interval_は有限でない値を拒否する() {
+    tetrogue::game::mino::component::GravityInterval::new(f32::NAN);
+}

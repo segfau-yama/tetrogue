@@ -4,7 +4,7 @@ use crate::game::enemy::component::{
     AttackBar, AttackFill, AttackText, Enemy, EnemyPanel, Health, HealthFill, HealthText,
 };
 use crate::game::shared::layout::{
-    ENEMY_PANEL, FRAME_COLOR, Fonts, PANEL_COLOR, Z_GRID, Z_PANEL, frame_bars, ui_node,
+    ENEMY_PANEL, FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL, frame_bars, text_font, ui_node,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -47,9 +47,9 @@ fn fill(fraction: f32) -> (f32, Vec2) {
 }
 
 /// 敵の領域(地、外枠、攻撃バー、敵の見た目、名前、HP バー)。バーの中身と文字は、`attack_system`・`health_system` が決める。
-pub fn panel_setup_system(mut commands: Commands, enemy: Single<&Enemy>, fonts: Res<Fonts>) {
+pub fn panel_setup_system(mut commands: Commands, enemy: Single<&Enemy>) {
     let (center, size) = ENEMY_PANEL;
-    let font = |size: f32| fonts.text(size);
+    let font = |size: f32| text_font(size);
     let text_size = Vec2::new(BAR_SIZE.x, TEXT_HEIGHT);
     let centered = |y: f32| Node {
         justify_content: JustifyContent::Center,

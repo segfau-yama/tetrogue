@@ -5,8 +5,8 @@ use crate::game::board::component::{Cell, Defeated, DefeatedCover, Textures};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
 use crate::game::shared::layout::{
-    BOARD_CENTER, CELL, FRAME_COLOR, Fonts, PANEL_COLOR, Z_BLOCK, Z_GRID, Z_PANEL, board_size,
-    cell_center, frame_bars, ui_node,
+    BOARD_CENTER, CELL, FRAME_COLOR, PANEL_COLOR, Z_BLOCK, Z_GRID, Z_PANEL, board_size,
+    cell_center, frame_bars, text_font, ui_node,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -86,7 +86,7 @@ pub fn board_setup_system(mut commands: Commands, board: Single<&Board>, texture
 }
 
 /// 敗北の覆い(UI)。盤面を暗くして、文字を出す。戦闘の開始時に作り、戦闘が終わると消える。作った直後は非表示。
-pub fn defeated_setup_system(mut commands: Commands, board: Single<&Board>, fonts: Res<Fonts>) {
+pub fn defeated_setup_system(mut commands: Commands, board: Single<&Board>) {
     commands
         .spawn((
             DefeatedCover,
@@ -97,7 +97,7 @@ pub fn defeated_setup_system(mut commands: Commands, board: Single<&Board>, font
         ))
         .with_child((
             Text::new("ゲームオーバー"),
-            fonts.text(DEFEATED_FONT),
+            text_font(DEFEATED_FONT),
             TextShadow::default(),
             Node {
                 margin: UiRect::AUTO,

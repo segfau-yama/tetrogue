@@ -1,5 +1,5 @@
 //! 画面の配置の計算。設計解像度、左右の領域、盤面の位置と大きさ、枠の位置、セルの中心座標を求める式と、
-//! 複数の関心事の `view.rs` で使う値(セルの大きさ、重なりの順、枠の色)を置く。カメラ、`UiScale`、文字のフォント(`Fonts`)もここ。
+//! 複数の関心事の `view.rs` で使う値(セルの大きさ、重なりの順、枠の色)を置く。カメラ、`UiScale`、文字のフォント(`text_font`、`font_setup_system`)もここ。
 //! world は、画面の中心が原点、x は右が正、y は上が正。UI(Bevy UI)も、同じ座標で `ui_node` に渡す。
 //! カメラは設計解像度が収まるように拡縮し、`UiScale` も同じ倍率にそろえるので、world と UI の位置は、ウィンドウの大きさによらずそろう。
 //! 画面は 16:9。左半分が自分の領域(被弾予定のゲージ、盤面、HOLD と NEXT の枠、統計、SCORE)、右半分が敵の領域。上端に、FLOOR の帯。
@@ -7,7 +7,7 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
-use bevy::text::{FontSize, FontSource};
+use bevy::text::FontSize;
 use bevy::window::PrimaryWindow;
 
 /// 設計解像度(16:9)。
@@ -130,31 +130,17 @@ pub fn ui_scale_system(
     }
 }
 
-/// 文字のフォント(日本語を含む Noto Sans JP。ライセンスは `assets/fonts/OFL.txt`)。`Fonts::load` が `AssetServer` で読み込む。
-/// `AssetServer` がないとき(`MinimalPlugins` のテストなど)は、既定のハンドルのまま。
-#[derive(Resource, Clone, Debug, Default)]
-pub struct Fonts {
-    main: Handle<Font>,
+/// 文字の `TextFont`。フォントは、既定のフォントを日本語の Noto Sans JP に差し替えてあるので(`font_setup_system`)、大きさだけを決める。
+pub fn text_font(size: f32) -> TextFont {
+    TextFont::from_font_size(FontSize::Px(size))
 }
 
-impl Fonts {
-    /// フォントを読み込む。`Plugin` を組み立てるとき(最初の State の画面を作る前)に呼ぶので、`AssetPlugin` を先に足しておく。
-    pub fn load(world: &World) -> Self {
-        Self {
-            main: world
-                .get_resource::<AssetServer>()
-                .map_or_else(Handle::default, |server| {
-                    server.load("fonts/NotoSansJP.ttf")
-                }),
-        }
-    }
-
-    /// すべての `Text` が使うフォントで、大きさ `size`(設計解像度のピクセル)の `TextFont`。
-    pub fn text(&self, size: f32) -> TextFont {
-        TextFont {
-            font: FontSource::Handle(self.main.clone()),
-            font_size: FontSize::Px(size),
-            ..default()
-        }
+/// 既定のフォントを、日本語を含む Noto Sans JP(SIL OFL。ライセンスは `assets/fonts/OFL.txt`)に差し替える(起動時に1回)。
+/// `bevy_text` が既定のフォントを登録するのと同じ方法。`Assets<Font>` がないとき(`MinimalPlugins` のテストなど)は、何もしない。
+pub fn font_setup_system(fonts: Option<ResMut<Assets<Font>>>) {
+    if let Some(mut fonts) = fonts {
+        let font =
+            Font::from_bytes(include_bytes!("../../../assets/fonts/NotoSansJP.ttf").to_vec());
+        let _ = fonts.insert(AssetId::default(), font);
     }
 }

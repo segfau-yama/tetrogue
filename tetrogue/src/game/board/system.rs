@@ -10,10 +10,8 @@ use tetris_core::services::game_over::GameOverService;
 
 /// プレイヤーの Entity を作る(`OnEnter(Battle)`)。ランの最初の戦闘でだけ作り、あとの戦闘では、あるものを使う。
 /// ランが終わる(`InRun` を出る)と消える。ルールの値は、`Player` の追加を見て、各関心事が付ける(`rule_setup_system`)。
-pub fn player_spawn_system(mut commands: Commands, players: Query<(), With<Player>>) {
-    if players.is_empty() {
-        commands.spawn((Player, DespawnOnExit(InRun)));
-    }
+pub fn player_spawn_system(mut commands: Commands) {
+    commands.spawn((Player, DespawnOnExit(InRun)));
 }
 
 /// プレイヤーに、盤面の大きさの既定値を付ける。`Player` が追加されたときに動く。値は `board.toml`。

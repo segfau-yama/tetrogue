@@ -1,7 +1,7 @@
 //! HUD の描画。左の領域の左下に、LEVEL と LINES、SCORE を置く。
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::score::component::{Stat, StatText};
-use crate::game::shared::layout::{DESIGN, Fonts, ui_node};
+use crate::game::shared::layout::{DESIGN, text_font, ui_node};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 
@@ -17,8 +17,8 @@ pub const HUD_SIZE: Vec2 = Vec2::new(230.0, 230.0);
 pub const HUD_MARGIN: Vec2 = Vec2::new(20.0, 40.0);
 
 /// HUD(UI)。戦闘の開始時に作り、戦闘が終わると消える。LEVEL と LINES の行、SCORE の見出しと数字。
-pub fn score_setup_system(mut commands: Commands, fonts: Res<Fonts>) {
-    let font = |size: f32| fonts.text(size);
+pub fn score_setup_system(mut commands: Commands) {
+    let font = |size: f32| text_font(size);
     let center = Vec2::new(
         -DESIGN.x / 2.0 + HUD_MARGIN.x + HUD_SIZE.x / 2.0,
         -DESIGN.y / 2.0 + HUD_MARGIN.y + HUD_SIZE.y / 2.0,

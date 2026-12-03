@@ -685,10 +685,10 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 ### ルールの表し方とデータの置き場(段階4.5で決めた方針)
 
 - **ルールの表し方:** ルールの追加は、プレイヤーの Entity の Component の追加・変更・削除で表す。system は最初からすべて登録しておき、Component があるか、値がいくつかで動きを変える。system の停止・再開や、動的な追加はしない。
-- **プレイヤーの寿命:** プレイヤーの Entity(`Player`)は、ランの間ずっと残す(戦闘ごとには作り直さない)。ランの最初の戦闘の `OnEnter(Battle)` で作り、`DespawnOnExit(InRun)` で消す(`InRun` は `AppState` から計算する ComputedState。いまは `Battle` のときだけ。段階5でカード選択などを足す)。レリックやカードは、取ったときに1回 insert や値の変更をするだけなので、上書きの順番の問題が起きない。
-  - 既定値は、`Player` が追加されたとき(`On<Add<Player>>` の observer)に、各関心事が自分の Component を付ける(`board`: `BoardSize`、`mino`: `Gravity`・`Shift`・`SoftDrop`・`LockDown`、`next`: `NextVisible`、`battle`: `OffsetRate`)。
-  - 戦闘ごとに作り直すものは、`OnEnter(Battle)` の `EnterSet::Reset` で、プレイヤーの Entity へ insert して置き換える(`Board`(`BoardSize` から作る)・`ScoreBoard`・`AttackQueue`・`CountedScore`。操作の状態 `Gravity` のタイマー・`Shift`・`SoftDrop` は初期状態に戻す。前の戦闘の `Defeated` は外す)。別の Entity(ミノ、敵、描画)は、`DespawnOnExit(Battle)` で消えて、`EnterSet::Player`・`EnterSet::View` で作り直される。`Messages<Attacked>` と `Messages<Locked>` は、戦闘の開始時に空にする。
-- **デバフ(段階5eで実装):** デバフの Component を、戦闘の開始時にプレイヤーに付け、戦闘の終了時に外す。ルールの値は書き換えず、Component を重ねるだけにする。デバフの Component は、影響を受ける関心事(`mino/`、`next/`)に置き、付け外しは、上の層の `debuff/` で行う。
+- **プレイヤーの寿命:** プレイヤーの Entity(`Player`)は、ランの間ずっと残す(戦闘ごとには作り直さない)。ランの最初の戦闘の `OnEnter(Battle)`(`EnterSet::Run`。`run_if(not(any_with_component::<Player>))` で、いなければ作る)で作り、`DespawnOnExit(InRun)` で消す(`InRun` は `AppState` から計算する ComputedState。いまは `Battle` のときだけ。段階5でカード選択などを足す)。レリックやカードは、取ったときに1回 insert や値の変更をするだけなので、上書きの順番の問題が起きない。
+  - ランの間ずっと残す値(ルールの値)の既定値は、`Player` が追加されたとき(`On<Add<Player>>` の observer)に、各関心事が自分の Component を付ける(`board`: `BoardSize`、`mino`: `GravityInterval`・`LockDown`、`next`: `NextVisible`、`battle`: `OffsetRate`)。`On<Add<Board>>` のように、戦闘ごとに入れ直す Component を見る observer は作らない(`Add` は初回にしか発火せず、2回目の戦闘から動かないため)。
+  - 戦闘ごとに作り直すものは、`OnEnter(Battle)` で、プレイヤーの Entity へ insert して置き換える。`EnterSet::Player`: `Board`(`BoardSize` から作る)・`ScoreBoard`・`AttackQueue`・`CountedScore`、前の戦闘の `Defeated` を外す(remove。勝ちと敗北が同じ更新で重なると、勝ちを優先して `Defeated` が付いたまま次の階へ進むため、外さないとすぐ負けになる)。`EnterSet::Rule`: ルールの値から作る戦闘ごとの状態(`Gravity` のタイマー(`GravityInterval` から)・`Shift`・`SoftDrop`)。別の Entity(ミノ、敵、描画)は、`DespawnOnExit(Battle)` で消えて、`EnterSet::Player`・`EnterSet::View` で作り直される。`Messages<Attacked>` と `Messages<Locked>` は、戦闘の開始時に空にする。
+- **デバフ(段階5eで実装):** デバフの Component を、戦闘の開始時にプレイヤーに付け、戦闘の終了時に外す。ルールの値は書き換えず、Component を重ねるだけにする。デバフの Component は、影響を受ける関心事(`mino/`、`next/`、`board/`(盤面を隠すなど))に置き、付け外しは、上の層の `debuff/` で行う。
 - **3種類のデータの使い分け:**
   - **toml(設定):** ビルド時に `include_str!` で埋め込む、変わらない基準値(`board.toml`・`control.toml`・`handling.toml`・`enemy.toml`・`battle.toml`)。`shared/config.rs` の Resource になる。
   - **保存データ(段階5a):** `save.toml`。ゴールドと永続のレリックを、実行時に読み書きする。
@@ -709,8 +709,11 @@ game/
 
 - **States の遷移:** `Title` →(「ラン開始」を決定。`Run::default()` を入れる)→ `Battle` →(敵の HP が 0)→ `Battle`(次の階。同じ State への遷移で、`OnExit`・`OnEnter` が走る)/(プレイヤーが敗北)→ `RunEnd` →(決定キー)→ `Title`。「終了」の決定と終了キー(Esc)は、どの State でも `AppExit`。
   - **Entity の寿命(段階4.5で、プレイヤーはランの間残す方針に変えた。上の「ルールの表し方とデータの置き場」を参照):** 戦闘の Entity(操作中のミノと Next のミノ、敵、盤面・NEXT 枠・ゴースト・HUD・敗北の覆い・敵の領域・ゲージ・上部の帯)は、`OnEnter(Battle)` で作り、`DespawnOnExit(Battle)` で消す。プレイヤーは `DespawnOnExit(InRun)`。盤面の描画は、1つの親の Entity の子にして、まとめて消す。タイトルとラン終了画面は、それぞれ `OnEnter` で作り、`DespawnOnExit` で消す。カメラ(`Camera2d`)・`Textures`・`Run`・設定は、State をまたいで残る。
-  - **`OnEnter(Battle)` の順:** `EnterSet::Player`(プレイヤー(なければ)、敵)→ `EnterSet::Reset`(戦闘ごとの値の入れ直し)→ `EnterSet::View`(各描画)。
   - 段階3の `StartupSet` は `EnterSet` に置き換えた。Startup に残るのは、カメラと画像の読み込みだけ。
+  - **`OnEnter` の順:** 親の State(`Battle`)の `OnEnter` は、計算された State(`InRun`)の `OnEnter` より先に動く。そのため、最初の戦闘のプレイヤーは `OnEnter(InRun)` では作れず、`OnEnter(Battle)` の先頭(`EnterSet::Run`)で作る。順は `EnterSet::Run`(プレイヤーを作る)→ `Player`(戦闘ごとの値、敵)→ `Rule`(ルールの値から作る状態。段階5で、デバフの付け外し・開始時のラインもここ)→ `View`(描画)。
+  - **`InRun` は `ALLOW_SAME_STATE_TRANSITIONS = false`:** ComputedStates は、既定では同じ値への遷移でも `OnExit`・`OnEnter`(と `DespawnOnExit`)が動く。`Battle`(次の階)→ `Battle` で `InRun` の遷移が走ると、プレイヤーが消えるので、止めてある。
+  - **描画とルールの値:** ランの間ずっと残る Component を見る描画は、Entity を作るときにも値を読む(戦闘ごとに作り直す枠は、`Changed` を待たない。例: NEXT の枠は、作るときに `NextVisible` を読む)。
+  - **`Run` とプレイヤー:** `Run`(Resource)は、進行と記録(階、倒した数、合計スコア、敗因)。プレイヤーの Entity は、ルールの値(`BoardSize` など)と、戦闘ごとの状態。ルールを `Run` に持たせない。
   - `game::Plugin` は `StatesPlugin`(`DefaultPlugins` に含まれる。Cargo の `bevy_state` を有効にしてある)が必要。テストは `MinimalPlugins` に `StatesPlugin` を足す。
 - **Update の system の実行順(戦闘中だけ動く。`Set` に `run_if(in_state(Battle))` を付けてある):** `SpawnCheck` → `Operate`(shift → rotate → hard_drop)→ `OperateCheck` → `Fall`(soft_drop → gravity)→ `Lock` → `Battle`(敵の `attack_system` → `queue_system` → `damage_system` → `rise_system`)→ `Next`(refill → spawn)→ `FallCheck` → `Judge`(`judge_system`)→ `Render`。タイトルとラン終了の system、`quit_system`、`ui_scale_system` は、`Set` の外(`run_if(in_state(..))` か、State によらず動く)。
 - **ダメージ:** `ScoreBoard::score()` の増分(ドロップの点も含む)。`CountedScore`(反映済みのスコア)との差を、毎フレーム `damage_system` が読む。`LockResult::points` は使わない。
@@ -729,12 +732,13 @@ game/
   - 1回の攻撃のライン数 = `1 + step / 3`。ボスは +1。
   - せり上がりまでの時間 = 6000ms。ボスは 4000ms。
   - ボスは `floor % 10 == 0`(`Run::is_boss`、`BOSS_EVERY`)。ボスのデバフ(加速、画面を隠す、回転制限)は、まだない。`Enemy::is_boss()` を見て足す。
-- **画面:** 文字は日本語(Noto Sans JP。`assets/fonts/`。ライセンスは同じフォルダの `OFL.txt`。フォントのハンドルは `shared/layout.rs` の `Fonts`)。FLOOR・SCORE・LEVEL・LINES・NEXT・HP は、ゲームの用語として英語のまま。戦闘は、上端に帯(`FLOOR n` と `ボスまでn階` / `ボス戦`)、盤面の左に被弾予定のゲージ(下から、時間が来たライン(赤)、まだのライン(橙)。1 ライン = 盤面の 1 マスの高さ)、右半分に敵の領域(上から、攻撃バー、敵の見た目(プレースホルダーの四角。ボスは赤)と名前、HP バー)。ラン終了画面は、敗因・到達した階・倒した数・合計スコア。メニューとラン終了の決定は `menu_confirm`(Enter。ハードドロップのキーとは別にして、連打で飛ばさない)。
+- **画面:** 文字は日本語(Noto Sans JP。`assets/fonts/`。ライセンスは同じフォルダの `OFL.txt`)。起動時に、既定のフォントを差し替える(`shared/layout.rs` の `font_setup_system`。`include_bytes!` で埋め込む。`Assets<Font>` がないテストでは何もしない)ので、各 `Text` は大きさだけを決める(`text_font`)。FLOOR・SCORE・LEVEL・LINES・NEXT・HP は、ゲームの用語として英語のまま。戦闘は、上端に帯(`FLOOR n` と `ボスまでn階` / `ボス戦`)、盤面の左に被弾予定のゲージ(下から、時間が来たライン(赤)、まだのライン(橙)。1 ライン = 盤面の 1 マスの高さ)、右半分に敵の領域(上から、攻撃バー、敵の見た目(プレースホルダーの四角。ボスは赤)と名前、HP バー)。ラン終了画面は、敗因・到達した階・倒した数・合計スコア。メニューとラン終了の決定は `menu_confirm`(Enter。ハードドロップのキーとは別にして、連打で飛ばさない)。
 - **依存の向き:** `shared` ← `board` ← `mino` ← `next`。`score` は `core` と `shared` だけ。`run`(`shared`・`board`(`DefeatCause`))← `title`(`run`)。`run` ← `enemy`(`Run` の階とボス)← `battle`(`board`・`run`・`enemy`。`mino`・`next` には依存しない)。下の層から上の層への参照と循環は禁止。`battle` の system を `enemy` の `attack_system` の後ろに置く(`.after(attack_system)`)のように、フォルダをまたいで system を名指しする箇所は許す。
 - **`Textures`:** `enemy/` は画像を使わない(プレースホルダーは色つきの四角)ので、`board/component.rs` のまま。enemy が画像を使うときに `shared/` へ移す。
 - **テスト:** `tetrogue/tests/game/` に、`src/game/` と同じ構成(`run/`・`title/`・`enemy/`・`battle/` を追加)。`fixtures::title_app()`(`StatesPlugin` 付き、タイトルから)、`app()`(1階の戦闘中)、`battle_app(floor)`、`go`(State を進める)、`tap`(キーを押して離す)、`frame_held`(敗北のあとの盤面を、ラン終了へ進まないまま確かめる)。ランダムな結果(ミノの種類、せり上がりの穴の位置)に左右される検証は、ミノを固定するか、性質(1行に穴が1つ、など)で確かめる。
 - **段階5への申し送り:**
   - 勝ったあとのカード選択は、`judge_system`(勝ち)が `Battle` へ進む前に、`CardSelect` などの State を挟む。`Run` に、カード・レリック・ゴールドを足す。
   - ルールの値(`LockDown`・`NextVisible`・`BoardSize`・`OffsetRate` など)は、プレイヤーの Entity の Component。カードとレリックの効果は、取ったときに1回、プレイヤーへ insert か値の変更をするだけ(observer の中で上書きしない)。`Run` にはゴールドを足さない(ゴールドは `save.toml` の保存データ。段階5a)。
+  - 永続のレリックは、observer ではなく、`EnterSet::Run` の中で、プレイヤーを作る system の後ろに `.after` で順序を付けて適用する(プレイヤーの Entity が、ルールの値の既定値を付けたあとに上書きするため)。
   - ボスのデバフは、`Enemy::is_boss()` を見て、戦闘の開始時に `debuff/` がプレイヤーにデバフの Component を付け、終了時に外す(`Set::Battle` に system は足さない)。
   - 能力値の式(`enemy.toml`)と `OffsetRate`(`battle.toml`)は、実機で遊んで調整する。
