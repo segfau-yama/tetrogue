@@ -127,3 +127,62 @@ fn minos_spawned_by_lock_and_refill_have_a_look() {
     }
     assert!(assert_every_mino_is_displayed(&mut app) >= 7);
 }
+
+#[test]
+fn camera_has_trauma_and_one_ghost_exists() {
+    use crate::adapter_bevy::gui::components::Trauma;
+    use crate::adapter_bevy::gui::systems::Ghost;
+    let mut app = app();
+    for _ in 0..3 {
+        app.update();
+    }
+    let world = app.world_mut();
+    assert_eq!(
+        world
+            .query_filtered::<(), (With<Camera2d>, With<Trauma>)>()
+            .iter(world)
+            .count(),
+        1
+    );
+    assert_eq!(world.query::<&Ghost>().iter(world).count(), 1);
+    // 出現した操作中のミノの着地位置が、ゴーストに出ている。
+    let ghost = world
+        .query_filtered::<&Visibility, With<Ghost>>()
+        .single(world)
+        .unwrap();
+    assert_eq!(*ghost, Visibility::Inherited);
+}
+
+#[test]
+fn hard_drop_makes_effects_that_shake_and_disappear() {
+    use crate::adapter_bevy::gui::components::{Lifetime, Trauma};
+    let mut app = app();
+    app.update();
+    let mut input = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    input.clear();
+    input.press(KeyCode::Space);
+    app.update();
+    let world = app.world_mut();
+    // フラッシュ、粒子、結果の文字(あれば)など、寿命のある Entity と、揺れ。
+    assert!(world.query::<&Lifetime>().iter(world).count() > 0);
+    assert!(world.query::<&Trauma>().single(world).unwrap().value() > 0.0);
+    // 時間が経つと、すべて消えて、揺れも収まる。
+    let mut input = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    input.clear();
+    input.release(KeyCode::Space);
+    for _ in 0..200 {
+        app.update();
+    }
+    let world = app.world_mut();
+    assert_eq!(world.query::<&Lifetime>().iter(world).count(), 0);
+    assert_eq!(world.query::<&Trauma>().single(world).unwrap().value(), 0.0);
+    assert_eq!(
+        world
+            .query_filtered::<&Transform, With<Camera2d>>()
+            .single(world)
+            .unwrap()
+            .translation
+            .truncate(),
+        Vec2::ZERO
+    );
+}

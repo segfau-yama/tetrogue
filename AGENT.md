@@ -16,7 +16,7 @@
 | `tetris_core` | ルールの契約(トレイト)だけを定義する。型も実装も持たない | Rust の標準ライブラリだけ |
 | `adapter_bevy/core` | CUI / GUI で共有する具象と、共通の進行。`Mino`・`Board`・`ScoreBoard` は、そのまま Bevy の Component として使える(`#[derive(Component)]`)。共通の Component(`Shift`・`SoftDrop`・`Gravity`・`GameOver`)、設定、固定を知らせるメッセージ、入力と進行の system、それらを登録する `Plugin` を持つ。描画やエンジン固有の見た目は持たない | `tetris_core`、`rand`、`num-complex`、`serde`、`toml`、Bevy(ECS の `Component`・`Resource`・system・メッセージ、入力、時間。ウィンドウや描画には依存しない) |
 | `adapter_bevy/cui_new` | 今の CUI。`main.rs` が使う。`core::Plugin` に、見た目(`Display`)と画面の出力を加える薄い層 | `tetris_core`、`adapter_bevy/core`、Bevy |
-| `adapter_bevy/gui` | Bevy のウィンドウに描画する GUI。`main.rs` が `gui` 引数で使う。`core::Plugin` に、カメラ、見た目(`Display`)、盤面とミノの持続する Entity(world の `Sprite`)、HUD(Bevy UI)、動き(`Smooth`)を加える薄い層。演出(パーティクル、枠、軌跡、結果表示など)はまだない | `tetris_core`、`adapter_bevy/core`、Bevy(描画と UI を含む)、`num-complex` |
+| `adapter_bevy/gui` | Bevy のウィンドウに描画する GUI。`main.rs` が `gui` 引数で使う。`core::Plugin` に、カメラ、見た目(`Display`)、盤面とミノの持続する Entity(world の `Sprite`)、HUD(Bevy UI)、ゴースト、演出(フラッシュ、ライン消去、粒子、残像、画面の揺れ、結果の文字)を加える層。枠のシェーダーや背景画像はまだない | `tetris_core`、`adapter_bevy/core`、Bevy(描画と UI を含む)、`num-complex` |
 | `adapter_bevy/cui_old` | 古いルール(壁蹴りも自動移動もない)の CUI。比較用に残していて、`main.rs` からは使わず、編集しない。構成は `cui_new` と同じ | `tetris_core`、`adapter_bevy/core`、Bevy、`serde`、`toml` |
 
 依存の向きは `adapter_bevy/cui_new` → `adapter_bevy/core` → `tetris_core` とし、逆向きには参照しない。`cui_new` から `tetris_core` を直接使うのはよい。`cui_old` も同じ向きで依存し、`cui_new` とは互いに参照しない。
@@ -59,12 +59,14 @@ tetrogue/src/
    │  │  └─ output.rs     `Display`(見た目の Component と `From` の実装)、`display_system`(`Mino` が追加された Entity に `Display` を付ける)、画面表示
    │  └─ tests/           output(Display、display_system、画面表示)、Plugin(`Display` が付くこと)
    ├─ gui/
-   │  ├─ plugin.rs        Plugin(`core::Plugin` に、起動時の作成と、`Set::Sync`・`Set::Animate` の system を加える)と、`gui::Set`
-   │  ├─ components/      描画の Entity に付ける、動きの汎用 Component。今は `Smooth`(目標位置)だけ
+   │  ├─ plugin.rs        Plugin(`core::Plugin` に、起動時の作成と、`Set::Sync`・`Set::Effect`・`Set::Animate` の system を加える)と、`gui::Set`
+   │  ├─ style.rs         寸法・位置・色・演出の時間と強さの定数(調整はここ)と、`Index` から world 座標を求める式
+   │  ├─ components/      描画の Entity に付ける、動きの汎用 Component。`Smooth`(目標の位置と大きさ)、`Lifetime`、`Fade`、`Scale`、`Velocity`、`Trauma`
    │  ├─ systems/
-   │  │  ├─ output.rs     先頭に、座標・寸法・色の定数と、`Index` から world 座標を求める式(複数のファイルで使うようになったら切り出す)。`Display`(見た目)、起動時の作成 `setup_system`、状態の反映(`board_system`・`spawn_system`・`mino_system`・`score_system`・`game_over_system`)、`ui_scale_system`
-   │  │  └─ animation.rs  `smooth_system`(`Transform` の位置を `Smooth` の目標に近づける)
-   │  └─ tests/           output(`Display`、起動時の Entity、セル、ミノの目標位置、得点、ゲームオーバー、`UiScale`)、animation(`Smooth` の収束)、plugin(起動直後の Entity、持続、ミノの見た目)
+   │  │  ├─ output.rs     描画の同期。`Display`(見た目)、起動時の作成 `setup_system`、状態の反映(`board_system`・`spawn_system`・`mino_system`・`score_system`・`game_over_system`)、`ui_scale_system`
+   │  │  ├─ effects.rs    演出。`Locked` と `Smooth` の変化から、一時的な Entity を作る(`flash_system`・`line_system`・`particle_system`・`shake_system`・`result_system`・`trail_system`)。ゴースト(`ghost_system`)は、持続する Entity を更新する
+   │  │  └─ animation.rs  汎用の Component を動かす(`smooth_system`・`velocity_system`・`scale_system`・`fade_system`・`lifetime_system`・`trauma_system`)
+   │  └─ tests/           output(`Display`、起動時の Entity、セル、ミノの目標位置と見た目、得点、ゲームオーバー、`UiScale`)、animation(各 Component と system)、effects(ゴースト、各演出の生成、揺れ、結果の文字)、plugin(起動直後の Entity、持続、演出の生成と消滅)
    └─ cui_old/            古いルールの CUI。比較用。構成は cui_new と同じ。旧 core と旧トレイトの写しを `legacy/` に持つ
 ```
 
@@ -445,32 +447,47 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 毎回全部を描き直さない。盤面のセルとミノを**持続する Entity**にして、`Changed<…>` のときだけ更新する。動きは、汎用の Component とその system で表す。
 
-#### 実装済み(第1段階)
+#### 実装済み
+
+**持続する Entity(第1段階)**
 
 | Entity | Component | 内容 |
 | --- | --- | --- |
-| カメラ(1つ) | `Camera2d`、`Projection`(`ScalingMode::AutoMin`) | 設計解像度(`design_size`: 盤面、左右の枠、余白を含む)が収まるように拡縮する。ウィンドウの大きさによらず、world の座標は固定 |
-| 盤面の親(1つ) | `Field` | 盤面の地(`Sprite`)とセルの親。後で、揺れをこの Entity の `Transform` で表す |
+| カメラ(1つ) | `Camera2d`、`Projection`(`ScalingMode::AutoMin`)、`Trauma` | 設計解像度(`design_size`: 盤面、左右の枠、余白を含む)が収まるように拡縮する。ウィンドウの大きさによらず、world の座標は固定。画面の揺れは、このカメラの `Transform` で表す(盤面・ミノ・演出が一緒に揺れ、UI は揺れない) |
+| 盤面の親(1つ) | `Field` | 盤面の地(`Sprite`)とセルの親 |
 | セル(見える行 × 幅。10×20) | `Cell`(`Index`)、`Sprite` | 起動時に1回だけ作る。隠し行のセルは作らない。`board_system` が、`Changed<Board>` のとき、変わった色だけ更新する |
 | HOLD・NEXT の枠の地(2つ) | `Sprite` | world に置く(ミノが UI に隠れないように) |
-| ミノごと | `Mino`(core)、`Display`、`Smooth`、`Transform`、子の `Sprite` 4つ | `spawn_system` が `Added<Mino>` で付け、`mino_system` が `Changed<Mino>` で、形(子の位置)・色・目標位置(`Smooth`)・大きさ・可視を更新する。固定されて Entity が消えると、子も消える |
-| HUD(UI) | `Node`、`Text`、`TextShadow` | 設計解像度の `Node` の中に、HOLD・NEXT の見出しの帯(`BackgroundColor`)、SCORE の見出しと数字(`ScoreText`)、ゲームオーバーの覆い(`GameOverCover`。起動時は `Visibility::Hidden`)を置く。`score_system` が `Changed<ScoreBoard>`、`game_over_system` が `Added<GameOver>` で更新する |
+| ミノごと | `Mino`(core)、`Display`、`Smooth`、`Look`、`Transform`、子の `Sprite` 4つ | `spawn_system` が `Added<Mino>` で付け、`mino_system` が `Changed<Mino>` で、形(子の位置)・色・目標(`Smooth`)・可視を更新する。ロックダウンのタイマーだけの変化は、`Look` と比べて処理しない。固定されて Entity が消えると、子も消える |
+| ゴースト(1つ) | `Ghost`、子の `Sprite` 4つ | 起動時に作る。`ghost_system` が、盤面か操作中のミノの位置・向きが変わったときだけ、着地位置(`PlacementService::ghost`)に動かし、ミノの色を薄く(`GHOST_ALPHA`)する。操作中のミノがないとき(ゲームオーバーを含む)は隠す |
+| HUD(UI) | `Node`、`Text`、`TextShadow` | 設計解像度の `Node` の中に、HOLD・NEXT の見出しの帯(`BackgroundColor`)、SCORE の見出しと数字(`ScoreText`)、結果の文字の枠(`ResultLog`。HOLD の枠の下)、ゲームオーバーの覆い(`GameOverCover`。起動時は `Visibility::Hidden`)を置く。`score_system` が `Changed<ScoreBoard>`、`game_over_system` が `Added<GameOver>` で更新する |
 
-- **ミノの位置:** 操作中・Hold・Next を、状態から決まる目標として統一する。操作中は、形の左上のマスの盤面上の位置(実寸)。Hold は HOLD の枠の中央、Next は順番(`count`)の位置に、形の中心を合わせて縮小(`MINI_CELL / CELL`)する。Next の `count` が減ると、目標が変わって自動で繰り上がる。`next_visible_count` 以降の Next と、操作中のミノの隠し行のマスは、非表示。Hold が `locked` のときは、色を暗くする(`DIM`)。Hold と Next の専用の system はない。
-- **滑り:** `smooth_system` が、`Transform` の位置を、`Smooth` の目標に、1秒あたり `RATE`(60)の速さで近づける(指数的。時定数は約 17 ミリ秒で、1マスは約 70 ミリ秒で追いつく)。目標に1以内まで近づいたら、目標に合わせる。出現した直後は、目標に直接置く。大きさ(`scale`)は、滑らせず、状態の変化で直接変える。
+- **ミノの位置:** 操作中・Hold・Next を、状態から決まる目標(位置と大きさ。`Smooth`)として統一する。操作中は、形の左上のマスの盤面上の位置(実寸)。Hold は HOLD の枠の中央、Next は順番(`count`)の位置に、形の中心を合わせて縮小(`MINI_CELL / CELL`)する。Next の `count` が減ると、目標が変わって自動で繰り上がる。`next_visible_count` 以降の Next と、操作中のミノの隠し行のマスは、非表示。Hold が `locked` のときは、色を暗くする(`DIM`)。Hold と Next の専用の system はない。
+- **滑り:** `smooth_system` が、`Transform` の位置と大きさを、`Smooth` の目標に、1秒あたり `RATE`(60)の速さで近づける(指数的。時定数は約 17 ミリ秒で、1マスは約 70 ミリ秒で追いつく)。出現した直後と、見えない状態から見える状態になったとき(Next の6個目など)は、目標に直接置く。`Smooth` は、目標を変える前の目標(`previous`)も持つ。
 - **world と UI の位置合わせ:** UI の `Node` は、設計解像度と同じ大きさ(`Val::Px`)の箱を、画面の中央に置き、その中に、world の座標を左上原点に直して並べる。`ui_scale_system` が、ウィンドウ(論理サイズ)が設計解像度の何倍かの小さい方を `UiScale` に設定する。これは `AutoMin` の拡縮と同じなので、ウィンドウの大きさが変わっても、world と UI の位置はずれない。
-- **座標・寸法・色:** `systems/output.rs` の先頭にある。複数のファイルで使うようになったら切り出す。
+- **座標・寸法・色:** `style.rs` にある。演出の時間・色・強さも、ここで調整する。
 - **重なり:** UI は、world のスプライトの手前に描かれる。ミノを UI の下に隠さないため、枠の地は world の `Sprite` にし、UI は見出しの帯と文字だけにする。
-- **実行順:** `core::Set::Refill` の後に、`gui::Set::Sync`(状態を Entity に反映)→ `gui::Set::Animate`(`smooth_system`)。
 
-#### 予定(次の段階以降。未実装)
+**演出(第2段階)**
 
-- **汎用の Component と system:** `Lifetime`(寿命で消える)・`Fade`・`Scale`・`Velocity`・`Smooth`・`Trauma`(揺れ)を、`components/` に足し、それぞれの動かす system を `systems/animation.rs` に置く。演出の Entity は、これらの組み合わせで作る。Component は、使うときに足す。
-- **`effects.rs`:** `Locked` を読んで、一時的な Entity(パーティクル、結果の文字など)を出すだけ。状態は持たず、動かすのは `animation.rs`。
-- **ハードドロップの軌跡:** 専用の通知は使わない。`Smooth` の目標が1フレームで大きく飛んだとき、元の位置から先へ残像(`Lifetime` と `Fade` を持つ一時的な Entity)を出す。無限ソフトドロップでも、同じように出る。
-- **HUD:** 引き続き Bevy UI。
+演出の Entity は、専用のメッセージを作らず、`core::events::Locked` と、`Smooth` の変化から作る。汎用の Component(`Lifetime`・`Fade`・`Scale`・`Velocity`)の組み合わせで表し、動かすのは `animation.rs`。`effects.rs` は、生成するだけで、状態を持たない(`trail_system` が、前の更新の位置を `Local` に覚えるだけ)。
+
+| 演出 | 生成するとき | Entity(Component) | 消えるとき |
+| --- | --- | --- | --- |
+| フラッシュ | `Locked`(固定したマスのうち、見える行) | 白いスプライト(`Lifetime`・`Fade`・`Scale` 1 → `FLASH_GROW`) | `FLASH_SECONDS` |
+| ライン消去 | `Locked.rows`(見える行) | 盤面の幅の光る帯(`Lifetime`・`Fade`・`Scale` 縦 1 → `LINE_SHRINK`) | `LINE_SECONDS` |
+| 粒子 | `Locked`(固定したマスと、消えた行のマス) | 小さな四角(`Velocity` に重力、`Lifetime`・`Fade`・`Scale`)。方向と速さは、乱数でなく黄金角で決める | `PARTICLE_SECONDS` |
+| 残像 | 操作中のミノが、1フレームで真下に `TRAIL_MIN` 以上落ちたとき。目標が飛んだ場合(`Smooth` の `previous` と `target`。無限ソフトドロップ)と、同じ更新で固定された場合(ハードドロップ。`Locked` のミノの位置と、前の更新の位置の差) | 各列の一番上のマスから着地までの縦長のスプライト(`Lifetime`・`Fade`) | `TRAIL_SECONDS` |
+| 画面の揺れ | 残像を出すとき(`HARD_DROP_TRAUMA`)と、`Locked`(消去ライン数 `LINE_TRAUMA`、スピン、パーフェクトクリアで足す) | カメラの `Trauma` に足す。`trauma_system` が `TRAUMA_DECAY` で減らし、強さの2乗に比例して揺らす | 強さが 0 になると、元の位置に戻る |
+| 結果の文字 | `Locked`(`LockResult`): PERFECT CLEAR、`T-SPIN` とライン名(SINGLE から TETRIS)、BACK-TO-BACK、`REN n` | `ResultLog` の子の `Text`(`Lifetime`・`Fade`。寿命の `RESULT_HOLD` まで保ってから消える) | `RESULT_SECONDS` |
+
+- **実行順:** `core::Set::Refill` の後に、`gui::Set::Sync`(状態を Entity に反映。ゴーストを含む)→ `gui::Set::Effect`(演出の生成)→ `gui::Set::Animate`(`smooth_system`、`trauma_system`、`velocity_system` → `scale_system` → `fade_system` → `lifetime_system`)。
+- **`Lifetime` の遅れ:** `scale_system` と `fade_system` は、寿命を進める前の割合で動くので、1フレーム遅れる。
+
+#### 予定(未実装)
+
 - **枠とグリッド:** 1つの `Material2d`(シェーダー)で描く。
-- **画像とシェーダー:** 背景画像、ブロックのテクスチャ、`frame.wesl` は、`git show 4a05413:<パス>` で戻せる(この段階では戻していない)。
+- **画像とシェーダー:** 背景画像、ブロックのテクスチャ、`frame.wesl` は、`git show 4a05413:<パス>` で戻せる(戻していない)。
+- **粒子などの上限:** 負荷が問題になったら、数を絞る(`style.rs` の定数)。
 
 ## 7. テスト
 
@@ -478,7 +495,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 - core のテストは `tetrogue/tests/adapter_bevy/core/` に置く。`src/adapter_bevy/core/` と同じフォルダ構成にする(例: `src/.../models/mino.rs` → `tests/adapter_bevy/core/models/mino.rs`)。入口は `tests/adapter_bevy/main.rs` で、cargo が1つの統合テストとして実行する。新しいファイルは、そのフォルダの `mod.rs` に追加する。複数のファイルで使うヘルパーだけを `tests/adapter_bevy/` の `fixtures.rs`(モデル用)と `game_fixtures.rs`(system と Plugin のテスト用の、盤面・ミノ・World)に置く。
 - テストは、公開されたもの(`tetrogue::tetris_core`、`tetrogue::adapter_bevy`)だけで書く。そのために、クレートは `src/lib.rs` を持ち、`tetris_core` と `adapter_bevy` を公開する。`main.rs` は `tetrogue::...` を使う。
 - core のテストの内訳: models(mino、board、score_board)、services(collision、placement、rotation(通常と SRS の両方)、spawn、hold、spin、game_over)、components(shift)、config(board、control、handling)、events(locked)、systems(input: shift・quit・soft_drop・hold・rotate・hard_drop と実行条件、processor: 重力・`lock_system` の固定の流れと `Locked`・ゲームオーバー・補充、setup)、plugin(プラグイン全体の流れ)。ロックダウンのテストは、systems の `input`(接地中の移動・回転で `reset_lock_down`)、`processor`(接地中の `tick_lock_down` と、`lock_system` での固定)、`plugin`(15回のやり直しと16回目の固定、タイマー満了での固定)に置く。
-- `cui_new/tests/`、`gui/tests/`、`cui_old/tests/` は、各 adapter の `mod.rs` の `#[cfg(test)] mod tests;` から読み込むので、`src/` に置いたままにする。`cui_new/tests/` には、CUI だけのテスト(output: `Display`、`display_system`、画面の文字列、plugin: すべての `Mino` に `Display` が付くこと)を書く。`gui/tests/` には、GUI だけのテスト(output: `Display`、起動時の Entity、セルの色、ミノの見た目と目標位置、得点、ゲームオーバー、`UiScale`。animation: `Smooth` の収束。plugin: 起動直後の Entity、盤面とセルが作り直されないこと、すべての `Mino` に見た目が付くこと)を、`MinimalPlugins` か `World` で書く。進行と入力のテストは、core の統合テストに置く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
+- `cui_new/tests/`、`gui/tests/`、`cui_old/tests/` は、各 adapter の `mod.rs` の `#[cfg(test)] mod tests;` から読み込むので、`src/` に置いたままにする。`cui_new/tests/` には、CUI だけのテスト(output: `Display`、`display_system`、画面の文字列、plugin: すべての `Mino` に `Display` が付くこと)を書く。`gui/tests/` には、GUI だけのテスト(output: `Display`、起動時の Entity、セルの色、ミノの見た目と目標位置、得点、ゲームオーバー、`UiScale`。animation: 各 Component と system。effects: ゴースト、各演出の生成、揺れ、結果の文字。plugin: 起動直後の Entity、盤面とセルが作り直されないこと、すべての `Mino` に見た目が付くこと)を、`MinimalPlugins` か `World` で書く。進行と入力のテストは、core の統合テストに置く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
 - `cui_old/tests/` は、編集せずに残す。`cargo test` で実行される。`cui_old/legacy/` は、旧 core と旧トレイトの写しで、新しい core の設計に追従しない。
 - models と services は、Bevy の `World` を使わずにテストする。
 - system は、ウィンドウを開かず、`World` と `Schedule` でテストする。
@@ -487,5 +504,5 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 以下は、まだ実装していない要件。実装するときに設計し、この文書に追記する。
 
-- **GUI の拡張:** 演出(パーティクル、枠、ハードドロップの軌跡、結果表示、統計など)、ゴースト、背景画像は、削除したままで、次の段階以降に足す。設計は、次の「GUI の描画」の「予定」に書いた。`output.rs` が肥大化したら分割を検討する。
+- **GUI の拡張:** 枠とグリッドのシェーダー、背景画像、統計は、まだない。設計は、「GUI の描画」の「予定」に書いた。
 - **対戦:** プレイヤーごとに Entity を分ける。お邪魔ラインの追加と、攻撃を溜める `AttackQueue` は、対戦機能を作るときに追加する。`output_system` と、`Single` で問い合わせる system は、プレイヤーの Entity が1つの前提なので、複数人を表示できるようにする。

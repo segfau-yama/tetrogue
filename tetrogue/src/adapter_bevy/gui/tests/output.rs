@@ -5,10 +5,12 @@ use crate::adapter_bevy::core::models::board::{Board, GARBAGE};
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::gui::components::Smooth;
+use crate::adapter_bevy::gui::style::{
+    CELL, DIM, MINI_CELL, Z_ACTIVE, cell_center, design_size, hold_slot, next_slot,
+};
 use crate::adapter_bevy::gui::systems::{
-    CELL, Cell, DIM, Display, Field, GameOverCover, MINI_CELL, ScoreText, Z_ACTIVE, board_system,
-    cell_center, design_size, game_over_system, hold_slot, mino_system, next_slot, score_system,
-    setup_system, spawn_system, ui_scale_system,
+    Cell, Display, Field, GameOverCover, ScoreText, board_system, game_over_system, mino_system,
+    score_system, setup_system, spawn_system, ui_scale_system,
 };
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -499,4 +501,98 @@ fn ui_scale_matches_the_camera_scale_of_the_window() {
         (design.x as u32, (design.y * 3.0) as u32).into();
     schedule.run(&mut world);
     assert_eq!(world.resource::<UiScale>().0, 1.0);
+}
+
+#[test]
+fn mino_system_ignores_changes_that_do_not_affect_the_look() {
+    let mut world = world(vec![mino_at(MinoKind::O, 20, 3)]);
+    let mut schedule = sync();
+    schedule.run(&mut world);
+    let o = mino_entity(&mut world, MinoKind::O);
+    let child = world.get::<Children>(o).unwrap()[0];
+    world.get_mut::<Transform>(child).unwrap().translation.x = 12345.0;
+    // 接地中のロックダウンのタイマーだけが変わった。
+    let ticked = Mino::new(
+        MinoKind::O,
+        Index { i: 20, j: 3 },
+        crate::adapter_bevy::core::models::mino::Direction::North,
+        crate::adapter_bevy::core::models::mino::MinoState::Move {
+            count: 3,
+            timer: std::time::Duration::from_millis(100),
+            last_rotation: None,
+        },
+    );
+    *world.get_mut::<Mino>(o).unwrap() = ticked;
+    schedule.run(&mut world);
+    assert_eq!(
+        world.get::<Transform>(child).unwrap().translation.x,
+        12345.0
+    );
+    // 位置が変われば、処理する。
+    *world.get_mut::<Mino>(o).unwrap() = mino_at(MinoKind::O, 21, 3);
+    schedule.run(&mut world);
+    assert_ne!(
+        world.get::<Transform>(child).unwrap().translation.x,
+        12345.0
+    );
+}
+
+#[test]
+fn smooth_remembers_where_the_target_jumped_from() {
+    let config = config();
+    let mut world = world(vec![mino_at(MinoKind::O, 20, 3)]);
+    let mut schedule = sync();
+    schedule.run(&mut world);
+    let o = mino_entity(&mut world, MinoKind::O);
+    *world.get_mut::<Mino>(o).unwrap() = mino_at(MinoKind::O, 38, 3);
+    schedule.run(&mut world);
+    let smooth = world.get::<Smooth>(o).unwrap();
+    assert_eq!(
+        smooth.previous(),
+        cell_center(&config, Index { i: 20, j: 3 }).extend(Z_ACTIVE)
+    );
+    assert_eq!(
+        smooth.target(),
+        cell_center(&config, Index { i: 38, j: 3 }).extend(Z_ACTIVE)
+    );
+}
+
+#[test]
+fn scale_changes_by_smooth_when_next_becomes_the_moving_mino() {
+    let mut world = world(next(&[MinoKind::I]));
+    let mut schedule = sync();
+    schedule.run(&mut world);
+    let i = mino_entity(&mut world, MinoKind::I);
+    assert_eq!(world.get::<Transform>(i).unwrap().scale.x, MINI_CELL / CELL);
+    *world.get_mut::<Mino>(i).unwrap() = mino_at(MinoKind::I, 19, 3);
+    schedule.run(&mut world);
+    // 目標の大きさだけが変わる。`Transform` は `smooth_system` が動かす。
+    assert_eq!(world.get::<Smooth>(i).unwrap().scale(), 1.0);
+    assert_eq!(world.get::<Transform>(i).unwrap().scale.x, MINI_CELL / CELL);
+}
+
+#[test]
+fn next_appearing_in_the_visible_slots_is_placed_without_sliding() {
+    let config = config();
+    let mut world = world(next(&[MinoKind::I; 7]));
+    let mut schedule = sync();
+    schedule.run(&mut world);
+    let hidden = world
+        .query::<(Entity, &Mino, &Visibility)>()
+        .iter(&world)
+        .find(|(_, _, visibility)| **visibility == Visibility::Hidden)
+        .map(|(entity, ..)| entity)
+        .unwrap();
+    // 順番が繰り上がって、見える範囲に入る。
+    *world.get_mut::<Mino>(hidden).unwrap() = next(&[MinoKind::I; 5])[4];
+    schedule.run(&mut world);
+    assert_eq!(
+        *world.get::<Visibility>(hidden).unwrap(),
+        Visibility::Inherited
+    );
+    assert_eq!(
+        world.get::<Transform>(hidden).unwrap().translation,
+        world.get::<Smooth>(hidden).unwrap().target()
+    );
+    assert!(world.get::<Transform>(hidden).unwrap().translation.y > next_slot(&config, 5).y);
 }

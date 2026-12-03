@@ -1,10 +1,16 @@
-//! Bevy の system。起動時の作成、盤面・ミノ・得点・ゲームオーバーの反映(`output`)、動き(`animation`)。進行と入力は `core::systems`。
+//! Bevy の system。描画の同期(`output`)、演出の生成(`effects`)、汎用の Component の動き(`animation`)。進行と入力は `core::systems`。
 mod animation;
-mod output;
+pub mod effects;
+pub mod output;
 
-pub use animation::smooth_system;
+pub use animation::{
+    fade_system, lifetime_system, scale_system, smooth_system, trauma_system, velocity_system,
+};
+pub use effects::{
+    Ghost, flash_system, ghost_system, line_system, particle_system, result_system,
+    setup_effects_system, shake_system, trail_system,
+};
 pub use output::{
-    CELL, Cell, DIM, Display, Field, GameOverCover, MINI_CELL, ScoreText, Z_ACTIVE, board_system,
-    cell_center, design_size, game_over_system, hold_slot, mino_system, next_slot, score_system,
-    setup_system, spawn_system, ui_scale_system,
+    Cell, Display, Field, GameOverCover, Look, ResultLog, ScoreText, board_system,
+    game_over_system, mino_system, score_system, setup_system, spawn_system, ui_scale_system,
 };
