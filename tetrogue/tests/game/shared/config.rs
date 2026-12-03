@@ -1,6 +1,8 @@
 use bevy::input::keyboard::KeyCode;
 use std::time::Duration;
-use tetrogue::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
+use tetrogue::game::shared::config::{
+    BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
+};
 
 #[test]
 fn board_config_は盤面の初期値と重力を読む() {
@@ -39,4 +41,26 @@ fn control_config_はメニューのキーを持ち_決定にハードドロッ�
             .iter()
             .all(|key| !config.hard_drop.contains(key))
     );
+}
+
+#[test]
+fn enemy_config_は敵の能力値の係数を読む() {
+    let config = EnemyConfig::load();
+    assert_eq!(config.base_hp, 1000);
+    assert_eq!(config.hp_per_floor, 300);
+    assert_eq!(config.hp_per_floor_squared, 20);
+    assert_eq!(config.boss_hp_percent, 300);
+    assert_eq!(config.base_interval_ms, 12_000);
+    assert_eq!(config.interval_step_ms, 300);
+    assert_eq!(config.min_interval_ms, 3_000);
+    assert_eq!(config.boss_interval_percent, 70);
+    assert_eq!(config.floors_per_extra_line, 3);
+    assert_eq!(config.boss_extra_lines, 1);
+    assert_eq!(config.delay_ms, 6_000);
+    assert_eq!(config.boss_delay_ms, 4_000);
+}
+
+#[test]
+fn battle_config_は相殺の基準を読む() {
+    assert_eq!(BattleConfig::load().points_per_line, 200);
 }

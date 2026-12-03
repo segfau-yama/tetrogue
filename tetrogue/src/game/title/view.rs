@@ -1,9 +1,8 @@
 //! タイトル画面の描画(UI)。タイトルと、メニューの項目。選んでいる項目は、色と「>」で示す。
-//! 文字は英語にする(標準のフォントに日本語の字がないため)。
+use crate::game::shared::layout::Fonts;
 use crate::game::shared::schedule::AppState;
 use crate::game::title::component::{Choice, Menu, MenuItem};
 use bevy::prelude::*;
-use bevy::text::FontSize;
 
 /// タイトルとメニューの文字の大きさ、行の間隔。
 pub const TITLE_FONT: f32 = 120.0;
@@ -16,13 +15,13 @@ pub const NORMAL_COLOR: Color = Color::srgb(0.6, 0.62, 0.7);
 /// 項目の表示名。
 pub fn label(choice: Choice) -> &'static str {
     match choice {
-        Choice::Start => "RUN START",
-        Choice::Quit => "QUIT",
+        Choice::Start => "ラン開始",
+        Choice::Quit => "終了",
     }
 }
 
 /// タイトル画面(UI)。`OnEnter(Title)` で作り、タイトルを出るときに消える。選択の `Menu` は、ここで作る。
-pub fn title_setup_system(mut commands: Commands) {
+pub fn title_setup_system(mut commands: Commands, fonts: Res<Fonts>) {
     commands
         .spawn((
             Menu::default(),
@@ -40,14 +39,14 @@ pub fn title_setup_system(mut commands: Commands) {
         .with_children(|screen| {
             screen.spawn((
                 Text::new("TETROGUE"),
-                TextFont::from_font_size(FontSize::Px(TITLE_FONT)),
+                fonts.text(TITLE_FONT),
                 TextShadow::default(),
             ));
             for choice in Choice::ALL {
                 screen.spawn((
                     MenuItem(choice),
                     Text::new(label(choice)),
-                    TextFont::from_font_size(FontSize::Px(ITEM_FONT)),
+                    fonts.text(ITEM_FONT),
                     TextColor(NORMAL_COLOR),
                     TextShadow::default(),
                 ));

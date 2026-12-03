@@ -19,7 +19,7 @@ fn 戦闘の開始時に_その階の敵が1体作られる() {
     let enemy = enemy_of(&mut app);
     assert_eq!(enemy.floor(), 3);
     assert!(!enemy.is_boss());
-    let stats = EnemyStats::of(3, false);
+    let stats = stats(3, false);
     assert_eq!(health_of(&mut app).max(), stats.hp);
     assert_eq!(health_of(&mut app).current(), stats.hp);
     let bar = bar_of(&mut app);
@@ -41,10 +41,10 @@ fn 十階の敵はボスで_能力値が高い() {
     let enemy = enemy_of(&mut app);
     assert!(enemy.is_boss());
     assert_eq!(enemy.floor(), 10);
-    let stats = EnemyStats::of(10, true);
-    assert_eq!(health_of(&mut app).max(), stats.hp);
-    assert!(stats.hp > EnemyStats::of(10, false).hp);
-    assert_eq!(bar_of(&mut app).lines(), stats.lines);
+    let boss = stats(10, true);
+    assert_eq!(health_of(&mut app).max(), boss.hp);
+    assert!(boss.hp > stats(10, false).hp);
+    assert_eq!(bar_of(&mut app).lines(), boss.lines);
 }
 
 #[test]
@@ -72,4 +72,12 @@ fn 攻撃バーは満ちると空に戻り_また進む() {
     assert_eq!(bar_of(&mut app).remaining(), ms(200));
     frame(&mut app, 50, &[], &[]);
     assert_eq!(bar_of(&mut app).remaining(), ms(150));
+}
+
+fn stats(floor: u32, boss: bool) -> EnemyStats {
+    EnemyStats::of(
+        &tetrogue::game::shared::config::EnemyConfig::load(),
+        floor,
+        boss,
+    )
 }

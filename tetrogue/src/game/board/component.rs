@@ -1,7 +1,48 @@
-use crate::game::core::models::board::GARBAGE;
+use crate::game::core::models::board::{GARBAGE, MIN_WIDTH};
 use crate::game::core::models::mino::{Index, MinoKind};
 use bevy::prelude::*;
 use num_complex::Complex;
+
+/// プレイヤーの Entity の印。ランの間ずっと残り、戦闘をまたいで同じ Entity を使う。
+/// 追加されたとき(`On<Add<Player>>`)、各関心事が、自分のルールの Component(`BoardSize`、`Gravity`、`LockDown`、`NextVisible`、`OffsetRate` など)の既定値を付ける。
+/// 盤面(`Board`)、得点板(`ScoreBoard`)、キューなどの戦闘ごとの値は、戦闘の開始時に、この Entity へ入れ直す。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Player;
+
+/// 盤面の大きさ(ルールの値)。戦闘の開始時に、この値から `Board` を作る。カードやレリックで変える(次の戦闘から反映される)。
+/// 初期値は `board.toml`。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BoardSize {
+    width: usize,
+    visible_rows: usize,
+    hidden_rows: usize,
+}
+
+impl BoardSize {
+    /// ミノが出現できない値(幅が `MIN_WIDTH` 未満、表示行か隠し行が 0)は `assert!` で拒否する。
+    pub fn new(width: usize, visible_rows: usize, hidden_rows: usize) -> Self {
+        assert!(width >= MIN_WIDTH, "盤面の幅は{MIN_WIDTH}以上にする");
+        assert!(visible_rows >= 1, "表示する行は1以上にする");
+        assert!(hidden_rows >= 1, "隠し行は1以上にする");
+        Self {
+            width,
+            visible_rows,
+            hidden_rows,
+        }
+    }
+
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    pub fn visible_rows(&self) -> usize {
+        self.visible_rows
+    }
+
+    pub fn hidden_rows(&self) -> usize {
+        self.hidden_rows
+    }
+}
 
 /// 敗北の原因。ラン終了画面に出す。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

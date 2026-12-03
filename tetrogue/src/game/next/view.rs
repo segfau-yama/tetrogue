@@ -7,12 +7,11 @@ use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
 use crate::game::next::component::{NextPanel, NextVisible};
 use crate::game::shared::layout::{
-    CELL, FRAME_COLOR, PANEL_COLOR, SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, right_panel,
-    ui_node,
+    CELL, FRAME_COLOR, Fonts, PANEL_COLOR, SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars,
+    right_panel, ui_node,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
-use bevy::text::FontSize;
 
 /// NEXT の小さなミノの1マスの大きさ。
 pub const MINI_CELL: f32 = 22.0;
@@ -36,7 +35,7 @@ fn slot(board: &Board, count: u32) -> Vec2 {
 }
 
 /// NEXT の枠の地と外枠(world)、見出しの帯(UI)。戦闘の開始時に作り、戦闘が終わると消える。作った直後は非表示で、`panel_system` が表示数に合わせる。
-pub fn next_setup_system(mut commands: Commands, board: Single<&Board>) {
+pub fn next_setup_system(mut commands: Commands, board: Single<&Board>, fonts: Res<Fonts>) {
     let (center, size) = panel(*board);
     commands
         .spawn((
@@ -67,11 +66,7 @@ pub fn next_setup_system(mut commands: Commands, board: Single<&Board>) {
             Visibility::Hidden,
             DespawnOnExit(AppState::Battle),
         ))
-        .with_child((
-            Text::new("NEXT"),
-            TextFont::from_font_size(FontSize::Px(FONT)),
-            TextShadow::default(),
-        ));
+        .with_child((Text::new("NEXT"), fonts.text(FONT), TextShadow::default()));
 }
 
 /// NEXT の枠は、表示する Next があるときだけ表示する。

@@ -1,12 +1,13 @@
 use crate::game::enemy::component::{AttackBar, Enemy, EnemyStats, Health};
 use crate::game::run::component::Run;
+use crate::game::shared::config::EnemyConfig;
 use crate::game::shared::message::Attacked;
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 
 /// 戦闘の開始時(`OnEnter(Battle)`)に、いまの階の敵の Entity を作る。能力値は `EnemyStats::of` で決める。戦闘が終わると消える。
-pub fn enemy_spawn_system(mut commands: Commands, run: Res<Run>) {
-    let stats = EnemyStats::of(run.floor(), run.is_boss());
+pub fn enemy_spawn_system(mut commands: Commands, run: Res<Run>, config: Res<EnemyConfig>) {
+    let stats = EnemyStats::of(&config, run.floor(), run.is_boss());
     commands.spawn((
         Enemy::new(run.floor(), run.is_boss()),
         Health::new(stats.hp),

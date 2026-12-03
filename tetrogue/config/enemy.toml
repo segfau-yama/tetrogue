@@ -1,0 +1,17 @@
+# 敵の能力値の式の係数。階 floor は 1 から始まり、step = floor - 1。ボスは 10 階ごと
+# HP = base_hp + hp_per_floor * step + hp_per_floor_squared * step^2。ボスは boss_hp_percent パーセント
+base_hp = 1000
+hp_per_floor = 300
+hp_per_floor_squared = 20
+boss_hp_percent = 300
+# 攻撃の間隔(ミリ秒) = max(min_interval_ms, base_interval_ms - interval_step_ms * step)。ボスは boss_interval_percent パーセント(下限の前に掛ける)
+base_interval_ms = 12000
+interval_step_ms = 300
+min_interval_ms = 3000
+boss_interval_percent = 70
+# 1回の攻撃のライン数 = 1 + step / floors_per_extra_line。ボスは boss_extra_lines を足す
+floors_per_extra_line = 3
+boss_extra_lines = 1
+# 攻撃を積んでから、盤面へせり上がるまでの時間(ミリ秒)
+delay_ms = 6000
+boss_delay_ms = 4000

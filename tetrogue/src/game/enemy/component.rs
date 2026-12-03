@@ -1,27 +1,8 @@
+use crate::game::shared::config::EnemyConfig;
 use bevy::prelude::Component;
 use std::time::Duration;
 
-// 能力値の式で使う、調整用の値。階 `floor` は 1 から始まり、`step = floor - 1`。
-/// HP。`BASE_HP + HP_PER_FLOOR * step + HP_PER_FLOOR_SQUARED * step^2`。
-pub const BASE_HP: u64 = 1000;
-pub const HP_PER_FLOOR: u64 = 300;
-pub const HP_PER_FLOOR_SQUARED: u64 = 20;
-/// ボスの HP は、通常の敵の何パーセントか。
-pub const BOSS_HP_PERCENT: u64 = 300;
-/// 攻撃の間隔(ミリ秒)。`BASE_INTERVAL_MS - INTERVAL_STEP_MS * step` を、`MIN_INTERVAL_MS` 以上にする。
-pub const BASE_INTERVAL_MS: u64 = 12_000;
-pub const INTERVAL_STEP_MS: u64 = 300;
-pub const MIN_INTERVAL_MS: u64 = 3_000;
-/// ボスの攻撃の間隔は、通常の敵の何パーセントか(短いほど頻繁に攻撃する)。
-pub const BOSS_INTERVAL_PERCENT: u64 = 70;
-/// 1回の攻撃のライン数。`1 + step / FLOORS_PER_EXTRA_LINE`。ボスは `BOSS_EXTRA_LINES` を足す。
-pub const FLOORS_PER_EXTRA_LINE: u32 = 3;
-pub const BOSS_EXTRA_LINES: u32 = 1;
-/// 攻撃を積んでから、盤面へせり上がるまでの時間(ミリ秒)。
-pub const DELAY_MS: u64 = 6_000;
-pub const BOSS_DELAY_MS: u64 = 4_000;
-
-/// 階とボスから決まる、敵の能力値。式は `of` の1か所だけに置く。
+/// 階とボスから決まる、敵の能力値。式は `of` の1か所だけに置き、係数は `EnemyConfig`(`enemy.toml`)から読む。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnemyStats {
     /// 最大 HP。
@@ -35,30 +16,40 @@ pub struct EnemyStats {
 }
 
 impl EnemyStats {
-    /// 階 `floor`(1 から)の、ボスか通常の敵の能力値。上限はなく、階が上がるほど HP と送るライン数が増え、攻撃の間隔が短くなる(間隔は `MIN_INTERVAL_MS` まで)。
-    pub fn of(floor: u32, boss: bool) -> Self {
+    /// 階 `floor`(1 から)の、ボスか通常の敵の能力値。上限はなく、階が上がるほど HP と送るライン数が増え、攻撃の間隔が短くなる(間隔は `min_interval_ms` まで)。
+    /// `step = floor - 1`。
+    pub fn of(config: &EnemyConfig, floor: u32, boss: bool) -> Self {
         let step = u64::from(floor.saturating_sub(1));
-        let base_hp = BASE_HP
-            .saturating_add(HP_PER_FLOOR.saturating_mul(step))
-            .saturating_add(HP_PER_FLOOR_SQUARED.saturating_mul(step.saturating_mul(step)));
-        let base_interval = BASE_INTERVAL_MS.saturating_sub(INTERVAL_STEP_MS.saturating_mul(step));
+        let base_hp = config
+            .base_hp
+            .saturating_add(config.hp_per_floor.saturating_mul(step))
+            .saturating_add(
+                config
+                    .hp_per_floor_squared
+                    .saturating_mul(step.saturating_mul(step)),
+            );
+        let base_interval = config
+            .base_interval_ms
+            .saturating_sub(config.interval_step_ms.saturating_mul(step));
         let (hp_percent, interval_percent, extra_lines, delay_ms) = if boss {
             (
-                BOSS_HP_PERCENT,
-                BOSS_INTERVAL_PERCENT,
-                BOSS_EXTRA_LINES,
-                BOSS_DELAY_MS,
+                config.boss_hp_percent,
+                config.boss_interval_percent,
+                config.boss_extra_lines,
+                config.boss_delay_ms,
             )
         } else {
-            (100, 100, 0, DELAY_MS)
+            (100, 100, 0, config.delay_ms)
         };
         Self {
             hp: (u128::from(base_hp) * u128::from(hp_percent) / 100).min(u128::from(u64::MAX))
                 as u64,
             interval: Duration::from_millis(
-                (base_interval * interval_percent / 100).max(MIN_INTERVAL_MS),
-            ),
-            lines: (1 + (step / u64::from(FLOORS_PER_EXTRA_LINE)) as u32)
+                (u128::from(base_interval) * u128::from(interval_percent) / 100)
+                    .min(u128::from(u64::MAX)) as u64,
+            )
+            .max(Duration::from_millis(config.min_interval_ms)),
+            lines: (1 + (step / u64::from(config.floors_per_extra_line)) as u32)
                 .saturating_add(extra_lines),
             delay: Duration::from_millis(delay_ms),
         }

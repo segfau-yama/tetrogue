@@ -1,22 +1,25 @@
-use super::system::{defeat_system, setup_system};
+use super::system::{defeat_system, player_spawn_system, reset_system, rule_setup_system};
 use super::view::{
     board_setup_system, board_system, defeated_setup_system, defeated_system, textures_setup_system,
 };
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
 
-/// 画像の読み込み(起動時に1回)と、戦闘の開始時(`OnEnter(Battle)`)のプレイヤーの Entity の作成(`EnterSet::Player`)、盤面の描画の Entity の作成(`EnterSet::View`)。
+/// 画像の読み込み(起動時に1回)と、プレイヤーへの `BoardSize` の追加(`Player` の追加を見る)。
+/// 戦闘の開始時(`OnEnter(Battle)`)に、プレイヤーの Entity の作成(ランの最初だけ。`EnterSet::Player`)、盤面と得点板の入れ直し(`EnterSet::Reset`)、盤面の描画の Entity の作成(`EnterSet::View`)を行う。
 /// 出たミノが置けるかの確認は、ミノが出た直後(`Set::SpawnCheck`)、操作のあと(`Set::OperateCheck`)、固定と出現のあと(`Set::FallCheck`)に行う。
 /// 盤面と敗北の描画は `Set::Render`。
 pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, textures_setup_system)
+        app.add_observer(rule_setup_system)
+            .add_systems(Startup, textures_setup_system)
             .add_systems(
                 OnEnter(AppState::Battle),
                 (
-                    setup_system.in_set(EnterSet::Player),
+                    player_spawn_system.in_set(EnterSet::Player),
+                    reset_system.in_set(EnterSet::Reset),
                     (board_setup_system, defeated_setup_system).in_set(EnterSet::View),
                 ),
             )

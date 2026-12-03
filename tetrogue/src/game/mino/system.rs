@@ -1,4 +1,4 @@
-use crate::game::board::component::{DefeatCause, Defeated};
+use crate::game::board::component::{DefeatCause, Defeated, Player};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
@@ -267,9 +267,9 @@ pub fn lock_system(
     shift.set_if_neq(cut);
 }
 
-/// プレイヤー(`Board` の Entity)に、ミノの操作と固定のルールの値を付ける。`Board` が追加されたときに動く。
+/// プレイヤーに、ミノの操作と固定のルールの値を付ける。`Player` が追加されたときに動く。
 /// ルールの値は古典ルール(ロックダウンなし)。重力の間隔は設定から読む。
-pub fn rule_setup_system(add: On<Add<Board>>, mut commands: Commands, config: Res<BoardConfig>) {
+pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: Res<BoardConfig>) {
     commands.entity(add.entity).insert((
         Gravity(Timer::from_seconds(
             config.gravity_seconds,
@@ -279,4 +279,13 @@ pub fn rule_setup_system(add: On<Add<Board>>, mut commands: Commands, config: Re
         SoftDrop::default(),
         LockDown::default(),
     ));
+}
+
+/// 戦闘の開始時(`OnEnter(Battle)`)に、前の戦闘の操作の状態(落下の時間、自動移動、ソフトドロップ)を戻す。
+/// ルールの値(重力の間隔、`LockDown`)は、そのまま残す。
+pub fn reset_system(mut player: Single<(&mut Gravity, &mut Shift, &mut SoftDrop), With<Player>>) {
+    let (gravity, shift, soft_drop) = &mut *player;
+    gravity.0.reset();
+    **shift = Shift::default();
+    **soft_drop = SoftDrop::default();
 }

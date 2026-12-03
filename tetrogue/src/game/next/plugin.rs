@@ -4,7 +4,7 @@ use crate::game::mino::view::mino_spawn_system;
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
 
-/// プレイヤーへの `NextVisible` の追加(`Board` の追加を見る)と、固定のあとの Next の補充と、次のミノの出現(`Set::Next`)。補充してから出す。
+/// プレイヤーへの `NextVisible` の追加(`Player` の追加を見る)と、固定のあとの Next の補充と、次のミノの出現(`Set::Next`)。補充してから出す。
 /// NEXT の枠の作成(`OnEnter(Battle)` の `EnterSet::View`)と、枠と Next のミノの描画(`Set::Render`)も登録する。
 pub struct Plugin;
 

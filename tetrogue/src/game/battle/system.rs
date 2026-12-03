@@ -1,19 +1,34 @@
-use crate::game::battle::component::{AttackQueue, CountedScore};
-use crate::game::board::component::{DefeatCause, Defeated};
+use crate::game::battle::component::{AttackQueue, CountedScore, OffsetRate};
+use crate::game::board::component::{DefeatCause, Defeated, Player};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::enemy::component::{Enemy, Health};
 use crate::game::run::component::Run;
+use crate::game::shared::config::BattleConfig;
 use crate::game::shared::message::{Attacked, Locked};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use tetris_core::models::board::BoardModel;
 
-/// プレイヤー(`Board` の Entity)に、被弾予定のキューと、ダメージにしたスコアを付ける。`Board` が追加されたときに動く。
-pub fn rule_setup_system(add: On<Add<Board>>, mut commands: Commands) {
+/// プレイヤーに、相殺の基準(`OffsetRate`)の既定値を付ける。`Player` が追加されたときに動く。値は `battle.toml`。
+pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: Res<BattleConfig>) {
     commands
         .entity(add.entity)
+        .insert(OffsetRate::new(config.points_per_line));
+}
+
+/// 戦闘の開始時(`OnEnter(Battle)`)に、被弾予定のキューとダメージにしたスコアを空に入れ直し、前の戦闘の `Attacked` と `Locked` を空にする。
+pub fn reset_system(
+    mut commands: Commands,
+    player: Single<Entity, With<Player>>,
+    mut attacked: ResMut<Messages<Attacked>>,
+    mut locked: ResMut<Messages<Locked>>,
+) {
+    commands
+        .entity(*player)
         .insert((AttackQueue::default(), CountedScore::default()));
+    attacked.clear();
+    locked.clear();
 }
 
 /// キューの時間を進め、敵の攻撃(`Attacked`)を末尾に積む。時間を進めてから積むので、積んだ攻撃は、満タンの残り時間で始まる。
@@ -33,15 +48,23 @@ pub fn queue_system(
 /// スコアの増分(ドロップの点も含む)で、キューを打ち消し、余りを敵の HP へのダメージにする。
 /// 増分は、`ScoreBoard::score()` と `CountedScore` の差。固定1回の得点(`LockResult::points`)は使わない。
 pub fn damage_system(
-    player: Single<(&ScoreBoard, &mut CountedScore, &mut AttackQueue), Without<Defeated>>,
+    player: Single<
+        (
+            &ScoreBoard,
+            &OffsetRate,
+            &mut CountedScore,
+            &mut AttackQueue,
+        ),
+        Without<Defeated>,
+    >,
     mut health: Single<&mut Health, With<Enemy>>,
 ) {
-    let (score_board, mut counted, mut queue) = player.into_inner();
+    let (score_board, rate, mut counted, mut queue) = player.into_inner();
     let points = score_board.score().saturating_sub(counted.score());
     if points == 0 {
         return;
     }
-    let (offset, damage) = queue.clone().offset(points);
+    let (offset, damage) = queue.clone().offset(points, *rate);
     queue.set_if_neq(offset);
     counted.set_if_neq(CountedScore::new(score_board.score()));
     let damaged = health.damage(damage);

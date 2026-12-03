@@ -12,18 +12,18 @@ fn 戦闘の帯に階とボスまでの階数が出る() {
     let mut app = battle_app(1);
     let shown = texts(&mut app);
     assert!(has(&shown, "FLOOR 1"));
-    assert!(has(&shown, "BOSS IN 9"));
+    assert!(has(&shown, "ボスまで9階"));
     let shown = texts(&mut battle_app(9));
     assert!(has(&shown, "FLOOR 9"));
-    assert!(has(&shown, "BOSS IN 1"));
+    assert!(has(&shown, "ボスまで1階"));
 }
 
 #[test]
 fn ボスの階の帯はボスの階と出る() {
     let shown = texts(&mut battle_app(10));
     assert!(has(&shown, "FLOOR 10"));
-    assert!(has(&shown, "BOSS FLOOR"));
-    assert!(!shown.iter().any(|text| text.starts_with("BOSS IN")));
+    assert!(has(&shown, "ボス戦"));
+    assert!(!shown.iter().any(|text| text.starts_with("ボスまで")));
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn 次の階では_帯が作り直される() {
     );
     go(&mut app, AppState::Battle);
     let shown = texts(&mut app);
-    assert!(has(&shown, "BOSS FLOOR"));
+    assert!(has(&shown, "ボス戦"));
     assert!(!has(&shown, "FLOOR 9"));
 }
 
@@ -61,21 +61,21 @@ fn ラン終了画面に敗因と到達した階と倒した数と合計スコ�
         .won(500)
         .lost(40, DefeatCause::TopOut);
     let shown = run_end_texts(run);
-    assert!(has(&shown, "RUN OVER"));
-    assert!(has(&shown, "CAUSE  TOP OUT"));
-    assert!(has(&shown, "FLOOR REACHED  3"));
-    assert!(has(&shown, "ENEMIES DEFEATED  2"));
-    assert!(has(&shown, "TOTAL SCORE  840"));
+    assert!(has(&shown, "ラン終了"));
+    assert!(has(&shown, "敗因  トップアウト"));
+    assert!(has(&shown, "到達した階  3"));
+    assert!(has(&shown, "倒した敵  2"));
+    assert!(has(&shown, "合計スコア  840"));
 }
 
 #[test]
 fn 敗因ごとの表示() {
     assert!(has(
         &run_end_texts(Run::default().lost(0, DefeatCause::BlockOut)),
-        "CAUSE  BLOCK OUT"
+        "敗因  ブロックアウト"
     ));
     assert!(has(
         &run_end_texts(Run::default().lost(0, DefeatCause::LockOut)),
-        "CAUSE  LOCK OUT"
+        "敗因  ロックアウト"
     ));
 }

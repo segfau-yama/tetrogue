@@ -1,12 +1,12 @@
 use super::system::{
-    gravity_system, hard_drop_pressed, hard_drop_system, lock_system, rotate_system,
+    gravity_system, hard_drop_pressed, hard_drop_system, lock_system, reset_system, rotate_system,
     rule_setup_system, shift_system, soft_drop_system,
 };
 use super::view::{ghost_setup_system, ghost_system, mino_spawn_system, mino_system};
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
 
-/// プレイヤーへのルールの値(`Gravity`、`Shift`、`SoftDrop`、`LockDown`)の追加(`Board` の追加を見る)と、
+/// プレイヤーへのルールの値(`Gravity`、`Shift`、`SoftDrop`、`LockDown`)の追加(`Player` の追加を見る)と、戦闘の開始時の操作の状態の入れ直し(`EnterSet::Reset`)と、
 /// ミノの操作(`Set::Operate`)、重力(`Set::Fall`)、固定(`Set::Lock`)の system と、
 /// 操作中のミノとゴーストの描画(戦闘の開始時にゴーストを作り、毎フレーム `Set::Render` で反映する)を登録する。
 pub struct Plugin;
@@ -16,7 +16,10 @@ impl bevy::prelude::Plugin for Plugin {
         app.add_observer(rule_setup_system)
             .add_systems(
                 OnEnter(AppState::Battle),
-                ghost_setup_system.in_set(EnterSet::View),
+                (
+                    reset_system.in_set(EnterSet::Reset),
+                    ghost_setup_system.in_set(EnterSet::View),
+                ),
             )
             .add_systems(
                 Update,

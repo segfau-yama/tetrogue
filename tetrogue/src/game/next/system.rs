@@ -1,4 +1,4 @@
-use crate::game::board::component::Defeated;
+use crate::game::board::component::{Defeated, Player};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::services::spawn::random::RandomSpawn;
@@ -49,7 +49,7 @@ pub fn spawn_system(
     }
 }
 
-/// プレイヤー(`Board` の Entity)に、画面に出す Next の数を付ける。`Board` が追加されたときに動く。古典ルールは表示しない(0)。
-pub fn rule_setup_system(add: On<Add<Board>>, mut commands: Commands) {
+/// プレイヤーに、画面に出す Next の数を付ける。`Player` が追加されたときに動く。古典ルールは表示しない(0)。
+pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands) {
     commands.entity(add.entity).insert(NextVisible::default());
 }

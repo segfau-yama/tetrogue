@@ -1,9 +1,23 @@
 use bevy::prelude::Component;
 use std::time::Duration;
 
-/// スコア何点で、1ラインのせり上がりを打ち消すか(「1 ライン = X 点」の X)。調整用の値。
-/// 1 ラインの消去(100 点)の2回ぶんで、1ラインを打ち消す。
-pub const POINTS_PER_LINE: u64 = 200;
+/// 相殺の基準(ルールの値)。スコア何点で、1ラインのせり上がりを打ち消すか(「1 ライン = X 点」の X)。
+/// 初期値は `battle.toml`(1 ラインの消去 100 点の2回ぶん)。プレイヤーの Entity に付け、カードやレリックで変える。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OffsetRate(u64);
+
+impl OffsetRate {
+    /// `points` が 0 だと、点数が足りることがなくなるので、パニックする。
+    pub fn new(points: u64) -> Self {
+        assert!(points > 0, "1ラインの点数は 0 より大きくする");
+        Self(points)
+    }
+
+    /// 1ラインを打ち消す点数。
+    pub fn points(&self) -> u64 {
+        self.0
+    }
+}
 
 /// 積まれた攻撃1つぶん。送り込むラインの数と、盤面へせり上がるまでの残り時間。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +50,7 @@ impl Incoming {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AttackQueue {
     entries: Vec<Incoming>,
-    /// 持ち越した端数の点数。キューが空でなければ `POINTS_PER_LINE` 未満。
+    /// 持ち越した端数の点数。キューが空でなければ `OffsetRate` 未満。
     carry: u64,
 }
 
@@ -88,12 +102,12 @@ impl AttackQueue {
     }
 
     /// スコアの増分 `points` で、先頭から打ち消す。戻り値は (新しいキュー, 敵へのダメージ)。
-    /// 持ち越した端数と `points` を足した点数で、`POINTS_PER_LINE` 点につき1ライン打ち消す。端数は持ち越す。
+    /// 持ち越した端数と `points` を足した点数で、`rate` の点数につき1ライン打ち消す。端数は持ち越す。
     /// キューが空になったら(はじめから空の場合を含む)、残りの点数をすべてダメージにする。
-    pub fn offset(self, points: u64) -> (Self, u64) {
+    pub fn offset(self, points: u64, rate: OffsetRate) -> (Self, u64) {
         let budget = self.carry.saturating_add(points);
-        let cancel = (budget / POINTS_PER_LINE).min(u64::from(self.total_lines())) as u32;
-        let left = budget - u64::from(cancel) * POINTS_PER_LINE;
+        let cancel = (budget / rate.points()).min(u64::from(self.total_lines())) as u32;
+        let left = budget - u64::from(cancel) * rate.points();
         let entries: Vec<Incoming> = self
             .entries
             .into_iter()

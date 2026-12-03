@@ -1,6 +1,7 @@
 //! 画面の State(`AppState`)と、system の実行順(Update の `Set`、`OnEnter(Battle)` の `EnterSet`)。
 //! State と実行順は、どの関心事の system も参照するため、`shared/` に置く。
 use bevy::prelude::{States, SystemSet};
+use bevy::state::state::ComputedStates;
 
 /// 画面の State。タイトル → 戦闘 → (勝てば次の階の戦闘 / 負ければラン終了) → タイトル。
 /// 戦闘の Entity は `OnEnter(Battle)` で作り、`DespawnOnExit(Battle)` で消す。次の階へは、`Battle` から `Battle` への遷移で進む。
@@ -11,6 +12,25 @@ pub enum AppState {
     Title,
     Battle,
     RunEnd,
+}
+
+/// ラン中(いまは `Battle` のとき。段階5で、カード選択などの State も含める)。
+/// プレイヤーの Entity は、ランの間だけ残し(`DespawnOnExit(InRun)`)、戦闘をまたいで同じものを使う。
+/// `Battle` から `Battle` への遷移(次の階)では、ラン中のまま変わらないので、遷移の処理は走らない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct InRun;
+
+impl ComputedStates for InRun {
+    type SourceStates = AppState;
+
+    const ALLOW_SAME_STATE_TRANSITIONS: bool = false;
+
+    fn compute(source: AppState) -> Option<Self> {
+        match source {
+            AppState::Battle => Some(Self),
+            AppState::Title | AppState::RunEnd => None,
+        }
+    }
 }
 
 /// 戦闘中の Update の実行順。上から順に実行する(`AppState::Battle` の間だけ動く)。
@@ -34,9 +54,11 @@ pub enum Set {
     Render,
 }
 
-/// `OnEnter(Battle)` の実行順。プレイヤーと敵の Entity、描画の Entity の順。描画の Entity は、プレイヤーのデータから作る。
+/// `OnEnter(Battle)` の実行順。プレイヤーと敵の Entity(プレイヤーは、ランの最初の戦闘でだけ作る)、
+/// 戦闘ごとに作り直すプレイヤーの Component(盤面、スコア、キューなど)、描画の Entity の順。描画の Entity は、プレイヤーのデータから作る。
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EnterSet {
     Player,
+    Reset,
     View,
 }

@@ -85,12 +85,15 @@ fn 重力で落ち続けると接地して固定され_次のミノが出る() {
 
 mod states {
     use crate::fixtures::{
-        battle_app, block_spawn, count, frame, go, kill_enemy, run_of, state_of, tap, texts,
-        title_app,
+        battle_app, block_spawn, board_of, count, frame, go, grounded_t, is_defeated, kill_enemy,
+        player, queue_of, run_of, score_of, set_queue, state_of, tap, texts, title_app,
     };
     use bevy::input::keyboard::KeyCode;
     use bevy::prelude::*;
+    use std::time::Duration;
+    use tetrogue::game::battle::component::OffsetRate;
     use tetrogue::game::battle::component::{AttackQueue, DueFill, PendingFill};
+    use tetrogue::game::board::component::{BoardSize, DefeatCause, Defeated, Player};
     use tetrogue::game::board::component::{Cell, DefeatedCover};
     use tetrogue::game::core::models::board::Board;
     use tetrogue::game::core::models::mino::Mino;
@@ -98,7 +101,10 @@ mod states {
     use tetrogue::game::core::services::spawn::random::NEXT_LEN;
     use tetrogue::game::enemy::component::{AttackFill, Enemy, EnemyPanel, HealthFill};
     use tetrogue::game::mino::component::Ghost;
+    use tetrogue::game::mino::component::LockDown;
     use tetrogue::game::next::component::NextPanel;
+    use tetrogue::game::next::component::NextVisible;
+    use tetrogue::game::shared::message::{Attacked, LockResult, Locked};
     use tetrogue::game::shared::schedule::AppState;
     use tetrogue::game::title::component::{Menu, MenuItem};
 
@@ -175,7 +181,7 @@ mod states {
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::RunEnd);
         assert_eq!(battle_entities(&mut app), [0; 14]);
-        assert!(texts(&mut app).contains(&"RUN OVER".to_string()));
+        assert!(texts(&mut app).contains(&"ラン終了".to_string()));
         assert_eq!(camera(&mut app), 1);
     }
 
@@ -197,10 +203,10 @@ mod states {
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::RunEnd);
         let shown = texts(&mut app);
-        assert!(shown.contains(&"CAUSE  BLOCK OUT".to_string()));
-        assert!(shown.contains(&"FLOOR REACHED  2".to_string()));
-        assert!(shown.contains(&"ENEMIES DEFEATED  1".to_string()));
-        assert!(shown.contains(&"TOTAL SCORE  100".to_string()));
+        assert!(shown.contains(&"敗因  ブロックアウト".to_string()));
+        assert!(shown.contains(&"到達した階  2".to_string()));
+        assert!(shown.contains(&"倒した敵  1".to_string()));
+        assert!(shown.contains(&"合計スコア  100".to_string()));
         // タイトルへ戻る。
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
@@ -215,5 +221,195 @@ mod states {
         assert_eq!(run_of(&app).floor(), 1);
         assert_eq!(run_of(&app).total_score(), 0);
         assert_eq!(battle_entities(&mut app)[0], 1);
+    }
+
+    // プレイヤーの寿命とルールの値
+
+    fn win(app: &mut App) {
+        kill_enemy(app, 100);
+        frame(app, 16, &[], &[]);
+        frame(app, 16, &[], &[]);
+    }
+
+    fn insert_on_player<B: Bundle>(app: &mut App, bundle: B) {
+        let entity = player(app);
+        app.world_mut().entity_mut(entity).insert(bundle);
+    }
+
+    fn cell_entities(app: &mut App) -> Vec<Entity> {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Entity, With<Cell>>()
+            .iter(world)
+            .collect()
+    }
+
+    fn mino_entities(app: &mut App) -> Vec<Entity> {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Entity, With<Mino>>()
+            .iter(world)
+            .collect()
+    }
+
+    #[test]
+    fn プレイヤーの_entity_は_次の階の戦闘に進んでも同じで_ルールの値も残る() {
+        let mut app = battle_app(1);
+        let first = player(&mut app);
+        let lock_down = LockDown::new(15, Duration::from_millis(500));
+        insert_on_player(
+            &mut app,
+            (lock_down, NextVisible::new(3), OffsetRate::new(321)),
+        );
+        win(&mut app);
+        win(&mut app);
+        assert_eq!(run_of(&app).floor(), 3);
+        assert_eq!(player(&mut app), first);
+        assert_eq!(count::<Player>(&mut app), 1);
+        let world = app.world_mut();
+        let (lock, visible, rate) = world
+            .query::<(&LockDown, &NextVisible, &OffsetRate)>()
+            .single(world)
+            .unwrap();
+        assert_eq!(*lock, lock_down);
+        assert_eq!(visible.count(), 3);
+        assert_eq!(rate.points(), 321);
+    }
+
+    #[test]
+    fn 盤面とスコアとキューとミノと描画は_戦闘ごとに作り直される() {
+        let mut app = battle_app(1);
+        let cells = cell_entities(&mut app);
+        let minos = mino_entities(&mut app);
+        set_queue(
+            &mut app,
+            AttackQueue::default().push(5, Duration::from_secs(9)),
+        );
+        kill_enemy(&mut app, 3000);
+        frame(&mut app, 16, &[], &[]);
+        frame(&mut app, 16, &[], &[]);
+        let new_cells = cell_entities(&mut app);
+        let new_minos = mino_entities(&mut app);
+        assert_eq!(new_cells.len(), cells.len());
+        assert!(new_cells.iter().all(|cell| !cells.contains(cell)));
+        assert_eq!(new_minos.len(), minos.len());
+        assert!(new_minos.iter().all(|mino| !minos.contains(mino)));
+        assert!(queue_of(&mut app).is_empty());
+        assert_eq!(score_of(&mut app).score(), 0);
+        assert!(
+            board_of(&mut app)
+                .rows()
+                .iter()
+                .all(|row| row.iter().all(|cell| cell.re == 0))
+        );
+    }
+
+    #[test]
+    fn ラン終了でプレイヤーが消える() {
+        let mut app = battle_app(1);
+        assert_eq!(count::<Player>(&mut app), 1);
+        block_spawn(&mut app);
+        frame(&mut app, 16, &[], &[]);
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::RunEnd);
+        assert_eq!(count::<Player>(&mut app), 0);
+        assert_eq!(count::<BoardSize>(&mut app), 0);
+        assert_eq!(count::<LockDown>(&mut app), 0);
+    }
+
+    #[test]
+    fn 新しいランでは_ルールの値が既定値に戻る() {
+        let mut app = battle_app(1);
+        let old = player(&mut app);
+        insert_on_player(
+            &mut app,
+            (
+                LockDown::new(15, Duration::from_millis(500)),
+                NextVisible::new(4),
+                OffsetRate::new(999),
+                BoardSize::new(12, 22, 20),
+            ),
+        );
+        block_spawn(&mut app);
+        frame(&mut app, 16, &[], &[]);
+        frame(&mut app, 16, &[], &[]);
+        tap(&mut app, KeyCode::Enter);
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::Title);
+        tap(&mut app, KeyCode::Enter);
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::Battle);
+        assert_ne!(player(&mut app), old);
+        let world = app.world_mut();
+        let (lock, visible, rate, size) = world
+            .query::<(&LockDown, &NextVisible, &OffsetRate, &BoardSize)>()
+            .single(world)
+            .unwrap();
+        assert_eq!(*lock, LockDown::default());
+        assert_eq!(visible.count(), 0);
+        assert_eq!(rate.points(), 200);
+        assert_eq!(
+            (size.width(), size.visible_rows(), size.hidden_rows()),
+            (10, 20, 20)
+        );
+    }
+
+    #[test]
+    fn 盤面の大きさを変えると_次の戦闘の盤面に反映される() {
+        let mut app = battle_app(1);
+        insert_on_player(&mut app, BoardSize::new(12, 18, 20));
+        // いまの戦闘の盤面は、そのまま。
+        assert_eq!(board_of(&mut app).width(), 10);
+        win(&mut app);
+        let board = board_of(&mut app);
+        assert_eq!(board.width(), 12);
+        assert_eq!(board.rows().len(), 18 + 20);
+        assert_eq!(board.hidden_rows(), 20);
+        // 描画のセルも、新しい大きさで作り直される。
+        assert_eq!(count::<Cell>(&mut app), 12 * 18);
+        crate::fixtures::moving(&mut app);
+    }
+
+    #[test]
+    fn 前の戦闘の郵便受けは_戦闘の開始時に空になる() {
+        let mut app = battle_app(1);
+        app.world_mut().write_message(Attacked {
+            lines: 4,
+            delay: Duration::ZERO,
+        });
+        app.world_mut().write_message(Locked {
+            mino: grounded_t(),
+            cells: vec![],
+            rows: vec![],
+            result: LockResult::default(),
+        });
+        // 同じ更新の中で、戦闘が始まり直す。
+        go(&mut app, AppState::Battle);
+        let world = app.world();
+        assert_eq!(
+            world
+                .resource::<Messages<Attacked>>()
+                .iter_current_update_messages()
+                .count(),
+            0
+        );
+        assert_eq!(
+            world
+                .resource::<Messages<Locked>>()
+                .iter_current_update_messages()
+                .count(),
+            0
+        );
+        assert!(queue_of(&mut app).is_empty());
+    }
+
+    #[test]
+    fn 戦闘の開始時に_前の敗北は残らない() {
+        let mut app = battle_app(1);
+        insert_on_player(&mut app, Defeated::new(DefeatCause::TopOut));
+        assert!(is_defeated(&mut app));
+        go(&mut app, AppState::Battle);
+        assert!(!is_defeated(&mut app));
+        crate::fixtures::moving(&mut app);
     }
 }

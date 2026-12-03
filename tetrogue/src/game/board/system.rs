@@ -1,22 +1,41 @@
-use crate::game::board::component::{DefeatCause, Defeated};
+use crate::game::board::component::{BoardSize, DefeatCause, Defeated, Player};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::game_over::GameOver;
 use crate::game::shared::config::BoardConfig;
-use crate::game::shared::schedule::AppState;
+use crate::game::shared::schedule::InRun;
 use bevy::prelude::*;
 use tetris_core::services::game_over::GameOverService;
 
-/// 戦闘の開始時(`OnEnter(Battle)`)に、プレイヤーの Entity を作る。盤面(`Board`)とスコア(`ScoreBoard`)だけを持たせる。
-/// 戦闘が終わる(`OnExit(Battle)`)と消えるので、戦闘ごとに盤面とスコアが新しくなる。
-/// ほかの関心事のルールの値(`LockDown`、`NextVisible` など)は、`Board` の追加を見て、それぞれの Plugin が付ける。
-pub fn setup_system(mut commands: Commands, config: Res<BoardConfig>) {
-    commands.spawn((
-        Board::new(config.width, config.visible_rows, config.hidden_rows),
-        ScoreBoard::default(),
-        DespawnOnExit(AppState::Battle),
+/// プレイヤーの Entity を作る(`OnEnter(Battle)`)。ランの最初の戦闘でだけ作り、あとの戦闘では、あるものを使う。
+/// ランが終わる(`InRun` を出る)と消える。ルールの値は、`Player` の追加を見て、各関心事が付ける(`rule_setup_system`)。
+pub fn player_spawn_system(mut commands: Commands, players: Query<(), With<Player>>) {
+    if players.is_empty() {
+        commands.spawn((Player, DespawnOnExit(InRun)));
+    }
+}
+
+/// プレイヤーに、盤面の大きさの既定値を付ける。`Player` が追加されたときに動く。値は `board.toml`。
+pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: Res<BoardConfig>) {
+    commands.entity(add.entity).insert(BoardSize::new(
+        config.width,
+        config.visible_rows,
+        config.hidden_rows,
     ));
+}
+
+/// 戦闘の開始時(`OnEnter(Battle)`)に、戦闘ごとの値を入れ直す。盤面(`BoardSize` から作る)と得点板を新しくし、前の戦闘の `Defeated` を外す。
+/// 入れ直すのは、プレイヤーの Entity に付ける値だけ。ミノなど別の Entity は、`DespawnOnExit(Battle)` で消えている。
+pub fn reset_system(mut commands: Commands, player: Single<(Entity, &BoardSize), With<Player>>) {
+    let (entity, size) = *player;
+    commands
+        .entity(entity)
+        .insert((
+            Board::new(size.width(), size.visible_rows(), size.hidden_rows()),
+            ScoreBoard::default(),
+        ))
+        .remove::<Defeated>();
 }
 
 /// 操作中のミノを置けなければ(ブロックアウト)、`Defeated` を付ける。

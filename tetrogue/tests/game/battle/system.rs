@@ -6,13 +6,15 @@ use crate::fixtures::{
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
-use tetrogue::game::battle::component::{AttackQueue, CountedScore, POINTS_PER_LINE};
+use tetrogue::game::battle::component::{AttackQueue, CountedScore};
 use tetrogue::game::board::component::{DefeatCause, Defeated};
 use tetrogue::game::core::models::board::{Board, GARBAGE};
 use tetrogue::game::core::models::mino::{Direction, MinoKind};
 use tetrogue::game::enemy::component::{AttackBar, EnemyStats};
 use tetrogue::game::shared::message::Attacked;
 use tetrogue::game::shared::schedule::AppState;
+
+const POINTS: u64 = 200;
 
 fn ms(value: u64) -> Duration {
     Duration::from_millis(value)
@@ -158,7 +160,7 @@ fn ちょうど打ち消す点数では_ダメージは入らずキューが空�
     let mut app = app();
     let max = health_of(&mut app).max();
     set_queue(&mut app, AttackQueue::default().push(2, ms(9000)));
-    set_score(&mut app, 2 * POINTS_PER_LINE);
+    set_score(&mut app, 2 * POINTS);
     frame(&mut app, 16, &[], &[]);
     assert!(queue_of(&mut app).is_empty());
     assert_eq!(health_of(&mut app).current(), max);
@@ -169,7 +171,7 @@ fn 打ち消しの余りが敵へのダメージになる() {
     let mut app = app();
     let max = health_of(&mut app).max();
     set_queue(&mut app, AttackQueue::default().push(2, ms(9000)));
-    set_score(&mut app, 2 * POINTS_PER_LINE + 75);
+    set_score(&mut app, 2 * POINTS + 75);
     frame(&mut app, 16, &[], &[]);
     assert!(queue_of(&mut app).is_empty());
     assert_eq!(health_of(&mut app).current(), max - 75);
@@ -180,7 +182,7 @@ fn 打ち消しきれないときは_ダメージが入らず_キューが減る
     let mut app = app();
     let max = health_of(&mut app).max();
     set_queue(&mut app, AttackQueue::default().push(3, ms(9000)));
-    set_score(&mut app, POINTS_PER_LINE);
+    set_score(&mut app, POINTS);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(queue_of(&mut app).total_lines(), 2);
     assert_eq!(health_of(&mut app).current(), max);
@@ -373,8 +375,8 @@ fn 敵の_hp_が_0_になると_次の階の戦闘に進む() {
     assert_eq!(run_of(&app).total_score(), 100);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
-    assert_ne!(player(&mut app), before);
-    assert!(app.world().get_entity(before).is_err());
+    // プレイヤーの Entity は、ランの間ずっと同じ。
+    assert_eq!(player(&mut app), before);
 }
 
 #[test]
@@ -397,7 +399,7 @@ fn 次の階の戦闘では_盤面とスコアと敵が新しくなる() {
     let enemy = enemy_of(&mut app);
     assert_eq!(enemy.floor(), 2);
     assert!(!enemy.is_boss());
-    let stats = EnemyStats::of(2, false);
+    let stats = stats(2, false);
     assert_eq!(health_of(&mut app).max(), stats.hp);
     assert_eq!(health_of(&mut app).current(), stats.hp);
     // 新しい盤面で、ミノが出ている。反映済みのスコアも 0 から数え直す。
@@ -484,4 +486,12 @@ fn 勝つたびに階とスコアの合計が積み上がる() {
     assert_eq!(run_of(&app).total_score(), 300);
     assert_eq!(state_of(&app), AppState::Battle);
     go(&mut app, AppState::Battle);
+}
+
+fn stats(floor: u32, boss: bool) -> EnemyStats {
+    EnemyStats::of(
+        &tetrogue::game::shared::config::EnemyConfig::load(),
+        floor,
+        boss,
+    )
 }

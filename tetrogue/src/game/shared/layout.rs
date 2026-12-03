@@ -1,5 +1,5 @@
 //! 画面の配置の計算。設計解像度、左右の領域、盤面の位置と大きさ、枠の位置、セルの中心座標を求める式と、
-//! 複数の関心事の `view.rs` で使う値(セルの大きさ、重なりの順、枠の色)を置く。カメラと `UiScale` もここ。
+//! 複数の関心事の `view.rs` で使う値(セルの大きさ、重なりの順、枠の色)を置く。カメラ、`UiScale`、文字のフォント(`Fonts`)もここ。
 //! world は、画面の中心が原点、x は右が正、y は上が正。UI(Bevy UI)も、同じ座標で `ui_node` に渡す。
 //! カメラは設計解像度が収まるように拡縮し、`UiScale` も同じ倍率にそろえるので、world と UI の位置は、ウィンドウの大きさによらずそろう。
 //! 画面は 16:9。左半分が自分の領域(被弾予定のゲージ、盤面、HOLD と NEXT の枠、統計、SCORE)、右半分が敵の領域。上端に、FLOOR の帯。
@@ -7,6 +7,7 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
+use bevy::text::{FontSize, FontSource};
 use bevy::window::PrimaryWindow;
 
 /// 設計解像度(16:9)。
@@ -125,6 +126,35 @@ pub fn ui_scale_system(
         let scale = (window.width() / DESIGN.x).min(window.height() / DESIGN.y);
         if ui_scale.0 != scale {
             ui_scale.0 = scale;
+        }
+    }
+}
+
+/// 文字のフォント(日本語を含む Noto Sans JP。ライセンスは `assets/fonts/OFL.txt`)。`Fonts::load` が `AssetServer` で読み込む。
+/// `AssetServer` がないとき(`MinimalPlugins` のテストなど)は、既定のハンドルのまま。
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Fonts {
+    main: Handle<Font>,
+}
+
+impl Fonts {
+    /// フォントを読み込む。`Plugin` を組み立てるとき(最初の State の画面を作る前)に呼ぶので、`AssetPlugin` を先に足しておく。
+    pub fn load(world: &World) -> Self {
+        Self {
+            main: world
+                .get_resource::<AssetServer>()
+                .map_or_else(Handle::default, |server| {
+                    server.load("fonts/NotoSansJP.ttf")
+                }),
+        }
+    }
+
+    /// すべての `Text` が使うフォントで、大きさ `size`(設計解像度のピクセル)の `TextFont`。
+    pub fn text(&self, size: f32) -> TextFont {
+        TextFont {
+            font: FontSource::Handle(self.main.clone()),
+            font_size: FontSize::Px(size),
+            ..default()
         }
     }
 }

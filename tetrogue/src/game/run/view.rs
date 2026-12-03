@@ -1,11 +1,9 @@
 //! 戦闘の上部の帯(FLOOR と、ボスまでの階数)と、ラン終了画面。どちらも、作ったあとは書き換えない(ランが進むときは作り直す)。
-//! 文字は英語にする(標準のフォントに日本語の字がないため)。
 use crate::game::board::component::DefeatCause;
 use crate::game::run::component::Run;
-use crate::game::shared::layout::{DESIGN, ui_node};
+use crate::game::shared::layout::{DESIGN, Fonts, ui_node};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
-use bevy::text::FontSize;
 
 /// 帯の高さ、色、文字の大きさ、左右の余白。画面の上端にそろえる。
 pub const BANNER_HEIGHT: f32 = 60.0;
@@ -22,20 +20,20 @@ pub const LINE_GAP: f32 = 18.0;
 /// 敗因の表示名。
 pub fn cause_label(cause: DefeatCause) -> &'static str {
     match cause {
-        DefeatCause::BlockOut => "BLOCK OUT",
-        DefeatCause::LockOut => "LOCK OUT",
-        DefeatCause::TopOut => "TOP OUT",
+        DefeatCause::BlockOut => "ブロックアウト",
+        DefeatCause::LockOut => "ロックアウト",
+        DefeatCause::TopOut => "トップアウト",
     }
 }
 
 /// 画面上部の帯(UI)。左に FLOOR、右に「ボスまで n 階」(ボスの階は BOSS FLOOR)。
-pub fn banner_setup_system(mut commands: Commands, run: Res<Run>) {
-    let font = TextFont::from_font_size(FontSize::Px(BANNER_FONT));
+pub fn banner_setup_system(mut commands: Commands, run: Res<Run>, fonts: Res<Fonts>) {
+    let font = fonts.text(BANNER_FONT);
     let center = Vec2::new(0.0, (DESIGN.y - BANNER_HEIGHT) / 2.0);
     let (boss_text, boss_color) = if run.is_boss() {
-        ("BOSS FLOOR".to_string(), BOSS_COLOR)
+        ("ボス戦".to_string(), BOSS_COLOR)
     } else {
-        (format!("BOSS IN {}", run.floors_to_boss()), Color::WHITE)
+        (format!("ボスまで{}階", run.floors_to_boss()), Color::WHITE)
     };
     commands
         .spawn((
@@ -64,7 +62,7 @@ pub fn banner_setup_system(mut commands: Commands, run: Res<Run>) {
 }
 
 /// ラン終了画面(UI)。敗因、到達した階、倒した敵の数、合計スコア、タイトルへ戻る案内。
-pub fn run_end_setup_system(mut commands: Commands, run: Res<Run>) {
+pub fn run_end_setup_system(mut commands: Commands, run: Res<Run>, fonts: Res<Fonts>) {
     let cause = run.cause().map_or("-", cause_label);
     commands
         .spawn((
@@ -81,20 +79,20 @@ pub fn run_end_setup_system(mut commands: Commands, run: Res<Run>) {
         ))
         .with_children(|screen| {
             screen.spawn((
-                Text::new("RUN OVER"),
-                TextFont::from_font_size(FontSize::Px(TITLE_FONT)),
+                Text::new("ラン終了"),
+                fonts.text(TITLE_FONT),
                 TextShadow::default(),
             ));
             for line in [
-                format!("CAUSE  {cause}"),
-                format!("FLOOR REACHED  {}", run.floor()),
-                format!("ENEMIES DEFEATED  {}", run.defeated_enemies()),
-                format!("TOTAL SCORE  {}", run.total_score()),
-                "PRESS ENTER".to_string(),
+                format!("敗因  {cause}"),
+                format!("到達した階  {}", run.floor()),
+                format!("倒した敵  {}", run.defeated_enemies()),
+                format!("合計スコア  {}", run.total_score()),
+                "Enter でタイトルへ".to_string(),
             ] {
                 screen.spawn((
                     Text::new(line),
-                    TextFont::from_font_size(FontSize::Px(LINE_FONT)),
+                    fonts.text(LINE_FONT),
                     TextShadow::default(),
                 ));
             }

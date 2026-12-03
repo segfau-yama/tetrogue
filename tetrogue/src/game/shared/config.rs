@@ -87,3 +87,59 @@ impl HandlingConfig {
         Duration::from_millis(self.dcd_ms.into())
     }
 }
+
+/// 敵の能力値の式の係数(`enemy.toml`)。式は `enemy/component.rs` の `EnemyStats::of` に置く。
+#[derive(Resource, Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct EnemyConfig {
+    pub base_hp: u64,
+    pub hp_per_floor: u64,
+    pub hp_per_floor_squared: u64,
+    pub boss_hp_percent: u64,
+    pub base_interval_ms: u64,
+    pub interval_step_ms: u64,
+    pub min_interval_ms: u64,
+    pub boss_interval_percent: u64,
+    pub floors_per_extra_line: u32,
+    pub boss_extra_lines: u32,
+    pub delay_ms: u64,
+    pub boss_delay_ms: u64,
+}
+
+impl EnemyConfig {
+    /// `enemy.toml` を読み込む。形式や値が正しくなければ panic する。
+    pub fn load() -> Self {
+        let config: Self = toml::from_str(include_str!("../../../config/enemy.toml"))
+            .expect("enemy.toml の形式が正しくない");
+        assert!(config.base_hp > 0, "base_hp は0より大きくする");
+        assert!(
+            config.min_interval_ms > 0,
+            "min_interval_ms は0より大きくする"
+        );
+        assert!(
+            config.floors_per_extra_line > 0,
+            "floors_per_extra_line は0より大きくする"
+        );
+        config
+    }
+}
+
+/// 戦闘の基準値(`battle.toml`)。プレイヤーの `OffsetRate` の初期値になる。
+#[derive(Resource, Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct BattleConfig {
+    pub points_per_line: u64,
+}
+
+impl BattleConfig {
+    /// `battle.toml` を読み込む。形式や値が正しくなければ panic する。
+    pub fn load() -> Self {
+        let config: Self = toml::from_str(include_str!("../../../config/battle.toml"))
+            .expect("battle.toml の形式が正しくない");
+        assert!(
+            config.points_per_line > 0,
+            "points_per_line は0より大きくする"
+        );
+        config
+    }
+}

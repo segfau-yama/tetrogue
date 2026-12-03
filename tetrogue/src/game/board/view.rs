@@ -5,12 +5,11 @@ use crate::game::board::component::{Cell, Defeated, DefeatedCover, Textures};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
 use crate::game::shared::layout::{
-    BOARD_CENTER, CELL, FRAME_COLOR, PANEL_COLOR, Z_BLOCK, Z_GRID, Z_PANEL, board_size,
+    BOARD_CENTER, CELL, FRAME_COLOR, Fonts, PANEL_COLOR, Z_BLOCK, Z_GRID, Z_PANEL, board_size,
     cell_center, frame_bars, ui_node,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
-use bevy::text::FontSize;
 
 /// マス目の線の太さと色。
 pub const GRID_THICKNESS: f32 = 2.0;
@@ -87,7 +86,7 @@ pub fn board_setup_system(mut commands: Commands, board: Single<&Board>, texture
 }
 
 /// 敗北の覆い(UI)。盤面を暗くして、文字を出す。戦闘の開始時に作り、戦闘が終わると消える。作った直後は非表示。
-pub fn defeated_setup_system(mut commands: Commands, board: Single<&Board>) {
+pub fn defeated_setup_system(mut commands: Commands, board: Single<&Board>, fonts: Res<Fonts>) {
     commands
         .spawn((
             DefeatedCover,
@@ -97,8 +96,8 @@ pub fn defeated_setup_system(mut commands: Commands, board: Single<&Board>) {
             Visibility::Hidden,
         ))
         .with_child((
-            Text::new("GAME OVER"),
-            TextFont::from_font_size(FontSize::Px(DEFEATED_FONT)),
+            Text::new("ゲームオーバー"),
+            fonts.text(DEFEATED_FONT),
             TextShadow::default(),
             Node {
                 margin: UiRect::AUTO,

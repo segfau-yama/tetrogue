@@ -1,5 +1,10 @@
 use std::time::Duration;
-use tetrogue::game::enemy::component::{AttackBar, EnemyStats, Health, MIN_INTERVAL_MS};
+use tetrogue::game::enemy::component::{AttackBar, EnemyStats, Health};
+use tetrogue::game::shared::config::EnemyConfig;
+
+fn stats(floor: u32, boss: bool) -> EnemyStats {
+    EnemyStats::of(&EnemyConfig::load(), floor, boss)
+}
 
 fn ms(value: u64) -> Duration {
     Duration::from_millis(value)
@@ -9,7 +14,7 @@ fn ms(value: u64) -> Duration {
 fn 能力値は階とボスで決まる() {
     // 1階: 基礎の値。
     assert_eq!(
-        EnemyStats::of(1, false),
+        stats(1, false),
         EnemyStats {
             hp: 1000,
             interval: ms(12_000),
@@ -18,12 +23,12 @@ fn 能力値は階とボスで決まる() {
         }
     );
     // 2階: HP は 1000 + 300 + 20、間隔は 300 ミリ秒短い。
-    let second = EnemyStats::of(2, false);
+    let second = stats(2, false);
     assert_eq!(second.hp, 1320);
     assert_eq!(second.interval, ms(11_700));
     assert_eq!(second.lines, 1);
     // 4階: ライン数が 3 階ごとに 1 増える。
-    let fourth = EnemyStats::of(4, false);
+    let fourth = stats(4, false);
     assert_eq!(fourth.hp, 2080);
     assert_eq!(fourth.interval, ms(11_100));
     assert_eq!(fourth.lines, 2);
@@ -32,8 +37,8 @@ fn 能力値は階とボスで決まる() {
 #[test]
 fn ボスは能力値が高い() {
     // 10階のボス: HP は通常の3倍、間隔は7割、ライン数は 1 多く、せり上がりまでの時間は短い。
-    let boss = EnemyStats::of(10, true);
-    let normal = EnemyStats::of(10, false);
+    let boss = stats(10, true);
+    let normal = stats(10, false);
     assert_eq!(normal.hp, 5320);
     assert_eq!(boss.hp, 15_960);
     assert_eq!(normal.interval, ms(9_300));
@@ -47,7 +52,7 @@ fn ボスは能力値が高い() {
 #[test]
 fn 階が上がるほど強くなる() {
     let all = (1..=300)
-        .map(|floor| EnemyStats::of(floor, false))
+        .map(|floor| stats(floor, false))
         .collect::<Vec<_>>();
     assert!(all.windows(2).all(|pair| pair[0].hp < pair[1].hp));
     assert!(all.windows(2).all(|pair| pair[0].lines <= pair[1].lines));
@@ -60,22 +65,28 @@ fn 階が上がるほど強くなる() {
 
 #[test]
 fn 攻撃の間隔には下限がある() {
-    assert_eq!(EnemyStats::of(1000, false).interval, ms(MIN_INTERVAL_MS));
+    assert_eq!(
+        stats(1000, false).interval,
+        ms(EnemyConfig::load().min_interval_ms)
+    );
     // ボスも、下限より短くならない。
-    assert_eq!(EnemyStats::of(1000, true).interval, ms(MIN_INTERVAL_MS));
+    assert_eq!(
+        stats(1000, true).interval,
+        ms(EnemyConfig::load().min_interval_ms)
+    );
 }
 
 #[test]
 fn 非常に高い階でもあふれない() {
-    let stats = EnemyStats::of(u32::MAX, true);
-    assert!(stats.hp > EnemyStats::of(1000, true).hp);
-    assert!(stats.lines > 1000);
-    assert!(!stats.interval.is_zero());
+    let big = stats(u32::MAX, true);
+    assert!(big.hp > stats(1000, true).hp);
+    assert!(big.lines > 1000);
+    assert!(!big.interval.is_zero());
 }
 
 #[test]
 fn 階が_0_でも1階と同じ() {
-    assert_eq!(EnemyStats::of(0, false), EnemyStats::of(1, false));
+    assert_eq!(stats(0, false), stats(1, false));
 }
 
 #[test]

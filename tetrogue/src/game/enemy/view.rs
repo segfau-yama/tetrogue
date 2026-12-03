@@ -1,15 +1,13 @@
 //! 敵の領域(右半分)の描画。上から、攻撃バー(次の攻撃のライン数と残り時間)、敵の見た目(いまはプレースホルダー。名前と階、ボスの表示)、HP バー(現在値 / 最大値)。
 //! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、バーと文字は、値が変わったときだけ更新する。
-//! 文字は英語にする(標準のフォントに日本語の字がないため)。
 use crate::game::enemy::component::{
     AttackBar, AttackFill, AttackText, Enemy, EnemyPanel, Health, HealthFill, HealthText,
 };
 use crate::game::shared::layout::{
-    ENEMY_PANEL, FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL, frame_bars, ui_node,
+    ENEMY_PANEL, FRAME_COLOR, Fonts, PANEL_COLOR, Z_GRID, Z_PANEL, frame_bars, ui_node,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
-use bevy::text::FontSize;
 
 /// バーの大きさと、その地の色。
 pub const BAR_SIZE: Vec2 = Vec2::new(760.0, 36.0);
@@ -36,9 +34,9 @@ pub const NAME_FONT: f32 = 40.0;
 /// 敵の領域の見出しの名前。ボスは階も出す。
 fn name(enemy: &Enemy) -> String {
     if enemy.is_boss() {
-        format!("BOSS  FLOOR {}", enemy.floor())
+        format!("ボス  {}階", enemy.floor())
     } else {
-        format!("ENEMY  FLOOR {}", enemy.floor())
+        format!("敵  {}階", enemy.floor())
     }
 }
 
@@ -49,9 +47,9 @@ fn fill(fraction: f32) -> (f32, Vec2) {
 }
 
 /// 敵の領域(地、外枠、攻撃バー、敵の見た目、名前、HP バー)。バーの中身と文字は、`attack_system`・`health_system` が決める。
-pub fn panel_setup_system(mut commands: Commands, enemy: Single<&Enemy>) {
+pub fn panel_setup_system(mut commands: Commands, enemy: Single<&Enemy>, fonts: Res<Fonts>) {
     let (center, size) = ENEMY_PANEL;
-    let font = |size: f32| TextFont::from_font_size(FontSize::Px(size));
+    let font = |size: f32| fonts.text(size);
     let text_size = Vec2::new(BAR_SIZE.x, TEXT_HEIGHT);
     let centered = |y: f32| Node {
         justify_content: JustifyContent::Center,
@@ -135,7 +133,7 @@ pub fn attack_bar_system(
         transform.translation.x = x;
     }
     let shown = format!(
-        "NEXT ATTACK  {} LINES  {:.1}s",
+        "次の攻撃  {}ライン  {:.1}秒",
         bar.lines(),
         bar.remaining().as_secs_f32()
     );

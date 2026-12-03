@@ -89,19 +89,13 @@ fn 攻撃バーに次の攻撃のライン数と残り時間が出る() {
     let mut app = app();
     frame(&mut app, 16, &[], &[]);
     // 1 階: 1 ライン、12 秒ごと。
-    assert_eq!(
-        text_of::<AttackText>(&mut app),
-        "NEXT ATTACK  1 LINES  12.0s"
-    );
+    assert_eq!(text_of::<AttackText>(&mut app), "次の攻撃  1ライン  12.0秒");
     set_bar(
         &mut app,
         AttackBar::new(Duration::from_secs(4), 3, Duration::from_secs(6)),
     );
     frame(&mut app, 100, &[], &[]);
-    assert_eq!(
-        text_of::<AttackText>(&mut app),
-        "NEXT ATTACK  3 LINES  3.9s"
-    );
+    assert_eq!(text_of::<AttackText>(&mut app), "次の攻撃  3ライン  3.9秒");
 }
 
 #[test]
@@ -121,7 +115,7 @@ fn 攻撃バーは時間とともに満ちる() {
 fn hp_バーに現在値と最大値が出て_満タンで幅いっぱい() {
     let mut app = app();
     frame(&mut app, 16, &[], &[]);
-    let max = EnemyStats::of(1, false).hp;
+    let max = stats(1, false).hp;
     assert_eq!(
         text_of::<HealthText>(&mut app),
         format!("HP  {max} / {max}")
@@ -142,7 +136,7 @@ fn ダメージを受けると_hp_バーと文字が減る() {
 #[test]
 fn 敵の名前と階が出る() {
     let mut app = battle_app(3);
-    assert!(texts(&mut app).contains(&"ENEMY  FLOOR 3".to_string()));
+    assert!(texts(&mut app).contains(&"敵  3階".to_string()));
 }
 
 #[test]
@@ -151,10 +145,18 @@ fn ボスは見た目の色が違い_ボスと表示される() {
     let mut boss = battle_app(10);
     assert_eq!(figure_color(&mut normal), FIGURE_COLOR);
     assert_eq!(figure_color(&mut boss), BOSS_FIGURE_COLOR);
-    assert!(texts(&mut boss).contains(&"BOSS  FLOOR 10".to_string()));
+    assert!(texts(&mut boss).contains(&"ボス  10階".to_string()));
     assert!(
         !texts(&mut normal)
             .iter()
-            .any(|text| text.starts_with("BOSS  "))
+            .any(|text| text.starts_with("ボス  "))
     );
+}
+
+fn stats(floor: u32, boss: bool) -> EnemyStats {
+    EnemyStats::of(
+        &tetrogue::game::shared::config::EnemyConfig::load(),
+        floor,
+        boss,
+    )
 }
