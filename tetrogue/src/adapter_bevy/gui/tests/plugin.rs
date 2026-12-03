@@ -1,8 +1,8 @@
 //! GUI の Plugin。進行と入力は `core::Plugin` のテストで確かめる。ここでは、GUI が加えるものだけを確かめる。
-use crate::adapter_bevy::core::config::BoardConfig;
 use crate::adapter_bevy::core::models::mino::{Mino, MinoState};
 use crate::adapter_bevy::gui;
-use crate::adapter_bevy::gui::systems::Display;
+use crate::adapter_bevy::gui::components::Smooth;
+use crate::adapter_bevy::gui::systems::{Cell, Display, Field};
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -20,57 +20,99 @@ fn app() -> App {
     app
 }
 
-/// すべての `Mino` の Entity が、その種類の `Display` を持つ。
+/// すべての `Mino` の Entity が、種類の `Display`、`Smooth`、4マスの子を持つ。個数を返す。
 fn assert_every_mino_is_displayed(app: &mut App) -> usize {
     let world = app.world_mut();
     let minos = world
-        .query::<(&Mino, Option<&Display>)>()
+        .query::<(&Mino, Option<&Display>, Option<&Smooth>, Option<&Children>)>()
         .iter(world)
-        .map(|(mino, display)| (mino.kind(), display.copied()))
+        .map(|(mino, display, smooth, children)| {
+            (
+                mino.kind(),
+                display.copied(),
+                smooth.is_some(),
+                children.map(|children| children.len()),
+            )
+        })
         .collect::<Vec<_>>();
-    for (kind, display) in &minos {
+    for (kind, display, smooth, children) in &minos {
         assert_eq!(*display, Some(Display::from(*kind)));
+        assert!(*smooth);
+        assert_eq!(*children, Some(4));
     }
     minos.len()
 }
 
 #[test]
-fn camera_is_created_once_at_startup() {
+fn camera_and_field_are_created_once_at_startup() {
     let mut app = app();
-    app.update();
+    for _ in 0..3 {
+        app.update();
+    }
     let world = app.world_mut();
     assert_eq!(world.query::<&Camera2d>().iter(world).count(), 1);
+    assert_eq!(world.query::<&Field>().iter(world).count(), 1);
+    assert_eq!(world.query::<&Cell>().iter(world).count(), 200);
 }
 
 #[test]
-fn every_mino_has_display_after_startup() {
+fn field_and_cells_persist_across_updates() {
+    let mut app = app();
+    let ids = |app: &mut App| {
+        let world = app.world_mut();
+        let mut ids = world
+            .query_filtered::<Entity, Or<(With<Field>, With<Cell>)>>()
+            .iter(world)
+            .collect::<Vec<_>>();
+        ids.sort();
+        ids
+    };
+    let before = ids(&mut app);
+    for _ in 0..10 {
+        app.update();
+    }
+    assert_eq!(ids(&mut app), before);
+}
+
+#[test]
+fn every_mino_has_a_look_after_startup() {
     let mut app = app();
     // 起動で7個、最初の更新の補充で7個。
     assert_eq!(assert_every_mino_is_displayed(&mut app), 14);
 }
 
 #[test]
-fn board_is_drawn_after_startup() {
+fn hud_is_created_at_startup() {
     let mut app = app();
     let world = app.world_mut();
-    // 出現したばかりの操作中のミノは、一部が隠し行にある。見えるマスだけ描く。
-    let hidden = BoardConfig::load().hidden_rows as i32;
-    let visible = world
-        .query::<&Mino>()
-        .iter(world)
-        .filter(|mino| matches!(mino.state(), MinoState::Move { .. }))
-        .flat_map(|mino| mino.cells())
-        .filter(|index| index.i >= hidden)
-        .count();
-    // 盤面・HOLD・NEXT の板 3、操作中のミノの見えるマス、Next 5 個分の 20(Hold は空)。
-    assert_eq!(
-        world.query::<&Sprite>().iter(world).count(),
-        3 + visible + 20
-    );
+    // 見出し 2、得点の見出しと数字、ゲームオーバー。
+    assert_eq!(world.query::<&Text>().iter(world).count(), 5);
 }
 
 #[test]
-fn minos_spawned_by_lock_and_refill_have_display() {
+fn minos_settle_on_their_targets() {
+    let mut app = app();
+    for _ in 0..10 {
+        app.update();
+    }
+    let world = app.world_mut();
+    let mut count = 0;
+    for (smooth, transform) in world.query::<(&Smooth, &Transform)>().iter(world) {
+        assert_eq!(transform.translation, smooth.target());
+        count += 1;
+    }
+    assert_eq!(count, 14);
+    // 操作中のミノは1つ。
+    let moving = world
+        .query::<&Mino>()
+        .iter(world)
+        .filter(|mino| matches!(mino.state(), MinoState::Move { .. }))
+        .count();
+    assert_eq!(moving, 1);
+}
+
+#[test]
+fn minos_spawned_by_lock_and_refill_have_a_look() {
     let mut app = app();
     // ハードドロップで固定して、次のミノを出す。補充されたミノにも付く。
     for _ in 0..3 {
