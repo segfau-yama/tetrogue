@@ -1,7 +1,7 @@
 //! CUI の Plugin。進行と入力は `core::Plugin` のテストで確かめる。ここでは、CUI が加えるものだけを確かめる。
 use crate::adapter_bevy::core::models::mino::Mino;
 use crate::adapter_bevy::cui_new;
-use crate::adapter_bevy::cui_new::components::Display;
+use crate::adapter_bevy::cui_new::systems::Display;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;

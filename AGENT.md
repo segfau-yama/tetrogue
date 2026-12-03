@@ -54,11 +54,9 @@ tetrogue/src/
    │  └─ (テストは、クレートの `tests/adapter_bevy/core/` に置く)
    ├─ cui_new/
    │  ├─ plugin.rs        Plugin(`core::Plugin` に、更新間隔、`display_system`、`output_system` を加える)
-   │  ├─ components/      Display(見た目)(`services/` はない。system が core の `Bevy*Service` を直接呼ぶ)
-   │  ├─ systems/
-   │  │  ├─ display.rs    `Mino` が追加された Entity に `Display` を付ける
-   │  │  └─ output.rs     画面表示
-   │  └─ tests/           Display、output、Plugin(`Display` が付くこと)、display_system
+   │  ├─ systems/         (`components/` と `services/` はない。system が core の `Bevy*Service` を直接呼ぶ)
+   │  │  └─ output.rs     `Display`(見た目の Component と `From` の実装)、`display_system`(`Mino` が追加された Entity に `Display` を付ける)、画面表示
+   │  └─ tests/           output(Display、display_system、画面表示)、Plugin(`Display` が付くこと)
    └─ cui_old/            古いルールの CUI。比較用。構成は cui_new と同じ。旧 core と旧トレイトの写しを `legacy/` に持つ
 ```
 
@@ -299,7 +297,7 @@ system は、共通のものを `core/systems/`、CUI だけのものを `cui_ne
 | `lock_system` | `processor.rs` | 固定の流れを持つ唯一の system。接地している操作中のミノで `lock` が `Some`(`count` が 0)のとき、`check_spin → lock → check_lock_out → clear → unlock_hold → fill_next → next` を、core のサービスを順に呼んで行う。ハードドロップ(`count` を 0 にしたミノ)と、自動落下(タイマーの満了、やり直しの使い切り)のどちらで確定したミノも、ここで固定する(2か所に同じ流れを書かない)。固定したミノの Entity は消し、`Shift::cut` を呼ぶ。ロックアウトなら `GameOver` を付ける。固定したときは、`Locked` を1つ出す(下の「固定のメッセージ」)。空中のミノは、`count` が 0 でも固定しない |
 | `game_over_system` | `processor.rs` | 操作中のミノが `check_block_out` なら(ブロックアウト)、`GameOver` を付ける。それ以降は、入力も自動落下も止まる |
 | `refill_system` | `processor.rs` | next 状態のミノが `NEXT_LEN`(7)個未満なら、`fill_next` で1巡分を補充する(足りない分の Entity を作る) |
-| `display_system`(cui_new) | `display.rs` | `Added<Mino>` の Entity に、`Display::from(mino.kind())` を付ける |
+| `display_system`(cui_new) | `output.rs` | `Added<Mino>` の Entity に、`Display::from(mino.kind())` を付ける |
 | `output_system`(cui_new) | `output.rs` | 毎フレーム、`(&Mino, &Display)` と `Board` から画面の文字列を `screen` で作り、前に出力した文字列と違うときだけ、画面全体を表示し直す(`changed`)。接地中は、ロックダウンのタイマーで `Mino` が毎フレーム変わるが、画面は変わらない |
 
 プレイヤーの Entity を `Single` で問い合わせる system は、`GameOver` が付いたら実行しない(`Without<GameOver>`)。
@@ -446,7 +444,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 - core のテストは `tetrogue/tests/adapter_bevy/core/` に置く。`src/adapter_bevy/core/` と同じフォルダ構成にする(例: `src/.../models/mino.rs` → `tests/adapter_bevy/core/models/mino.rs`)。入口は `tests/adapter_bevy/main.rs` で、cargo が1つの統合テストとして実行する。新しいファイルは、そのフォルダの `mod.rs` に追加する。複数のファイルで使うヘルパーだけを `tests/adapter_bevy/` の `fixtures.rs`(モデル用)と `game_fixtures.rs`(system と Plugin のテスト用の、盤面・ミノ・World)に置く。
 - テストは、公開されたもの(`tetrogue::tetris_core`、`tetrogue::adapter_bevy`)だけで書く。そのために、クレートは `src/lib.rs` を持ち、`tetris_core` と `adapter_bevy` を公開する。`main.rs` は `tetrogue::...` を使う。
 - core のテストの内訳: models(mino、board、score_board)、services(collision、placement、rotation(通常と SRS の両方)、spawn、hold、spin、game_over)、components(shift)、config(board、control、handling)、events(locked)、systems(input: shift・quit・soft_drop・hold・rotate・hard_drop と実行条件、processor: 重力・`lock_system` の固定の流れと `Locked`・ゲームオーバー・補充、setup)、plugin(プラグイン全体の流れ)。ロックダウンのテストは、systems の `input`(接地中の移動・回転で `reset_lock_down`)、`processor`(接地中の `tick_lock_down` と、`lock_system` での固定)、`plugin`(15回のやり直しと16回目の固定、タイマー満了での固定)に置く。
-- `cui_new/tests/`、`gui/tests/`、`cui_old/tests/` は、各 adapter の `mod.rs` の `#[cfg(test)] mod tests;` から読み込むので、`src/` に置いたままにする。`cui_new/tests/` には、CUI だけのテスト(output: `Display` と画面の文字列、setup: `display_system`、plugin: すべての `Mino` に `Display` が付くこと)を書く。進行と入力のテストは、core の統合テストに置く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
+- `cui_new/tests/`、`gui/tests/`、`cui_old/tests/` は、各 adapter の `mod.rs` の `#[cfg(test)] mod tests;` から読み込むので、`src/` に置いたままにする。`cui_new/tests/` には、CUI だけのテスト(output: `Display`、`display_system`、画面の文字列、plugin: すべての `Mino` に `Display` が付くこと)を書く。進行と入力のテストは、core の統合テストに置く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
 - `cui_old/tests/` は、編集せずに残す。`cargo test` で実行される。`cui_old/legacy/` は、旧 core と旧トレイトの写しで、新しい core の設計に追従しない。
 - models と services は、Bevy の `World` を使わずにテストする。
 - system は、ウィンドウを開かず、`World` と `Schedule` でテストする。

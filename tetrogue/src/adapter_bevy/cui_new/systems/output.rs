@@ -1,11 +1,49 @@
 use crate::adapter_bevy::core::components::GameOver;
 use crate::adapter_bevy::core::config::BoardConfig;
-use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoState};
-use crate::adapter_bevy::cui_new::components::Display;
+use crate::adapter_bevy::core::models::board::{Board, GARBAGE};
+use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind, MinoState};
 use bevy::prelude::*;
+use num_complex::Complex;
 use std::collections::BTreeMap;
 use std::io::{Write, stdout};
+
+/// 画面での見た目。表示する1文字を持つ。`Mino` と同じ Entity に付けて、描画に使う。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Display(pub char);
+
+/// `I` や `T` のように、ミノの種類を表す1文字にする。
+impl From<MinoKind> for Display {
+    fn from(kind: MinoKind) -> Self {
+        Self(match kind {
+            MinoKind::I => 'I',
+            MinoKind::O => 'O',
+            MinoKind::T => 'T',
+            MinoKind::S => 'S',
+            MinoKind::Z => 'Z',
+            MinoKind::J => 'J',
+            MinoKind::L => 'L',
+        })
+    }
+}
+
+/// 盤面のセル(実部が 0 なら空きの `.`、`GARBAGE` ならせり上がりの `#`、それ以外は `MinoKind::id`)を1文字にする。
+/// 知らない値は、せり上がりと同じ `#` にする。
+impl From<Complex<i32>> for Display {
+    fn from(cell: Complex<i32>) -> Self {
+        match cell.re {
+            0 => Self('.'),
+            GARBAGE => Self('#'),
+            id => MinoKind::from_id(id).map_or(Self('#'), Self::from),
+        }
+    }
+}
+
+/// 追加された `Mino` の Entity に、その種類の `Display` を付ける。
+pub fn display_system(mut commands: Commands, minos: Query<(Entity, &Mino), Added<Mino>>) {
+    for (entity, mino) in &minos {
+        commands.entity(entity).insert(Display::from(mino.kind()));
+    }
+}
 
 /// 画面に表示する文字列を作る。画面のクリアに使う制御文字は含めない。
 /// `minos` は、盤面に重ねる操作中のミノ、Next、Hold を、`Display` と組にしたもの。
