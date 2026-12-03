@@ -1,5 +1,5 @@
 use super::config::{BoardConfig, ControlConfig, HandlingConfig};
-use super::events::{HardDropped, Locked};
+use super::events::Locked;
 use super::systems::{
     game_over_system, gravity_system, hard_drop_pressed, hard_drop_system, hold_not_pressed,
     hold_pressed, hold_system, lock_system, quit_input_system, refill_system, rotate_system,
@@ -7,7 +7,7 @@ use super::systems::{
 };
 use bevy::prelude::*;
 
-/// ゲームの進行と入力。設定の読み込み、初期化、`Set` による system の実行順、`Locked`・`HardDropped` の登録を行う。
+/// ゲームの進行と入力。設定の読み込み、初期化、`Set` による system の実行順、`Locked` の登録を行う。
 /// ウィンドウや描画はなくても動く。見た目は、各フロントエンドが `Mino` の追加に応じて付け、
 /// 描画の system は `Set::Refill` のあとに置く。
 pub struct Plugin;
@@ -15,7 +15,6 @@ pub struct Plugin;
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Locked>()
-            .add_message::<HardDropped>()
             .insert_resource(BoardConfig::load())
             .insert_resource(ControlConfig::load())
             .insert_resource(HandlingConfig::load())

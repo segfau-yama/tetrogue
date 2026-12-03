@@ -8,7 +8,7 @@ use num_complex::Complex;
 use std::time::Duration;
 use tetrogue::adapter_bevy::core::components::{GameOver, Shift, ShiftKeys, SoftDrop};
 use tetrogue::adapter_bevy::core::config::{BoardConfig, ControlConfig, HandlingConfig};
-use tetrogue::adapter_bevy::core::events::{HardDropped, Locked};
+use tetrogue::adapter_bevy::core::events::Locked;
 use tetrogue::adapter_bevy::core::models::board::Board;
 use tetrogue::adapter_bevy::core::models::mino::{
     Direction, Index, Mino, MinoKind, MinoState, SPAWN_BOARD_WIDTH, SPAWN_ROW,
@@ -175,7 +175,6 @@ pub fn setup(mino: Mino, hold: Vec<Mino>, game_over: bool) -> (World, Schedule) 
     world.insert_resource(Time::<()>::default());
     world.init_resource::<Changes>();
     world.init_resource::<Messages<Locked>>();
-    world.init_resource::<Messages<HardDropped>>();
     let entity = world
         .spawn((
             board(),
