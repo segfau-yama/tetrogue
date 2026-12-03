@@ -1,7 +1,10 @@
 use crate::fixtures::next_mino;
+use std::time::Duration;
+use tetris_core::services::collision::CollisionService;
 use tetris_core::services::spawn::SpawnService;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::services::collision::Collision;
 use tetrogue::game::core::services::spawn::random::{NEXT_LEN, RandomSpawn, SUPPLY_LEN};
 
 fn counts(minos: &[Mino]) -> Vec<u32> {
@@ -93,13 +96,14 @@ fn fill_next_は_move_状態のミノを数えない() {
 }
 
 #[test]
-fn next_は先頭を古典ルールのロックダウンで出現させ_残りのカウントを減らす() {
+fn next_は先頭を古典ルールのロックダウンで正しい位置に出現させ_残りのカウントを減らす() {
     let board = Board::new(10, 4, 2);
+    // `supply` が返すミノと同じく、位置は仮の原点。
     let minos = vec![
-        next_mino(MinoKind::T, MinoKind::T.spawn_index(&board), 0),
-        next_mino(MinoKind::I, MinoKind::I.spawn_index(&board), 1),
+        next_mino(MinoKind::T, Index { i: 0, j: 0 }, 0),
+        next_mino(MinoKind::I, Index { i: 0, j: 0 }, 1),
     ];
-    let result = <RandomSpawn as SpawnService>::next(minos);
+    let result = <RandomSpawn as SpawnService>::next(minos, &board);
     assert_eq!(result[0].kind(), MinoKind::T);
     assert_eq!(result[0].index(), Index { i: 1, j: 3 });
     assert_eq!(result[0].direction(), Direction::North);
@@ -107,8 +111,8 @@ fn next_は先頭を古典ルールのロックダウンで出現させ_残り�
         result[0].state(),
         MinoState::Move {
             count: 0,
-            timer: std::time::Duration::ZERO,
-            lock_time: std::time::Duration::ZERO,
+            timer: Duration::ZERO,
+            lock_time: Duration::ZERO,
             last_rotation: None,
         }
     );
@@ -117,33 +121,66 @@ fn next_は先頭を古典ルールのロックダウンで出現させ_残り�
 }
 
 #[test]
-fn next_は盤面の幅から決まる出現位置を使う() {
-    let spawn = |width: usize| {
-        let board = Board::new(width, 4, 2);
-        let result = <RandomSpawn as SpawnService>::next(vec![next_mino(
-            MinoKind::T,
-            MinoKind::T.spawn_index(&board),
-            0,
-        )]);
+fn next_は盤面の幅と隠し行から決まる出現位置を使う() {
+    let spawn = |width: usize, hidden: usize| {
+        let board = Board::new(width, 4, hidden);
+        let result = <RandomSpawn as SpawnService>::next(
+            vec![next_mino(MinoKind::T, Index { i: 0, j: 0 }, 0)],
+            &board,
+        );
         result[0].index()
     };
-    assert_eq!(spawn(6), Index { i: 1, j: 1 });
-    assert_eq!(spawn(10), Index { i: 1, j: 3 });
-    assert_eq!(spawn(14), Index { i: 1, j: 5 });
+    assert_eq!(spawn(6, 2), Index { i: 1, j: 1 });
+    assert_eq!(spawn(10, 2), Index { i: 1, j: 3 });
+    assert_eq!(spawn(14, 2), Index { i: 1, j: 5 });
+    assert_eq!(spawn(10, 5), Index { i: 4, j: 3 });
+}
+
+#[test]
+fn next_で出したすべての種類が空の盤面に収まる() {
+    [4, 6, 10, 15].iter().for_each(|&width| {
+        let board = Board::new(width, 4, 2);
+        MinoKind::ALL.iter().for_each(|&kind| {
+            let result = <RandomSpawn as SpawnService>::next(
+                vec![next_mino(kind, Index { i: 0, j: 0 }, 0)],
+                &board,
+            );
+            assert!(!<Collision as CollisionService>::check_collide(
+                &result[0], &board
+            ));
+        });
+    });
+}
+
+#[test]
+fn supply_で補充したミノを_next_で出せる() {
+    let board = Board::new(10, 4, 2);
+    let result =
+        <RandomSpawn as SpawnService>::next(<RandomSpawn as SpawnService>::supply(), &board);
+    assert_eq!(result[0].index(), result[0].kind().spawn_index(&board));
+    assert!(matches!(result[0].state(), MinoState::Move { .. }));
 }
 
 #[test]
 fn next_は_move_状態のミノがあれば何もしない() {
+    let board = Board::new(10, 4, 2);
     let minos = vec![
         crate::fixtures::mino(MinoKind::T, 5, 5, Direction::North),
         next_mino(MinoKind::I, Index { i: 0, j: 0 }, 0),
     ];
-    assert_eq!(<RandomSpawn as SpawnService>::next(minos.clone()), minos);
+    assert_eq!(
+        <RandomSpawn as SpawnService>::next(minos.clone(), &board),
+        minos
+    );
 }
 
 #[test]
 fn next_は先頭のミノがなければ何もしない() {
+    let board = Board::new(10, 4, 2);
     let minos = vec![next_mino(MinoKind::I, Index { i: 0, j: 0 }, 1)];
-    assert_eq!(<RandomSpawn as SpawnService>::next(minos.clone()), minos);
-    assert_eq!(<RandomSpawn as SpawnService>::next(vec![]), vec![]);
+    assert_eq!(
+        <RandomSpawn as SpawnService>::next(minos.clone(), &board),
+        minos
+    );
+    assert_eq!(<RandomSpawn as SpawnService>::next(vec![], &board), vec![]);
 }

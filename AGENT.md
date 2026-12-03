@@ -192,10 +192,10 @@ crates/classic/tests/
 | | `lock` | move 状態で `count` が 0 のとき、盤面にミノを固定した盤面を返す。固定しないときは `None` |
 | | `clear` | ライン消去した盤面と、消去ライン数・スピン・パーフェクトクリアを記録して `add_clear` で更新した得点板を返す |
 | `RotationService` | `rotate_cw` / `rotate_ccw` / `rotate_half` | 回転後に接触しない位置を探したミノを返す。回転できなければ、受け取ったミノをそのまま返す。通常の回転(その場だけ)も SRS(壁蹴りの候補を順に試す)も、このトレイトを実装する |
-| `SpawnService` | `seven_bag` | 7種のミノを、シャッフルして next 状態の配列で返す |
+| `SpawnService`(`type Minos`、`type Board`) | `seven_bag` | 7種のミノを、シャッフルして next 状態の配列で返す |
 | | `fill_next` | next 状態のミノが表示数より少なければ、`seven_bag` で補充する |
-| | `next` | move 状態のミノがなければ、next 状態でカウントが 0 のミノを、出現位置で move 状態にする |
-| `HoldService` | `hold` | hold 状態のミノが lock されていなければ、move 状態のミノを hold 状態にして lock する。hold 状態のミノがあれば、そのミノを出現位置で move 状態にする。lock されているときは、配列をそのまま返す |
+| | `next(minos, board)` | move 状態のミノがなければ、next 状態でカウントが 0 のミノを、盤面から決めた出現位置(`spawn_index(board)`)で move 状態にする |
+| `HoldService`(`type Minos`、`type Board`) | `hold(minos, board)` | hold 状態のミノが lock されていなければ、move 状態のミノを hold 状態にして lock する。hold 状態のミノがあれば、そのミノを、盤面から決めた出現位置で move 状態にする。lock されているときは、配列をそのまま返す |
 | | `unlock_hold` | hold 状態のミノの lock を解除する |
 | `SpinService` | `check_spin` | 直前の操作が回転で、ミノが上下左右に動けないとき、スピンと判定する(Mini の区別なし。すべてのミノを同じに扱う) |
 | `GameOverService` | `check_block_out` | 出現したミノが盤面と重なるか |
@@ -269,7 +269,7 @@ Next と Hold は、専用の型を持たない。`Vec<Mino>` を、状態で分
 | `BevyGameOverService` | `game_over.rs` | `GameOverService` |
 
 - **ミノの補充:** `seven_bag` は、`rand` の `choose_multiple` で、7種を重複なしでシャッフルする。`fill_next` は、next 状態のミノが `NEXT_LEN`(7)個より少ないときだけ補充する。カウントは、待ち行列の順番になる。
-- **出現位置:** 北向きで出す。`i` は `SPAWN_ROW`(= 19。隠し行 20 行の盤面の、隠し行の最下段。形の行列の上端をここに合わせる)、`j` は幅 `SPAWN_BOARD_WIDTH`(10)の盤面の中央。`SpawnService` の引数に盤面がないので、出現位置は盤面の大きさに合わせず、固定する。状態を移すとき(Next → Move、Hold → Move、Move → Hold)は、遷移先の初期値にする(Move は `count`=`LOCK_DOWN_COUNT`、`timer`=`LOCK_DOWN_TIME`、`last_rotation`=`None`。Hold は `locked`=真)。
+- **出現位置:** 北向きで出す。`i` は `SPAWN_ROW`(= 19。隠し行 20 行の盤面の、隠し行の最下段。形の行列の上端をここに合わせる)、`j` は幅 `SPAWN_BOARD_WIDTH`(10)の盤面の中央。`SpawnService::next` と `HoldService::hold` は盤面を引数で受け取るが、classic の実装は使わず(挙動は変えない)、出現位置は盤面の大きさに合わせず固定する。状態を移すとき(Next → Move、Hold → Move、Move → Hold)は、遷移先の初期値にする(Move は `count`=`LOCK_DOWN_COUNT`、`timer`=`LOCK_DOWN_TIME`、`last_rotation`=`None`。Hold は `locked`=真)。
 - **ロックダウン:** 規則は第4節の `MinoModel`。`Move` の `count` は、ロックダウン確定までの残り機会(最大 `LOCK_DOWN_COUNT` = `LOCK_DOWN_RESETS`+1 = 16)。`LOCK_DOWN_RESETS`=15 回までやり直せ、16回目のやり直しで 0 になる。`timer` は接地中の 0.5 秒(`LOCK_DOWN_TIME`)のカウントで、adapter が接地中に毎フレーム `tick_lock_down` で進め、操作のたびに `reset_lock_down` で戻す。`count` が 0 のミノだけを、`lock` で固定できる。`hard_drop` は `lock_down` で 0 にする。接地の判定(1マス下げた位置が置けない)は adapter が行う。
 - **回転:** `BevyNormalRotationService`(その場で置けるときだけ回す)と `BevySuperRotationService`(SRS の壁蹴りの候補を、表の順に試す)が、どちらも `RotationService` を実装する。どのメソッドも、回転後に接触しない位置を探し、回転できなければ受け取ったミノをそのまま返す。回転は `MinoModel::rotate_cw` / `rotate_ccw`(move 状態なら `last_rotation` に回転前の向きを記録する)で行う。SRS の表は、時計回りの4通りを `rotate_cw`、反時計回りの4通りを `rotate_ccw` の中に持つ。`rotate_half` は `MinoModel` の回転を2回呼ぶ。180度回転には表がないので、SRS でも壁蹴りをしない。
 - **スピン:** `check_spin` は、`last_rotation` が記録されていて、ミノが左右・下・上のすべてに動けないときに真。T 以外のミノも、Mini の区別なしで、同じに扱う。
@@ -589,14 +589,14 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 - 方式の違う規則は、型で差し替える(例: Normal 回転と SRS、全部埋まった行だけ消すか、N マス埋まれば消すか)。3章「ローグライクのルール」の方針に従う。
 - カードの数値(ロックダウンの回数・猶予時間、盤面の幅など)は、定数にせず、`Mino`・`Board` などのデータで持つ。
-- `tetrogue/src/game/core` は、`tetris_core` の trait を実装し直して作る。`classic/core`(旧 `adapter_bevy/core`)の定数や実装には依存しない。`tetris_core` の trait は、`SpawnService::seven_bag` を `supply` に改名した。それ以外は変更しない見込み。
+- `tetrogue/src/game/core` は、`tetris_core` の trait を実装し直して作る。`classic/core`(旧 `adapter_bevy/core`)の定数や実装には依存しない。`tetris_core` の trait は、`SpawnService::seven_bag` を `supply` に改名し、`SpawnService` と `HoldService` に `type Board` を足して `next(minos, board)`・`hold(minos, board)` にした。ランのデータ(盤面など)は、`SpawnService` と `HoldService` の引数で渡す。classic の実装は盤面を使わない。
 
 ### 実装の構成
 
 Cargo のワークスペースで、3つのクレートに分ける(図は2章)。
 
 ```text
-crates/tetris_core/   trait(依存なし。`seven_bag` を `supply` に改名した以外は変更なし)
+crates/tetris_core/   trait(依存なし。`seven_bag` を `supply` に改名し、`SpawnService::next`・`HoldService::hold` に盤面の引数を足した)
 crates/classic/       旧実装(core、cui_new、gui、cui_old)。参照用。`cui_old` は残す
 tetrogue/             新しいゲーム本体。依存: tetris_core、bevy
 ```
@@ -617,7 +617,7 @@ tetrogue/             新しいゲーム本体。依存: tetris_core、bevy
   - `shared/`: 本当に共通の `components/` と `systems/` だけ。
 - テストは `tetrogue/tests/` に置く。classic のテスト用ヘルパーは再利用しない。
 - `classic` には、禁止している `pub(in …)` が残っている(`cui_new`)。いまは保留で、`tetrogue` には写さない。
-- 1つのフォルダのファイルが4つ以上になったら、ユーザーに相談する。
+- 1つのフォルダのファイルが6つ以上になったら、ユーザーに相談する。
 
 ### アーキテクチャの監視
 
@@ -632,15 +632,16 @@ tetrogue/             新しいゲーム本体。依存: tetris_core、bevy
 ```text
 game/core/
   models/    mino.rs(Mino, MinoKind, MinoState, Direction, Index), board.rs(Board), score_board.rs(ScoreBoard)
-  services/  collision.rs(CollisionRule), placement.rs(PlacementRule), spin.rs(SpinRule), game_over.rs(GameOverRule)
+  services/  collision.rs(Collision), placement.rs(Placement), spin.rs(Spin), game_over.rs(GameOver)
              rotation/normal.rs(NormalRotation), spawn/random.rs(RandomSpawn)
 ```
 
+- **命名:** 差し替えない規則の型には `Rule` などを付けず、`Collision` のように名づける。差し替える規則の型は、`NormalRotation`・`RandomSpawn` のように規則の名前を付ける。
 - **古典ルール:** 回転は Normal(壁蹴りなし)。HoldService は作らない(段階5のレリックで追加する)。スピンは Mini を区別しない。ミノの順番は完全ランダム(`supply` が種類を重複ありで引く)。Next は表示しないが、`fill_next`・`next` で内部の待ち行列を保つ。ロックダウンなし(出現時に回数 0・猶予 0 なので、接地すれば `PlacementService::lock` で固定される)。ライン消去は全部埋まった行だけ。
 - **データで持つ値:**
-  - ロックダウン: `MinoState::Move { count, timer, lock_time, last_rotation }`。`lock_time` は `reset_lock_down` が `timer` に戻す猶予の長さ。出現時の値は `Mino::new` の引数(`MinoState`)で決める。`RandomSpawn::next` は古典ルールなので 0 を入れる。カードやレリックでの値の変更は、段階3以降の system が `Mino::new` で作り直して行う。
-  - 盤面: 幅・行数・隠し行は `Board` のデータ。出現位置は `MinoKind::spawn_index(&Board)`(列は幅の中央、行は隠し行の最下段)。
+  - ロックダウン: `MinoState::Move { count, timer, lock_time, last_rotation }`。`lock_time` は `reset_lock_down` が `timer` に戻す猶予の長さ。出現時の値は `Mino::new` の引数(`MinoState`)で決める。`RandomSpawn::next` は古典ルールなので 0 を入れる。ロックダウンを有効にするときは、`timer` を `lock_time` で始めること(`count > 0` でも `timer` が 0 だと、最初の `tick_lock_down` で固定される)。固定の system は、接地しているかを先に確かめてから `lock` を呼ぶ(`lock` は接地を確かめない)。カードやレリックでの値の変更は、段階3以降の system が `Mino::new` で作り直して行う。
+  - 盤面: 幅・行数・隠し行は `Board` のデータ。`Board::new` と `from_rows` は、ミノが出現できない値(幅 4 未満、表示行 0、隠し行 0)を拒否する。出現位置は `MinoKind::spawn_index(&Board)`(列は幅の中央、行は隠し行の最下段)。
   - スコア: `ScoreBoard::default()` が戦闘開始時の初期値。得点表、レベルごとのライン数、ソフトドロップ・ハードドロップの点は定数のまま(ガイドライン準拠)。
-- **定数のまま残す値:** 得点表、`GARBAGE`(せり上がりのセルの値)、`NEXT_LEN` と `SUPPLY_LEN`(`spawn/random.rs`)、ミノの形。
-- **出現位置の注意:** `SpawnService::supply` と `next` は盤面を受け取れない。`RandomSpawn::next` は、next 状態のミノが持つ `index` をそのまま出現位置にする。`supply` が返すミノの位置は仮(原点)なので、段階3の system が `MinoKind::spawn_index` で置き直してから `next` を呼ぶ。
+- **定数のまま残す値:** 得点表、`GARBAGE`(せり上がりのセルの値)、`NEXT_LEN` と `SUPPLY_LEN`(`spawn/random.rs`)、ミノの形。`NEXT_LEN` は内部の待ち行列の長さで、画面に出す Next の数(レリックやボスで変わる別のデータ。段階3で Component にする)とは別。表示数は `NEXT_LEN` 以下にする。
+- **出現位置:** `SpawnService::next` が盤面を受け取り、`MinoKind::spawn_index(board)` で決める。`supply` が返すミノの `index` は仮(原点)で、`next` で置き直される。
 - **テスト:** `tetrogue/tests/game/`(入口は `main.rs`、`Cargo.toml` の `[[test]]` で1つの統合テスト `tetrogue` にまとめる)。`src/game/` と同じフォルダ構成(`core/models/`、`core/services/`、`rotation/`、`spawn/`)で、ヘルパーは `tests/game/fixtures.rs` に置く。models と services は `World` を使わずに書く。

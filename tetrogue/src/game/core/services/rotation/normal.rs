@@ -1,6 +1,6 @@
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Mino;
-use crate::game::core::services::collision::CollisionRule;
+use crate::game::core::services::collision::Collision;
 use tetris_core::models::mino::MinoModel;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::rotation::RotationService;
@@ -15,7 +15,7 @@ impl RotationService for NormalRotation {
 
     fn rotate_cw(mino: Mino, board: &Board) -> Mino {
         let rotated = <Mino as MinoModel>::rotate_cw(mino);
-        if CollisionRule::check_collide(&rotated, board) {
+        if Collision::check_collide(&rotated, board) {
             mino
         } else {
             rotated
@@ -24,7 +24,7 @@ impl RotationService for NormalRotation {
 
     fn rotate_ccw(mino: Mino, board: &Board) -> Mino {
         let rotated = <Mino as MinoModel>::rotate_ccw(mino);
-        if CollisionRule::check_collide(&rotated, board) {
+        if Collision::check_collide(&rotated, board) {
             mino
         } else {
             rotated
@@ -33,7 +33,7 @@ impl RotationService for NormalRotation {
 
     fn rotate_half(mino: Mino, board: &Board) -> Mino {
         let rotated = <Mino as MinoModel>::rotate_cw(<Mino as MinoModel>::rotate_cw(mino));
-        if CollisionRule::check_collide(&rotated, board) {
+        if Collision::check_collide(&rotated, board) {
             mino
         } else {
             rotated

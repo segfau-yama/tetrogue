@@ -17,13 +17,13 @@ fn state_of(mino: &Mino) -> (u32, Duration, Duration, Option<Direction>) {
 }
 
 #[test]
-fn id_と_from_id_は逆になる() {
-    MinoKind::ALL.iter().for_each(|&kind| {
-        assert!(kind.id() >= 1);
-        assert_eq!(MinoKind::from_id(kind.id()), Some(kind));
-    });
-    assert_eq!(MinoKind::from_id(0), None);
-    assert_eq!(MinoKind::from_id(8), None);
+fn id_は種類ごとに異なる_1_以上の値() {
+    let ids: Vec<_> = MinoKind::ALL.iter().map(|kind| kind.id()).collect();
+    assert!(ids.iter().all(|&id| id >= 1));
+    assert_eq!(
+        ids.iter().collect::<std::collections::BTreeSet<_>>().len(),
+        7
+    );
 }
 
 #[test]

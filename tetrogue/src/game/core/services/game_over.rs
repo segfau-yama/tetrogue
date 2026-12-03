@@ -1,18 +1,18 @@
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Mino;
-use crate::game::core::services::collision::CollisionRule;
+use crate::game::core::services::collision::Collision;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::game_over::GameOverService;
 
 /// ゲームオーバーの判定。状態は持たない。
-pub struct GameOverRule;
+pub struct GameOver;
 
-impl GameOverService for GameOverRule {
+impl GameOverService for GameOver {
     type Mino = Mino;
     type Board = Board;
 
     fn check_block_out(mino: &Mino, board: &Board) -> bool {
-        CollisionRule::check_collide(mino, board)
+        Collision::check_collide(mino, board)
     }
 
     fn check_lock_out(mino: &Mino, board: &Board) -> bool {

@@ -1,7 +1,7 @@
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Index, Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
-use crate::game::core::services::collision::CollisionRule;
+use crate::game::core::services::collision::Collision;
 use num_complex::Complex;
 use tetris_core::models::board::BoardModel;
 use tetris_core::models::mino::MinoModel;
@@ -10,16 +10,16 @@ use tetris_core::services::collision::CollisionService;
 use tetris_core::services::placement::PlacementService;
 
 /// ミノの着地・固定・ライン消去を行う。状態は持たない。
-pub struct PlacementRule;
+pub struct Placement;
 
-impl PlacementService for PlacementRule {
+impl PlacementService for Placement {
     type Mino = Mino;
     type Board = Board;
     type ScoreBoard = ScoreBoard;
 
     fn ghost(mino: Mino, board: &Board) -> Mino {
         let lowered = <Mino as MinoModel>::fall(mino);
-        if CollisionRule::check_collide(&lowered, board) {
+        if Collision::check_collide(&lowered, board) {
             mino
         } else {
             Self::ghost(lowered, board)
@@ -36,6 +36,8 @@ impl PlacementService for PlacementRule {
     }
 
     /// move 状態で回数が 0 のときだけ固定する。盤面の外にはみ出したセルは書き込まない。
+    /// ミノが接地しているかは確かめない。固定の system が、接地(`fall` で衝突すること)を先に確かめてから呼ぶこと。
+    /// 空中のミノは、回数が 0 でも固定してはならない。
     fn lock(mino: &Mino, board: Board) -> Option<Board> {
         if !matches!(mino.state(), MinoState::Move { count: 0, .. }) {
             return None;

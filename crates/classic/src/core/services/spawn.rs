@@ -1,3 +1,4 @@
+use crate::core::models::board::Board;
 use crate::core::models::mino::{
     Direction, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
 };
@@ -12,6 +13,7 @@ pub struct BevySpawnService;
 
 impl SpawnService for BevySpawnService {
     type Minos = Vec<Mino>;
+    type Board = Board;
 
     /// `rand` の `choose_multiple` で、7種から7個を重複なしで選ぶ。選ばれる順番もランダムになる。
     /// カウントは 0 から順に振る。
@@ -54,7 +56,8 @@ impl SpawnService for BevySpawnService {
     }
 
     /// 出したあと、残りの next 状態のミノのカウントを 1 減らす。
-    fn next(minos: Vec<Mino>) -> Vec<Mino> {
+    /// 出現位置は固定で、盤面は使わない。
+    fn next(minos: Vec<Mino>, _board: &Board) -> Vec<Mino> {
         let has_move = minos
             .iter()
             .any(|mino| matches!(mino.state(), MinoState::Move { .. }));

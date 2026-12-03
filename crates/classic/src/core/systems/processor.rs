@@ -130,9 +130,10 @@ pub fn lock_system(
         .filter(|(entity, _)| *entity != locking)
         .map(|(_, mino)| *mino)
         .collect::<Vec<_>>();
-    let spawned = BevySpawnService::next(BevySpawnService::fill_next(
-        BevyHoldService::unlock_hold(waiting.clone()),
-    ));
+    let spawned = BevySpawnService::next(
+        BevySpawnService::fill_next(BevyHoldService::unlock_hold(waiting.clone())),
+        &board,
+    );
     for ((_, mut mino), new) in minos
         .iter_mut()
         .filter(|(entity, _)| *entity != locking)

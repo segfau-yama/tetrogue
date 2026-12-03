@@ -4,9 +4,9 @@ use num_complex::Complex;
 use tetris_core::services::collision::CollisionService;
 
 /// ミノと盤面の接触を判定する。状態は持たない。
-pub struct CollisionRule;
+pub struct Collision;
 
-impl CollisionService for CollisionRule {
+impl CollisionService for Collision {
     type Mino = Mino;
     type Board = Board;
 

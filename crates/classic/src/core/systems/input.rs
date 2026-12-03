@@ -37,17 +37,17 @@ pub fn hard_drop_pressed(keys: Res<ButtonInput<KeyCode>>, control: Res<ControlCo
 /// ホールドキーが押されたときだけ実行する(`hold_pressed`)。
 pub fn hold_system(
     handling: Res<HandlingConfig>,
-    player: Single<&mut Shift, Without<GameOver>>,
+    player: Single<(&Board, &mut Shift), Without<GameOver>>,
     mut minos: Query<&mut Mino>,
 ) {
-    let mut shift = player.into_inner();
+    let (board, mut shift) = player.into_inner();
     let before = minos.iter().copied().collect::<Vec<_>>();
-    let held = BevyHoldService::hold(before.clone());
+    let held = BevyHoldService::hold(before.clone(), board);
     // ホールドが行われたときだけ、次のミノが出る(ホールドが空だったときは Next から出す)。
     if held == before {
         return;
     }
-    for (mut mino, new) in minos.iter_mut().zip(BevySpawnService::next(held)) {
+    for (mut mino, new) in minos.iter_mut().zip(BevySpawnService::next(held, board)) {
         mino.set_if_neq(new);
     }
     let cut = shift.cut(&handling);

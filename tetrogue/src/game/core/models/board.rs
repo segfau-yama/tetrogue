@@ -6,6 +6,8 @@ use tetris_core::models::board::BoardModel;
 
 /// 盤面のセルの値(実数)。せり上がりのブロックは、ミノの種類(`MinoKind::id`、1〜7)とは別の値にする。
 pub const GARBAGE: i32 = 8;
+/// 盤面の幅の最小値。最も幅が広いミノ(I)が出現できる幅。
+pub const MIN_WIDTH: usize = 4;
 
 /// 盤面。行 0 が上端で、上から `hidden_rows` 行は画面外。
 /// セルは実数で表す(0 が空き、0 以外は `MinoKind::id` か `GARBAGE`)。
@@ -19,8 +21,11 @@ pub struct Board {
 
 impl Board {
     /// 空の盤面を作る。高さは `visible_rows + hidden_rows`。
+    /// ミノが出現できない値(幅が `MIN_WIDTH` 未満、表示行か隠し行が 0)は `assert!` で拒否する。
     pub fn new(width: usize, visible_rows: usize, hidden_rows: usize) -> Self {
-        assert!(width > 0, "盤面の幅は1以上にする");
+        assert!(width >= MIN_WIDTH, "盤面の幅は{MIN_WIDTH}以上にする");
+        assert!(visible_rows >= 1, "表示する行は1以上にする");
+        assert!(hidden_rows >= 1, "隠し行は1以上にする");
         Self {
             cells: vec![vec![Complex::ZERO; width]; visible_rows + hidden_rows],
             width,
@@ -29,15 +34,17 @@ impl Board {
     }
 
     /// セルを指定して盤面を作る(固定やテスト、途中の盤面の復元に使う)。幅は先頭の行の長さ。
-    /// 行がない、幅が 0、行の長さが不揃い、`hidden_rows` が行数より大きい入力は、`assert!` で拒否する。
+    /// `new` と同じく、ミノが出現できない値も拒否する。
+    /// 行がない、行の長さが不揃い、`hidden_rows` が 0 か行数以上の入力も、`assert!` で拒否する。
     pub fn from_rows(rows: Vec<Vec<Complex<i32>>>, hidden_rows: usize) -> Self {
         let width = rows.first().map_or(0, Vec::len);
-        assert!(width > 0, "盤面の幅は1以上にする");
+        assert!(width >= MIN_WIDTH, "盤面の幅は{MIN_WIDTH}以上にする");
         assert!(
             rows.iter().all(|line| line.len() == width),
             "行の長さを揃える"
         );
-        assert!(hidden_rows <= rows.len(), "隠し行の数は、行数以下にする");
+        assert!(hidden_rows >= 1, "隠し行は1以上にする");
+        assert!(hidden_rows < rows.len(), "表示する行は1以上にする");
         Self {
             cells: rows,
             width,

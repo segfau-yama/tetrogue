@@ -37,6 +37,10 @@ fn waiting(kind: MinoKind, count: u32) -> Mino {
     )
 }
 
+fn board() -> Board {
+    Board::new(10, 20, 20)
+}
+
 #[test]
 fn seven_bag_has_each_kind_once_in_next_state_with_counts_from_zero() {
     for _ in 0..20 {
@@ -91,13 +95,13 @@ fn next_moves_the_head_to_the_spawn_position_and_advances_the_queue() {
         Mino::new(MinoKind::T, Index { i: 19, j: 3 }, Direction::North, MOVE),
         waiting(MinoKind::I, 1),
     ];
-    assert_eq!(BevySpawnService::next(queue), expected);
+    assert_eq!(BevySpawnService::next(queue, &board()), expected);
 }
 
 #[test]
 fn spawn_position_aligns_the_top_of_the_shape_with_the_bottom_hidden_row() {
     for kind in MinoKind::ALL {
-        let spawned = &BevySpawnService::next(vec![waiting(kind, 0)])[0];
+        let spawned = &BevySpawnService::next(vec![waiting(kind, 0)], &board())[0];
         assert_eq!(spawned.index().i, 19, "{kind:?}");
         assert_eq!(spawned.index().j, (10 - kind.shape().len() as i32) / 2);
         assert_eq!(spawned.direction(), Direction::North);
@@ -110,21 +114,21 @@ fn spawn_position_aligns_the_top_of_the_shape_with_the_bottom_hidden_row() {
 #[test]
 fn next_does_nothing_while_a_mino_is_moving() {
     let queue = vec![mino(MinoKind::S, 24, 4), waiting(MinoKind::T, 0)];
-    assert_eq!(BevySpawnService::next(queue.clone()), queue);
+    assert_eq!(BevySpawnService::next(queue.clone(), &board()), queue);
 }
 
 #[test]
 fn next_does_nothing_without_a_head() {
-    assert_eq!(BevySpawnService::next(Vec::new()), Vec::new());
+    assert_eq!(BevySpawnService::next(Vec::new(), &board()), Vec::new());
     let queue = vec![waiting(MinoKind::T, 1)];
-    assert_eq!(BevySpawnService::next(queue.clone()), queue);
+    assert_eq!(BevySpawnService::next(queue.clone(), &board()), queue);
 }
 
 #[test]
 fn spawned_mino_fits_empty_board() {
     let board = Board::new(10, 20, 20);
     for kind in MinoKind::ALL {
-        let spawned = BevySpawnService::next(vec![waiting(kind, 0)]);
+        let spawned = BevySpawnService::next(vec![waiting(kind, 0)], &board);
         assert!(
             !BevyCollisionService::check_collide(&spawned[0], &board),
             "{kind:?}"

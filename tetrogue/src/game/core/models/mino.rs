@@ -48,11 +48,6 @@ impl MinoKind {
         }
     }
 
-    /// `id` の逆。
-    pub fn from_id(id: i32) -> Option<MinoKind> {
-        MinoKind::ALL.into_iter().find(|kind| kind.id() == id)
-    }
-
     /// 北向きの形。1 がブロックのあるマスを表す。
     #[rustfmt::skip]
     pub fn shape(self) -> &'static [&'static [u8]] {
@@ -129,6 +124,8 @@ pub enum MinoState {
         /// 古典ルールでは 0(接地した瞬間に固定)。
         count: u32,
         /// 接地中のカウントダウン。0 になったら `count` を 0 にする。古典ルールでは 0。
+        /// 注意: ロックダウンを有効にする(`count > 0` にする)ときは、`timer` を `lock_time` で始めること。
+        /// `count > 0` でも `timer` が 0 だと、最初の `tick_lock_down` で固定される。
         timer: Duration,
         /// `reset_lock_down` で `timer` を戻す猶予時間の長さ。古典ルールでは 0。
         lock_time: Duration,

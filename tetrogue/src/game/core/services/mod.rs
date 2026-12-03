@@ -1,5 +1,5 @@
 //! 複数のモデルにまたがるルール。規則の種類で差し替えるもの(rotation、spawn)だけをサブフォルダに置く。
-//! 直下のファイルが4つを超えるのは、AGENT.md 9章で認めた例外。
+//! 差し替えない規則の型は `Collision` のように、差し替える規則の型は `NormalRotation` のように名づける。
 pub mod collision;
 pub mod game_over;
 pub mod placement;

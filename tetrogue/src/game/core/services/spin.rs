@@ -1,14 +1,14 @@
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Index, Mino, MinoState};
-use crate::game::core::services::collision::CollisionRule;
+use crate::game::core::services::collision::Collision;
 use tetris_core::models::mino::MinoModel;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::spin::SpinService;
 
 /// スピンの判定。状態は持たない。
-pub struct SpinRule;
+pub struct Spin;
 
-impl SpinService for SpinRule {
+impl SpinService for Spin {
     type Mino = Mino;
     type Board = Board;
 
@@ -35,6 +35,6 @@ impl SpinService for SpinRule {
             raised,
         ]
         .iter()
-        .all(|moved| CollisionRule::check_collide(moved, board))
+        .all(|moved| Collision::check_collide(moved, board))
     }
 }

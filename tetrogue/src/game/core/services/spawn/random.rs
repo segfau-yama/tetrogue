@@ -1,20 +1,24 @@
+use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use std::time::Duration;
 use tetris_core::services::spawn::SpawnService;
 
-/// next 状態のミノを、この数以上に保つ。古典ルールでは表示しないが、内部では補充する。
+/// 内部の待ち行列(next 状態のミノ)の長さ。この数以上に保つ。
+/// 画面に出す Next の数とは別のデータで、レリックやボスで変わる(段階3で Component にする)。
+/// 表示数は `NEXT_LEN` 以下にする。古典ルールでは表示しないが、内部では補充する。
 pub const NEXT_LEN: usize = 7;
 /// `supply` が1回で返すミノの数。
 pub const SUPPLY_LEN: usize = 7;
 
 /// ミノの出現と、next 状態のミノの補充を行う。順番は完全ランダム(7種1巡ではない)。状態は持たない。
 ///
-/// `supply` と `next` は盤面を受け取れないため、出現位置は next 状態のミノが持つ `index` をそのまま使う。
-/// `supply` が返すミノの位置は仮(原点)なので、呼び出し側が `MinoKind::spawn_index` で置き直す。
+/// 出現位置は、`next` が受け取る盤面から `MinoKind::spawn_index` で決める。
+/// `supply` が返すミノの `index` は仮の値(原点)で、`next` で move 状態になるときに置き直される。
 pub struct RandomSpawn;
 
 impl SpawnService for RandomSpawn {
     type Minos = Vec<Mino>;
+    type Board = Board;
 
     /// 種類を、重複を許して `SUPPLY_LEN` 個選ぶ。カウントは 0 から順に振る。
     fn supply() -> Vec<Mino> {
@@ -55,8 +59,8 @@ impl SpawnService for RandomSpawn {
 
     /// 出したあと、残りの next 状態のミノのカウントを 1 減らす。
     /// 古典ルールの出現時は、ロックダウンの回数・猶予とも 0(接地した瞬間に固定)。
-    /// 位置は、next 状態のミノが持つ `index`。
-    fn next(minos: Vec<Mino>) -> Vec<Mino> {
+    /// 位置は、盤面の幅と隠し行から決まる出現位置。
+    fn next(minos: Vec<Mino>, board: &Board) -> Vec<Mino> {
         let has_move = minos
             .iter()
             .any(|mino| matches!(mino.state(), MinoState::Move { .. }));
@@ -71,8 +75,10 @@ impl SpawnService for RandomSpawn {
             .map(|mino| match mino.state() {
                 MinoState::Next { count: 0 } => Mino::new(
                     mino.kind(),
-                    mino.index(),
+                    mino.kind().spawn_index(board),
                     Direction::North,
+                    // 古典ルール: ロックダウンなし。ロックダウンを有効にするときは、`timer` を `lock_time` で始めること。
+                    // `count > 0` でも `timer` が 0 だと、最初の `tick_lock_down` で固定される。
                     MinoState::Move {
                         count: 0,
                         timer: Duration::ZERO,

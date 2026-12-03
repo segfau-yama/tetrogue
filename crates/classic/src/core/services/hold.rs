@@ -1,3 +1,4 @@
+use crate::core::models::board::Board;
 use crate::core::models::mino::{Direction, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoState};
 use tetris_core::services::hold::HoldService;
 
@@ -6,8 +7,9 @@ pub struct BevyHoldService;
 
 impl HoldService for BevyHoldService {
     type Minos = Vec<Mino>;
+    type Board = Board;
 
-    fn hold(minos: Vec<Mino>) -> Vec<Mino> {
+    fn hold(minos: Vec<Mino>, _board: &Board) -> Vec<Mino> {
         let locked = minos
             .iter()
             .any(|mino| mino.state() == MinoState::Hold { locked: true });
