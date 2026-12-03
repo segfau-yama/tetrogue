@@ -5,7 +5,7 @@ use super::shared::config::{
 use super::shared::layout::{camera_setup_system, install_font, ui_scale_system};
 use super::shared::message::{Attacked, Locked};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
-use super::{battle, board, enemy, mino, next, run, score, title};
+use super::{battle, board, enemy, mino, next, run, save, score, title};
 use bevy::prelude::*;
 
 /// ゲーム全体。設定の読み込み、メッセージ(`Locked`、`Attacked`)の登録、画面の State(`AppState`)と system の実行順の設定を行い、関心事ごとの Plugin を束ねる。
@@ -66,6 +66,7 @@ impl bevy::prelude::Plugin for Plugin {
                 mino::Plugin,
                 next::Plugin,
                 score::Plugin,
+                save::Plugin,
                 run::Plugin,
                 title::Plugin,
                 enemy::Plugin,

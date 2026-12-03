@@ -536,7 +536,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 ## 9. tetrogue(ローグライク)の仕様
 
-確定した仕様。段階4まで実装した(カード・レリック・ゴールド・ショップは段階5以降)。実装は「実装の構成」の順に進め、段階ごとにアーキテクチャの監視(後述)を通す。
+確定した仕様。段階5aまで実装した(カード・レリック・ゴールド・ショップは段階5以降)。実装は「実装の構成」の順に進め、段階ごとにアーキテクチャの監視(後述)を通す。
 
 ### 概要
 
@@ -614,7 +614,8 @@ tetrogue/             新しいゲーム本体。依存: tetris_core、bevy
   - Bevy の system・Plugin・設定は、core に置かない。重力や固定などの system は、関心事のフォルダ(`mino/`、`board/` など)に置く。
 - 関心事のフォルダは、`tetrogue/src/game/` の直下に置く: `mino/`、`board/`、`next/`、`score/`、`hold/`、`run/`、`title/`、`battle/`、`enemy/`、`debuff/`、`card/`、`relic/`、`shop/`。各フォルダは `mod.rs`(宣言だけ)、`plugin.rs`(Plugin)、`component.rs`、`system.rs`、`view.rs`(描画)のうち、必要なものを持つ。`ui/` は作らず、描画は各関心事の `view.rs` に置く。
   - `next/` と `hold/` は、Component ではなく処理(補充、Hold の操作)の置き場。Next と Hold は、3章のとおり `Mino` の状態で表す。
-  - `shared/`: 本当に共通のものだけ(設定、`Locked`、SystemSet、画面の配置 `layout.rs`)。
+  - `shared/`: 本当に共通のものだけ(設定、`Locked` などの Message と、observer が受ける Event(`BattleWon`・`RunEnded`)、SystemSet、画面の配置 `layout.rs`)。
+  - `save/`(段階5a): 保存データ(`save.toml`)。`shared` だけに依存し、`run/`・`title/` が `save/` を読む。`battle/`・`enemy/` は `save/` を見ない(通知の Event だけで繋ぐ)。
 - テストは `tetrogue/tests/` に置く。classic のテスト用ヘルパーは再利用しない。
 - `classic` には、禁止している `pub(in …)` が残っている(`cui_new`)。いまは保留で、`tetrogue` には写さない。
 - 1つのフォルダのファイルが6つ以上になったら、ユーザーに相談する。
@@ -692,7 +693,7 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
   - 戦闘ごとに作り直すものは、`OnEnter(Battle)` で、プレイヤーの Entity へ insert して置き換える。`EnterSet::Player`: `Board`(`BoardSize` から作る)・`ScoreBoard`・`AttackQueue`・`CountedScore`、前の戦闘の `Defeated` を外す(remove。勝ちと敗北が同じ更新で重なると、勝ちを優先して `Defeated` が付いたまま次の階へ進むため、外さないとすぐ負けになる)。`EnterSet::Rule`: ルールの値から作る戦闘ごとの状態(`Gravity` のタイマー(`GravityInterval` から)・`Shift`・`SoftDrop`)。別の Entity(ミノ、敵、描画)は、`DespawnOnExit(Battle)` で消えて、`EnterSet::Player`・`EnterSet::View` で作り直される。`Messages<Attacked>` と `Messages<Locked>` は、戦闘の開始時に空にする。
 - **デバフ(段階5eで実装):** デバフの Component を、戦闘の開始時にプレイヤーに付け、戦闘の終了時に外す。ルールの値は書き換えず、Component を重ねるだけにする。デバフの Component は、影響を受ける関心事(`mino/`、`next/`、`board/`(盤面を隠すなど))に置き、付け外しは、上の層の `debuff/` で行う。
 - **`OnEnter(初期 State)` は `Startup` より先に動く。画面が読む Resource は、build で入れるか `FromWorld` にする。`Startup` には頼らない。** `Textures` は `FromWorld`(`AssetServer` が必要)、フォントは `Plugin::build` で `Assets<Font>` を差し替える。そのため、`MinimalPlugins` のテストは、`AssetPlugin` と `init_asset::<Image>()`・`init_asset::<Font>()` を足す(`fixtures::title_app`。画像やフォントの読み込みは起きない)。カメラは `Startup` に残す(どの `OnEnter` の system も読まず、UI の描画は最初のフレームまでにカメラを見つけるため)。
-- **型に置く関数:** 3章の規則(コンストラクタ、アクセサ、`Mino::cells` のような値から値を求める関数、Component の純粋な状態遷移)に加えて、設定と大きさの検証(`Board::check_size`、`EnemyStats::check`)も型に置いてよい(検証を1か所にまとめるため)。
+- **型に置く関数:** 3章の規則(コンストラクタ、アクセサ、`Mino::cells` のような値から値を求める関数、Component の純粋な状態遷移)に加えて、設定と大きさの検証(`Board::check_size`、`EnemyStats::check`)も型に置いてよい(検証を1か所にまとめるため)。また、IO を持つ保存先のアダプタ(`SaveStore`)は、読み書きのメソッド(`load`・`write`)を型に持つ。
 - **3種類のデータの使い分け:**
   - **toml(設定):** ビルド時に `include_str!` で埋め込む、変わらない基準値(`board.toml`・`control.toml`・`handling.toml`・`enemy.toml`・`battle.toml`)。`shared/config.rs` の Resource になる。読み込みで値を確かめる(`parse` が不正な値で panic する)。盤面の大きさは `Board::check_size`(`Board::new`・`BoardSize::new` と共通)、敵は係数が0以下でないことと、`EnemyStats::check`(1階と最初のボスの階で HP が0にならない)を、起動時に確かめる。
   - **保存データ(段階5a):** `save.toml`。ゴールドと永続のレリックを、実行時に読み書きする。
@@ -743,7 +744,28 @@ game/
 - **テスト:** `tetrogue/tests/game/` に、`src/game/` と同じ構成(`run/`・`title/`・`enemy/`・`battle/` を追加)。`fixtures::title_app()`(`StatesPlugin` 付き、タイトルから)、`app()`(1階の戦闘中)、`battle_app(floor)`、`go`(State を進める)、`tap`(キーを押して離す)、`frame_held`(敗北のあとの盤面を、ラン終了へ進まないまま確かめる)。ランダムな結果(ミノの種類、せり上がりの穴の位置)に左右される検証は、ミノを固定するか、性質(1行に穴が1つ、など)で確かめる。
 - **段階5への申し送り:**
   - 勝ったあとのカード選択は、`judge_system`(勝ち)が `Battle` へ進む前に、`CardSelect` などの State を挟む。`Run` に、カード・レリック・ゴールドを足す。
-  - ルールの値(`LockDown`・`NextVisible`・`BoardSize`・`OffsetRate` など)は、プレイヤーの Entity の Component。カードとレリックの効果は、取ったときに1回、プレイヤーへ insert か値の変更をするだけ(observer の中で上書きしない)。`Run` にはゴールドを足さない(ゴールドは `save.toml` の保存データ。段階5a)。
+  - ルールの値(`LockDown`・`NextVisible`・`BoardSize`・`OffsetRate` など)は、プレイヤーの Entity の Component。カードとレリックの効果は、取ったときに1回、プレイヤーへ insert か値の変更をするだけ(observer の中で上書きしない)。ゴールドの累計は `Profile`(`save.toml`。`save/`)、このランで得た量は `Run.gold_earned`。カードとレリックは `Run` に足す(段階5c以降)。
   - 永続のレリックは、observer ではなく、`EnterSet::Run` の中で、プレイヤーを作る system(`player_spawn_system`)の後ろに `.after(player_spawn_system)` で順序を付けて適用する。`EnterSet::Run` のセット全体が「プレイヤーがいないときだけ」の条件を持つので、レリックの system に個別の条件は要らない(ランの最初の戦闘にだけ動く。テストあり)。順序を付けるのは、プレイヤーの Entity が、ルールの値の既定値を付けたあとに上書きするため)。
   - ボスのデバフは、`Enemy::is_boss()` を見て、戦闘の開始時に `debuff/` がプレイヤーにデバフの Component を付け、終了時に外す(`Set::Battle` に system は足さない)。
   - 能力値の式(`enemy.toml`)と `OffsetRate`(`battle.toml`)は、実機で遊んで調整する。
+
+### 段階5aの実装(ゴールドと保存データ)
+
+勝つと、敵に決めたゴールドを得る。ゴールドの累計と最高到達階は `save.toml` に残り、負けても消えない。使い道(永続のレリックの購入)は段階5d。
+
+```text
+game/
+  save/     component.rs(Profile・VERSION)、store.rs(SaveStore: 保存先のアダプタ)、system.rs(observer)、plugin.rs
+  shared/   message.rs に Event の `BattleWon { gold, reached_floor }`・`RunEnded { floor }`
+  enemy/    EnemyStats に gold、Reward(倒したときのゴールド)。enemy.toml に base_gold・gold_per_floor・boss_gold_percent
+  run/      Run に gold_earned(このランで得た量)。won(score, gold)
+```
+
+- **Profile:** `gold`・`best_floor`・`version`(フィールドは private。`earn`・`reach` が新しい値を返す。`earn` は飽和する)。項目が足りない `save.toml` は、足りない項目を既定値で補って読む(`#[serde(default)]`。`deny_unknown_fields` は付けない)。段階5dの永続のレリックは、ここに足す。`Plugin::build` で読んで Resource にする(画面が読む前に済ませる)。
+- **ゴールドの式:** `(base_gold + gold_per_floor * step) * percent / 100`(ボスは `boss_gold_percent`、通常は 100。HP と同じく u128 で計算して飽和)。1階は 10、9階は 26、ボスの10階は 84。`enemy_spawn_system` が `Reward` を敵に付け、`judge_system` が読む。`boss_gold_percent` は 0 を拒否する(`base_gold` の 0 は許す)。
+- **保存のきっかけ:** `judge_system` が、勝ちで `BattleWon`、負けで `RunEnded` を `commands.trigger` で出す。`save/` の observer(`battle_won_system`・`run_ended_system`)が `Profile` を更新して書く。`Message` にしないのは、`OnEnter(Battle)` で Message を空にするので、読まれる前に消えうるため。勝つたびに書くので、ランの途中で閉じても、それまでのゴールドは残る。到達した階は、勝てば次の階、負ければその階(`Profile::reach` は最高値だけ残す)。`battle/` は `save/` を参照しない(`shared` の Event だけ)。
+- **保存先:** `SaveStore`(`File(PathBuf)` か `Memory`)。OS 標準の場所(`directories` クレートの `ProjectDirs::from("", "", "tetrogue")` の `data_dir()/save.toml`)を決めるのは、`main.rs` だけ(`SaveStore::os_default()` を `game::Plugin` の前に入れる)。`SaveStore` がなければ `Memory`(何も書かない)になるので、テストは本物の `save.toml` に触らない。書き込みは、同じフォルダの `save.toml.tmp` に書いて `sync_all` してから `rename` する(途中で落ちても壊れない)。フォルダがなければ作る。書き込みの失敗は、警告を出すだけで、ゲームは止めない(`bevy_log` の `warn!`)。
+- **壊れたセーブ:** 読めない、toml として壊れている、`version` が今の版より新しい、のとき、警告を出し、`save.toml.broken` に退避して、既定の値で始める(上書きで消さない。`.broken` が既にあれば上書きする)。退避に失敗したら、元のファイルを守るため、そのセッションは `SaveStore::Memory` に切り替える。
+- **表示:** タイトルの右上に `GOLD n`、右下に `最高到達 FLOOR n`。戦闘の上部の帯の中央に `GOLD n`(累計)。ラン終了画面に `残るもの  +n GOLD`(このランの獲得量)。文字は、フォントのサブセットに入っている字だけを使う(増やすときは、`assets/fonts/README.md` の範囲を確かめる)。
+- **テスト:** `tests/game/save/`。`fixtures::title_app()` は `SaveStore` を入れないので `Memory`。ファイルの読み書きは、`std::env::temp_dir()` 配下の一意なフォルダで確かめ、終わりに消す。`title_app_with(Some(SaveStore::File(..)))` で、ファイルへの保存を確かめる。`frame_held` は勝ちの直後に使わない(`judge_system` がもう一度勝ちと判定して `BattleWon` が二重に出る)。
+- **依存の向き:** `shared` ← `save` ← `run`・`title`。`battle`・`enemy` は `save` を見ない。

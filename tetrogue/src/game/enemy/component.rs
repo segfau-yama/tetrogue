@@ -14,6 +14,8 @@ pub struct EnemyStats {
     pub lines: u32,
     /// 攻撃を積んでから、盤面へせり上がるまでの時間。
     pub delay: Duration,
+    /// 倒したときに得るゴールド。
+    pub gold: u64,
 }
 
 impl EnemyStats {
@@ -42,15 +44,19 @@ impl EnemyStats {
         let base_interval = config
             .base_interval_ms
             .saturating_sub(config.interval_step_ms.saturating_mul(step));
-        let (hp_percent, interval_percent, extra_lines, delay_ms) = if boss {
+        let base_gold = config
+            .base_gold
+            .saturating_add(config.gold_per_floor.saturating_mul(step));
+        let (hp_percent, interval_percent, extra_lines, delay_ms, gold_percent) = if boss {
             (
                 config.boss_hp_percent,
                 config.boss_interval_percent,
                 config.boss_extra_lines,
                 config.boss_delay_ms,
+                config.boss_gold_percent,
             )
         } else {
-            (100, 100, 0, config.delay_ms)
+            (100, 100, 0, config.delay_ms, 100)
         };
         Self {
             hp: (u128::from(base_hp) * u128::from(hp_percent) / 100).min(u128::from(u64::MAX))
@@ -63,6 +69,8 @@ impl EnemyStats {
             lines: (1 + (step / u64::from(config.floors_per_extra_line)) as u32)
                 .saturating_add(extra_lines),
             delay: Duration::from_millis(delay_ms),
+            gold: (u128::from(base_gold) * u128::from(gold_percent) / 100).min(u128::from(u64::MAX))
+                as u64,
         }
     }
 }
@@ -85,6 +93,20 @@ impl Enemy {
 
     pub fn is_boss(&self) -> bool {
         self.boss
+    }
+}
+
+/// 敵を倒したときに得るゴールド。敵を作るときに、`EnemyStats::gold` から付ける。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reward(u64);
+
+impl Reward {
+    pub fn new(gold: u64) -> Self {
+        Self(gold)
+    }
+
+    pub fn gold(&self) -> u64 {
+        self.0
     }
 }
 

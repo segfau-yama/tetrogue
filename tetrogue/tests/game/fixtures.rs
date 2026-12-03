@@ -16,6 +16,7 @@ use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
 use tetrogue::game::mino::component::LockDown;
 use tetrogue::game::next::component::NextVisible;
 use tetrogue::game::run::component::Run;
+use tetrogue::game::save::store::SaveStore;
 use tetrogue::game::shared::message::Locked;
 use tetrogue::game::shared::schedule::AppState;
 
@@ -122,7 +123,15 @@ pub fn block() -> Complex<i32> {
 /// タイトルから始まるアプリ。`game::Plugin` と、手で進める時間とキー入力だけで動く(ウィンドウは開かない)。
 /// 最初の更新まで進めてあるので、タイトルの Entity がある。
 pub fn title_app() -> App {
+    title_app_with(None)
+}
+
+/// `title_app` と同じで、保存先を指定できる(指定がなければ、保存しない `SaveStore::Memory`)。
+pub fn title_app_with(store: Option<SaveStore>) -> App {
     let mut app = App::new();
+    if let Some(store) = store {
+        app.insert_resource(store);
+    }
     // 画面が読む `Textures` とフォントが build で `AssetServer`・`Assets` を使うので、アセットの仕組みだけ入れる(読み込みは起きない)。
     app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
         .init_asset::<Image>()
@@ -160,7 +169,7 @@ pub fn app() -> App {
 /// `floor` 階の戦闘中のアプリ(それまでの階は、スコア 0 で勝ったことにする)。
 pub fn battle_app(floor: u32) -> App {
     let mut app = title_app();
-    app.insert_resource((1..floor).fold(Run::default(), |run, _| run.won(0)));
+    app.insert_resource((1..floor).fold(Run::default(), |run, _| run.won(0, 0)));
     go(&mut app, AppState::Battle);
     app
 }
@@ -177,7 +186,7 @@ pub fn frame(app: &mut App, ms: u64, pressed: &[KeyCode], released: &[KeyCode]) 
     app.update();
 }
 
-/// `frame` と同じだが、そのあと、予約された State の遷移を取り消す。敗北のあとの盤面や操作を、ラン終了に進まないまま確かめるために使う。
+/// `frame` と同じだが、そのあと、予約された State の遷移を取り消す。勝ちの直後には使わない(`judge_system` がもう一度勝ちと判定して、`BattleWon` が二重に出る)。敗北のあとの盤面や操作を、ラン終了に進まないまま確かめるために使う。
 pub fn frame_held(app: &mut App, ms: u64, pressed: &[KeyCode], released: &[KeyCode]) {
     frame(app, ms, pressed, released);
     *app.world_mut().resource_mut::<NextState<AppState>>() = NextState::Unchanged;

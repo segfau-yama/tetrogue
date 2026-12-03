@@ -1,6 +1,7 @@
+//! 通知の型。毎フレーム読む `Message`(`Locked`、`Attacked`)と、observer が受ける `Event`(`BattleWon`、`RunEnded`)を置く。
 use crate::game::core::models::mino::{Index, Mino};
 use crate::game::core::models::score_board::ScoreBoard;
-use bevy::prelude::Message;
+use bevy::prelude::{Event, Message};
 use std::time::Duration;
 
 /// ミノが固定された1回につき1度だけ出る通知。ハードドロップと、接地後の固定のどちらでも、`lock_system` が出す。
@@ -63,4 +64,21 @@ pub struct Attacked {
     pub lines: u32,
     /// 盤面へせり上がるまでの時間。
     pub delay: Duration,
+}
+
+/// 戦闘に勝ったときに、`judge_system` が `commands.trigger` で出す通知(observer 用の Event)。保存(`save/`)が受ける。
+/// `Message` にしないのは、戦闘の開始時にメッセージを空にするので、読まれる前に消えうるため。observer は、出した時点で動く。
+#[derive(Event, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BattleWon {
+    /// この戦闘で得たゴールド。
+    pub gold: u64,
+    /// 勝って到達した階(倒した階の次)。
+    pub reached_floor: u32,
+}
+
+/// ランが終わったときに、`judge_system` が `commands.trigger` で出す通知(observer 用の Event)。
+#[derive(Event, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunEnded {
+    /// 負けた階。
+    pub floor: u32,
 }

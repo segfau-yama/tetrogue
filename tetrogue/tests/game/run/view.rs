@@ -31,15 +31,15 @@ fn 次の階では_帯が作り直される() {
     let mut app = battle_app(9);
     app.insert_resource(
         Run::default()
-            .won(0)
-            .won(0)
-            .won(0)
-            .won(0)
-            .won(0)
-            .won(0)
-            .won(0)
-            .won(0)
-            .won(0),
+            .won(0, 0)
+            .won(0, 0)
+            .won(0, 0)
+            .won(0, 0)
+            .won(0, 0)
+            .won(0, 0)
+            .won(0, 0)
+            .won(0, 0)
+            .won(0, 0),
     );
     go(&mut app, AppState::Battle);
     let shown = texts(&mut app);
@@ -57,8 +57,8 @@ fn run_end_texts(run: Run) -> Vec<String> {
 #[test]
 fn ラン終了画面に敗因と到達した階と倒した数と合計スコアが出る() {
     let run = Run::default()
-        .won(300)
-        .won(500)
+        .won(300, 0)
+        .won(500, 0)
         .lost(40, DefeatCause::TopOut);
     let shown = run_end_texts(run);
     assert!(has(&shown, "ラン終了"));
@@ -78,4 +78,26 @@ fn 敗因ごとの表示() {
         &run_end_texts(Run::default().lost(0, DefeatCause::LockOut)),
         "敗因  ロックアウト"
     ));
+}
+
+#[test]
+fn 戦闘の帯に累計のゴールドが出る() {
+    use tetrogue::game::save::component::Profile;
+    let mut app = crate::fixtures::title_app();
+    *app.world_mut().resource_mut::<Profile>() = Profile::default().earn(77);
+    crate::fixtures::go(&mut app, tetrogue::game::shared::schedule::AppState::Battle);
+    assert!(crate::fixtures::texts(&mut app).contains(&"GOLD 77".to_string()));
+}
+
+#[test]
+fn ラン終了画面に残るゴールドが出る() {
+    let mut app = crate::fixtures::title_app();
+    app.insert_resource(
+        Run::default()
+            .won(0, 10)
+            .won(0, 12)
+            .lost(0, DefeatCause::TopOut),
+    );
+    crate::fixtures::go(&mut app, tetrogue::game::shared::schedule::AppState::RunEnd);
+    assert!(crate::fixtures::texts(&mut app).contains(&"残るもの  +22 GOLD".to_string()));
 }

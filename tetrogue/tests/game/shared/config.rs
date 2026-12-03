@@ -140,3 +140,25 @@ fn 敵の能力値の確認は_既定の設定を通す() {
 fn battle_config_は相殺の基準が0だと読み込めない() {
     BattleConfig::parse("points_per_line = 0");
 }
+
+#[test]
+fn enemy_config_はゴールドの係数を読む() {
+    let config = EnemyConfig::load();
+    assert_eq!(config.base_gold, 10);
+    assert_eq!(config.gold_per_floor, 2);
+    assert_eq!(config.boss_gold_percent, 300);
+}
+
+#[test]
+#[should_panic(expected = "boss_gold_percent")]
+fn enemy_config_はボスのゴールドの割合が0だと読み込めない() {
+    EnemyConfig::parse(&enemy_toml(("boss_gold_percent", "boss_gold_percent = 0")));
+}
+
+#[test]
+fn enemy_config_は基準のゴールドが0でも読み込める() {
+    assert_eq!(
+        EnemyConfig::parse(&enemy_toml(("base_gold", "base_gold = 0"))).base_gold,
+        0
+    );
+}

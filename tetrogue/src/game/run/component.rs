@@ -14,6 +14,8 @@ pub struct Run {
     defeated_enemies: u32,
     /// 戦闘ごとのスコアの合計(敗北した戦闘のスコアも含む)。
     total_score: u64,
+    /// このランで得たゴールド(累計は `Profile`)。
+    gold_earned: u64,
     /// ランが終わった原因。続いている間は `None`。
     cause: Option<DefeatCause>,
 }
@@ -25,6 +27,7 @@ impl Default for Run {
             floor: 1,
             defeated_enemies: 0,
             total_score: 0,
+            gold_earned: 0,
             cause: None,
         }
     }
@@ -43,6 +46,10 @@ impl Run {
         self.total_score
     }
 
+    pub fn gold_earned(&self) -> u64 {
+        self.gold_earned
+    }
+
     /// ランが終わった原因。続いている間は `None`。
     pub fn cause(&self) -> Option<DefeatCause> {
         self.cause
@@ -58,12 +65,13 @@ impl Run {
         (BOSS_EVERY - self.floor % BOSS_EVERY) % BOSS_EVERY
     }
 
-    /// 敵を倒して次の階へ進む。`score` は、その戦闘のスコア。
-    pub fn won(self, score: u64) -> Self {
+    /// 敵を倒して次の階へ進む。`score` は、その戦闘のスコア、`gold` は、倒して得たゴールド。
+    pub fn won(self, score: u64, gold: u64) -> Self {
         Self {
             floor: self.floor.saturating_add(1),
             defeated_enemies: self.defeated_enemies.saturating_add(1),
             total_score: self.total_score.saturating_add(score),
+            gold_earned: self.gold_earned.saturating_add(gold),
             ..self
         }
     }

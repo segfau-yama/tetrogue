@@ -6,7 +6,7 @@ use tetrogue::game::shared::schedule::AppState;
 
 fn run_end_app() -> bevy::app::App {
     let mut app = title_app();
-    app.insert_resource(Run::default().won(100).lost(20, DefeatCause::TopOut));
+    app.insert_resource(Run::default().won(100, 0).lost(20, DefeatCause::TopOut));
     go(&mut app, AppState::RunEnd);
     app
 }

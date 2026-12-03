@@ -44,7 +44,7 @@ fn 上下のキーで項目を選ぶ() {
 #[test]
 fn ラン開始を決定すると_新しいランで戦闘が始まる() {
     let mut app = title_app();
-    app.insert_resource(Run::default().won(900).won(1));
+    app.insert_resource(Run::default().won(900, 0).won(1, 0));
     frame(&mut app, 16, &[KeyCode::Enter], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);

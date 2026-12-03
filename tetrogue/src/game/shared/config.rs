@@ -110,6 +110,9 @@ pub struct EnemyConfig {
     pub boss_extra_lines: u32,
     pub delay_ms: u64,
     pub boss_delay_ms: u64,
+    pub base_gold: u64,
+    pub gold_per_floor: u64,
+    pub boss_gold_percent: u64,
 }
 
 impl EnemyConfig {
@@ -123,6 +126,10 @@ impl EnemyConfig {
     pub fn parse(text: &str) -> Self {
         let config: Self = toml::from_str(text).expect("enemy.toml の形式が正しくない");
         assert!(config.base_hp > 0, "base_hp は0より大きくする");
+        assert!(
+            config.boss_gold_percent > 0,
+            "boss_gold_percent は0より大きくする"
+        );
         assert!(
             config.boss_hp_percent > 0,
             "boss_hp_percent は0より大きくする"

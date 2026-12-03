@@ -2,10 +2,10 @@ use crate::game::battle::component::{AttackQueue, CountedScore, OffsetRate};
 use crate::game::board::component::{DefeatCause, Defeated, Player};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::score_board::ScoreBoard;
-use crate::game::enemy::component::{Enemy, Health};
+use crate::game::enemy::component::{Enemy, Health, Reward};
 use crate::game::run::component::Run;
 use crate::game::shared::config::BattleConfig;
-use crate::game::shared::message::{Attacked, Locked};
+use crate::game::shared::message::{Attacked, BattleWon, Locked, RunEnded};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use tetris_core::models::board::BoardModel;
@@ -108,19 +108,26 @@ pub fn rise_system(
 }
 
 /// 勝敗を決める。敵の HP が 0 なら、次の階へ進む(戦闘をやり直す)。そうでなく、プレイヤーが敗北していれば、ラン終了へ進む。
-/// 両方が同時に起きたときは、敵を倒したほうを優先する。どちらも、そのときのスコアを `Run` の合計に足す。
+/// 両方が同時に起きたときは、敵を倒したほうを優先する。どちらも、そのときのスコアを `Run` の合計に足し、保存のための通知(`BattleWon`・`RunEnded`)を出す。
 pub fn judge_system(
+    mut commands: Commands,
     mut run: ResMut<Run>,
     mut next: ResMut<NextState<AppState>>,
     player: Single<(&ScoreBoard, Option<&Defeated>)>,
-    health: Single<&Health, With<Enemy>>,
+    enemy: Single<(&Health, &Reward), With<Enemy>>,
 ) {
     let (score_board, defeated) = *player;
+    let (health, reward) = *enemy;
     if health.is_dead() {
-        *run = run.won(score_board.score());
+        *run = run.won(score_board.score(), reward.gold());
+        commands.trigger(BattleWon {
+            gold: reward.gold(),
+            reached_floor: run.floor(),
+        });
         next.set(AppState::Battle);
     } else if let Some(defeated) = defeated {
         *run = run.lost(score_board.score(), defeated.cause());
+        commands.trigger(RunEnded { floor: run.floor() });
         next.set(AppState::RunEnd);
     }
 }

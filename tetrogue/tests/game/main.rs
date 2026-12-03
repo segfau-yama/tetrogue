@@ -8,6 +8,7 @@ mod mino;
 mod next;
 mod plugin;
 mod run;
+mod save;
 mod score;
 mod shared;
 mod title;

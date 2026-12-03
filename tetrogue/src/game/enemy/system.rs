@@ -1,4 +1,4 @@
-use crate::game::enemy::component::{AttackBar, Enemy, EnemyStats, Health};
+use crate::game::enemy::component::{AttackBar, Enemy, EnemyStats, Health, Reward};
 use crate::game::run::component::Run;
 use crate::game::shared::config::EnemyConfig;
 use crate::game::shared::message::Attacked;
@@ -12,6 +12,7 @@ pub fn enemy_spawn_system(mut commands: Commands, run: Res<Run>, config: Res<Ene
         Enemy::new(run.floor(), run.is_boss()),
         Health::new(stats.hp),
         AttackBar::new(stats.interval, stats.lines, stats.delay),
+        Reward::new(stats.gold),
         DespawnOnExit(AppState::Battle),
     ));
 }

@@ -20,6 +20,7 @@ fn 能力値は階とボスで決まる() {
             interval: ms(12_000),
             lines: 1,
             delay: ms(6_000),
+            gold: 10,
         }
     );
     // 2階: HP は 1000 + 300 + 20、間隔は 300 ミリ秒短い。
@@ -163,4 +164,21 @@ fn 攻撃バーは出すライン数と時間を持つ() {
     assert_eq!(bar.lines(), 3);
     assert_eq!(bar.delay(), ms(4000));
     assert_eq!(bar.interval(), ms(1000));
+}
+
+#[test]
+fn 倒したときのゴールドは階とボスで決まる() {
+    assert_eq!(stats(1, false).gold, 10);
+    assert_eq!(stats(9, false).gold, 26);
+    // ボスの10階: (10 + 2 * 9) * 300%。
+    assert_eq!(stats(10, true).gold, 84);
+}
+
+#[test]
+fn ゴールドの計算はあふれない() {
+    let config = EnemyConfig {
+        base_gold: u64::MAX,
+        ..EnemyConfig::load()
+    };
+    assert_eq!(EnemyStats::of(&config, 10, true).gold, u64::MAX);
 }

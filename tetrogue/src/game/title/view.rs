@@ -1,4 +1,5 @@
 //! タイトル画面の描画(UI)。タイトルと、メニューの項目。選んでいる項目は、色と「>」で示す。
+use crate::game::save::component::Profile;
 use crate::game::shared::layout::text_font;
 use crate::game::shared::schedule::AppState;
 use crate::game::title::component::{Choice, Menu, MenuItem};
@@ -20,8 +21,41 @@ pub fn label(choice: Choice) -> &'static str {
     }
 }
 
+/// 四隅の表示の文字の大きさと、画面の端からの余白。
+pub const CORNER_FONT: f32 = 36.0;
+pub const CORNER_MARGIN: f32 = 40.0;
+
+/// ゴールドの累計の表示。
+pub fn gold_text(profile: &Profile) -> String {
+    format!("GOLD {}", profile.gold())
+}
+
+/// 最高到達階の表示。
+pub fn best_floor_text(profile: &Profile) -> String {
+    format!("最高到達 FLOOR {}", profile.best_floor())
+}
+
+/// 右上(`top`)か右下の位置。
+fn corner(top: bool) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        right: Val::Px(CORNER_MARGIN),
+        top: if top {
+            Val::Px(CORNER_MARGIN)
+        } else {
+            Val::Auto
+        },
+        bottom: if top {
+            Val::Auto
+        } else {
+            Val::Px(CORNER_MARGIN)
+        },
+        ..default()
+    }
+}
+
 /// タイトル画面(UI)。`OnEnter(Title)` で作り、タイトルを出るときに消える。選択の `Menu` は、ここで作る。
-pub fn title_setup_system(mut commands: Commands) {
+pub fn title_setup_system(mut commands: Commands, profile: Res<Profile>) {
     commands
         .spawn((
             Menu::default(),
@@ -51,6 +85,19 @@ pub fn title_setup_system(mut commands: Commands) {
                     TextShadow::default(),
                 ));
             }
+            // 右上にゴールド、右下に最高到達階。
+            screen.spawn((
+                Text::new(gold_text(&profile)),
+                text_font(CORNER_FONT),
+                TextShadow::default(),
+                corner(true),
+            ));
+            screen.spawn((
+                Text::new(best_floor_text(&profile)),
+                text_font(CORNER_FONT),
+                TextShadow::default(),
+                corner(false),
+            ));
         });
 }
 

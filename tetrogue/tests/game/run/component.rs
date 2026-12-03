@@ -12,7 +12,7 @@ fn 新しいランは1階から始まる() {
 
 #[test]
 fn 勝つと階と倒した数とスコアが進む() {
-    let run = Run::default().won(300).won(200);
+    let run = Run::default().won(300, 0).won(200, 0);
     assert_eq!(run.floor(), 3);
     assert_eq!(run.defeated_enemies(), 2);
     assert_eq!(run.total_score(), 500);
@@ -20,8 +20,22 @@ fn 勝つと階と倒した数とスコアが進む() {
 }
 
 #[test]
+fn 勝つとゴールドが数えられ_負けても残る() {
+    let run = Run::default()
+        .won(0, 10)
+        .won(0, 12)
+        .lost(0, DefeatCause::TopOut);
+    assert_eq!(run.gold_earned(), 22);
+    assert_eq!(Run::default().gold_earned(), 0);
+    assert_eq!(
+        Run::default().won(0, u64::MAX).won(0, 1).gold_earned(),
+        u64::MAX
+    );
+}
+
+#[test]
 fn 負けると原因とスコアが残り_階は進まない() {
-    let run = Run::default().won(300).lost(40, DefeatCause::TopOut);
+    let run = Run::default().won(300, 0).lost(40, DefeatCause::TopOut);
     assert_eq!(run.floor(), 2);
     assert_eq!(run.defeated_enemies(), 1);
     assert_eq!(run.total_score(), 340);
@@ -33,7 +47,7 @@ fn ボスは10階ごと() {
     let boss_floors = (1..=40)
         .filter(|&floor| {
             (1..floor)
-                .fold(Run::default(), |run, _| run.won(0))
+                .fold(Run::default(), |run, _| run.won(0, 0))
                 .is_boss()
         })
         .collect::<Vec<_>>();
@@ -43,7 +57,7 @@ fn ボスは10階ごと() {
 
 #[test]
 fn ボスまでの階数() {
-    let at = |floor: u32| (1..floor).fold(Run::default(), |run, _| run.won(0));
+    let at = |floor: u32| (1..floor).fold(Run::default(), |run, _| run.won(0, 0));
     assert_eq!(at(1).floors_to_boss(), 9);
     assert_eq!(at(9).floors_to_boss(), 1);
     // ボスの階では 0。
@@ -54,6 +68,6 @@ fn ボスまでの階数() {
 
 #[test]
 fn スコアの合計はあふれない() {
-    let run = Run::default().won(u64::MAX).won(1);
+    let run = Run::default().won(u64::MAX, 0).won(1, 0);
     assert_eq!(run.total_score(), u64::MAX);
 }

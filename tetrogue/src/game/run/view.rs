@@ -1,6 +1,7 @@
 //! 戦闘の上部の帯(FLOOR と、ボスまでの階数)と、ラン終了画面。どちらも、作ったあとは書き換えない(ランが進むときは作り直す)。
 use crate::game::board::component::DefeatCause;
 use crate::game::run::component::Run;
+use crate::game::save::component::Profile;
 use crate::game::shared::layout::{DESIGN, text_font, ui_node};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -26,8 +27,8 @@ pub fn cause_label(cause: DefeatCause) -> &'static str {
     }
 }
 
-/// 画面上部の帯(UI)。左に FLOOR、右に「ボスまで n 階」(ボスの階は BOSS FLOOR)。
-pub fn banner_setup_system(mut commands: Commands, run: Res<Run>) {
+/// 画面上部の帯(UI)。左に FLOOR、中央に GOLD(累計)、右に「ボスまで n 階」(ボスの階は BOSS FLOOR)。
+pub fn banner_setup_system(mut commands: Commands, run: Res<Run>, profile: Res<Profile>) {
     let font = text_font(BANNER_FONT);
     let center = Vec2::new(0.0, (DESIGN.y - BANNER_HEIGHT) / 2.0);
     let (boss_text, boss_color) = if run.is_boss() {
@@ -53,6 +54,11 @@ pub fn banner_setup_system(mut commands: Commands, run: Res<Run>) {
                 TextShadow::default(),
             ));
             banner.spawn((
+                Text::new(format!("GOLD {}", profile.gold())),
+                font.clone(),
+                TextShadow::default(),
+            ));
+            banner.spawn((
                 Text::new(boss_text),
                 font,
                 TextColor(boss_color),
@@ -61,7 +67,7 @@ pub fn banner_setup_system(mut commands: Commands, run: Res<Run>) {
         });
 }
 
-/// ラン終了画面(UI)。敗因、到達した階、倒した敵の数、合計スコア、タイトルへ戻る案内。
+/// ラン終了画面(UI)。敗因、到達した階、倒した敵の数、合計スコア、このランで得たゴールド、タイトルへ戻る案内。
 pub fn run_end_setup_system(mut commands: Commands, run: Res<Run>) {
     let cause = run.cause().map_or("-", cause_label);
     commands
@@ -88,6 +94,7 @@ pub fn run_end_setup_system(mut commands: Commands, run: Res<Run>) {
                 format!("到達した階  {}", run.floor()),
                 format!("倒した敵  {}", run.defeated_enemies()),
                 format!("合計スコア  {}", run.total_score()),
+                format!("残るもの  +{} GOLD", run.gold_earned()),
                 "Enter でタイトルへ".to_string(),
             ] {
                 screen.spawn((Text::new(line), text_font(LINE_FONT), TextShadow::default()));

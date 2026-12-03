@@ -15,3 +15,7 @@ boss_extra_lines = 1
 # 攻撃を積んでから、盤面へせり上がるまでの時間(ミリ秒)
 delay_ms = 6000
 boss_delay_ms = 4000
+# 倒したときのゴールド = base_gold + gold_per_floor * step。ボスは boss_gold_percent パーセント
+base_gold = 10
+gold_per_floor = 2
+boss_gold_percent = 300

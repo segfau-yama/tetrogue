@@ -55,3 +55,19 @@ fn タイトルに戻ると_メニューが作り直される() {
     // 選択は、先頭から。
     assert_eq!(item(&mut app, Choice::Start).0, "> ラン開始");
 }
+
+#[test]
+fn タイトルにゴールドと最高到達階が出る() {
+    use tetrogue::game::save::component::Profile;
+    let mut app = title_app();
+    let shown = texts(&mut app);
+    assert!(shown.contains(&"GOLD 0".to_string()));
+    assert!(shown.contains(&"最高到達 FLOOR 0".to_string()));
+    // 保存データが変わると、タイトルに戻ったときの表示に反映される。
+    *app.world_mut().resource_mut::<Profile>() = Profile::default().earn(35).reach(4);
+    go(&mut app, AppState::Battle);
+    go(&mut app, AppState::Title);
+    let shown = texts(&mut app);
+    assert!(shown.contains(&"GOLD 35".to_string()));
+    assert!(shown.contains(&"最高到達 FLOOR 4".to_string()));
+}
