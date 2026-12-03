@@ -15,25 +15,9 @@ use bevy::text::FontSize;
 /// 画像を使う system より先に動かす(`Plugin` が順に並べる)。
 pub fn textures_setup_system(mut commands: Commands, server: Option<Res<AssetServer>>) {
     commands.insert_resource(match server {
-        Some(server) => Textures::new(
-            server.load("gui/block.png"),
-            server.load("gui/background.png"),
-        ),
+        Some(server) => Textures::new(server.load("gui/block.png")),
         None => Textures::default(),
     });
-}
-
-/// 背景。画面全体に敷く(大きさは `BACKGROUND_SIZE`)。
-pub fn background_setup_system(mut commands: Commands, textures: Res<Textures>) {
-    commands.spawn((
-        Sprite {
-            image: textures.background().clone(),
-            color: BACKGROUND_TINT,
-            custom_size: Some(BACKGROUND_SIZE),
-            ..default()
-        },
-        Transform::from_xyz(0.0, 0.0, Z_BACKGROUND),
-    ));
 }
 
 /// 外枠の4辺(中心、大きさ)。`size` の矩形の外側に、`FRAME_THICKNESS` の太さで囲む。

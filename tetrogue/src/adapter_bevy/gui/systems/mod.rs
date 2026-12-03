@@ -18,7 +18,7 @@ pub use output::{
     ui_scale_system,
 };
 pub use setup::{
-    background_setup_system, camera_setup_system, field_setup_system, ghost_setup_system,
-    hud_setup_system, panel_setup_system, stats_setup_system, textures_setup_system,
+    camera_setup_system, field_setup_system, ghost_setup_system, hud_setup_system,
+    panel_setup_system, stats_setup_system, textures_setup_system,
 };
 pub use stats::stats_system;

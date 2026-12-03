@@ -2,8 +2,8 @@ use crate::adapter_bevy::core::config::BoardConfig;
 use crate::adapter_bevy::gui::components::{Cell, Field, Ghost, Stats, Textures};
 use crate::adapter_bevy::gui::style::*;
 use crate::adapter_bevy::gui::systems::{
-    background_setup_system, field_setup_system, ghost_setup_system, panel_setup_system,
-    stats_setup_system, textures_setup_system,
+    field_setup_system, ghost_setup_system, panel_setup_system, stats_setup_system,
+    textures_setup_system,
 };
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -29,18 +29,6 @@ fn textures_are_default_without_an_asset_server() {
     let mut world = World::new();
     world.run_system_once(textures_setup_system).unwrap();
     assert_eq!(world.resource::<Textures>().block(), &Handle::default());
-}
-
-#[test]
-fn background_covers_more_than_the_design_size() {
-    let mut world = world();
-    world.run_system_once(background_setup_system).unwrap();
-    let design = design_size(&BoardConfig::load());
-    assert!(BACKGROUND_SIZE.x > design.x && BACKGROUND_SIZE.y > design.y);
-    assert_eq!(
-        sprites_with(&mut world, BACKGROUND_SIZE),
-        [Vec3::new(0.0, 0.0, Z_BACKGROUND)]
-    );
 }
 
 #[test]
@@ -71,17 +59,10 @@ fn field_has_grid_lines_a_frame_and_cells_in_the_right_order() {
     assert!(bars.contains(&Vec2::new((board.x + t) / 2.0, 0.0)));
     assert_eq!(world.query::<&Cell>().iter(&world).count(), 200);
     assert_eq!(world.query::<&Field>().iter(&world).count(), 1);
-    // 重なり: 背景 < 地 < グリッド < 固定ブロック < ゴースト < 残像 < 操作中 < 演出。
+    // 重なり: 地 < グリッド < 固定ブロック < ゴースト < 残像 < 操作中 < 演出。
     assert!(
         [
-            Z_BACKGROUND,
-            Z_PANEL,
-            Z_GRID,
-            Z_BLOCK,
-            Z_GHOST,
-            Z_TRAIL,
-            Z_ACTIVE,
-            Z_EFFECT
+            Z_PANEL, Z_GRID, Z_BLOCK, Z_GHOST, Z_TRAIL, Z_ACTIVE, Z_EFFECT
         ]
         .windows(2)
         .all(|pair| pair[0] < pair[1])

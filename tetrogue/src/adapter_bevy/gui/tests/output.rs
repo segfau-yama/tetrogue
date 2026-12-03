@@ -11,9 +11,9 @@ use crate::adapter_bevy::gui::style::{
     CELL, DIM, MINI_CELL, Z_ACTIVE, cell_center, design_size, hold_slot, next_slot,
 };
 use crate::adapter_bevy::gui::systems::{
-    background_setup_system, board_system, camera_setup_system, field_setup_system,
-    game_over_system, hud_setup_system, mino_system, panel_setup_system, score_system,
-    spawn_system, stats_setup_system, stats_text_system, ui_scale_system,
+    board_system, camera_setup_system, field_setup_system, game_over_system, hud_setup_system,
+    mino_system, panel_setup_system, score_system, spawn_system, stats_setup_system,
+    stats_text_system, ui_scale_system,
 };
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -31,7 +31,6 @@ fn world(minos: Vec<Mino>) -> World {
     world.insert_resource(config);
     world.init_resource::<UiScale>();
     world.init_resource::<Textures>();
-    world.run_system_once(background_setup_system).unwrap();
     world.run_system_once(stats_setup_system).unwrap();
     world.run_system_once(camera_setup_system).unwrap();
     world.run_system_once(field_setup_system).unwrap();

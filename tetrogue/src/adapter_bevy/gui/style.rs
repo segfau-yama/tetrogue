@@ -33,20 +33,15 @@ pub const STAT_LABEL_COLOR: Color = Color::srgb(0.7, 0.75, 0.9);
 pub const GAME_OVER_FONT: f32 = 80.0;
 
 /// 重なりの順番(`Transform` の z)。大きいほど手前。
-/// 背景 < 地 < グリッド・枠 < 固定ブロック < ゴースト < 残像 < 操作中のミノ < 演出。HUD は UI で、最も手前。
-pub const Z_BACKGROUND: f32 = 0.0;
+/// 地 < グリッド・枠 < 固定ブロック < ゴースト < 残像 < 操作中のミノ < 演出。HUD は UI で、最も手前。
 pub const Z_PANEL: f32 = 1.0;
 pub const Z_GRID: f32 = 2.0;
 pub const Z_BLOCK: f32 = 3.0;
 pub const Z_ACTIVE: f32 = 5.0;
 
 pub const BACKGROUND: Color = Color::BLACK;
-/// 盤面と枠の地の色。半透明で、背景が透ける。
-pub const PANEL_COLOR: Color = Color::srgba(0.02, 0.02, 0.03, 0.78);
-/// 背景の画像を敷く大きさ(world)と、色の乗算。16:9 の画像を、ウィンドウの縦横比がおよそ 0.5〜3.5 の間で、
-/// 端が切れず黒帯も出ないように、設計解像度より大きく敷く(`AutoMin` は、見える範囲が設計解像度以上になるため)。
-pub const BACKGROUND_SIZE: Vec2 = Vec2::new(6000.0, 3375.0);
-pub const BACKGROUND_TINT: Color = Color::WHITE;
+/// 盤面と枠の地の色。黒い背景の上で、範囲が分かる程度の暗い色。
+pub const PANEL_COLOR: Color = Color::srgb(0.04, 0.04, 0.06);
 /// マス目の線の太さと色。
 pub const GRID_THICKNESS: f32 = 2.0;
 pub const GRID_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);

@@ -1,11 +1,11 @@
 use super::style::BACKGROUND;
 use super::systems::{
-    background_setup_system, board_system, camera_setup_system, fade_system, field_setup_system,
-    flash_system, game_over_system, ghost_setup_system, ghost_system, hud_setup_system,
-    lifetime_system, line_system, mino_system, panel_setup_system, particle_system, result_system,
-    scale_system, score_system, shake_system, smooth_system, spawn_system, stats_setup_system,
-    stats_system, stats_text_system, textures_setup_system, trail_system, trauma_system,
-    ui_scale_system, velocity_system,
+    board_system, camera_setup_system, fade_system, field_setup_system, flash_system,
+    game_over_system, ghost_setup_system, ghost_system, hud_setup_system, lifetime_system,
+    line_system, mino_system, panel_setup_system, particle_system, result_system, scale_system,
+    score_system, shake_system, smooth_system, spawn_system, stats_setup_system, stats_system,
+    stats_text_system, textures_setup_system, trail_system, trauma_system, ui_scale_system,
+    velocity_system,
 };
 use crate::adapter_bevy::core;
 use bevy::prelude::*;
@@ -26,7 +26,6 @@ impl bevy::prelude::Plugin for Plugin {
                     textures_setup_system,
                     (
                         camera_setup_system,
-                        background_setup_system,
                         field_setup_system,
                         panel_setup_system,
                         hud_setup_system,

@@ -16,7 +16,7 @@
 | `tetris_core` | ルールの契約(トレイト)だけを定義する。型も実装も持たない | Rust の標準ライブラリだけ |
 | `adapter_bevy/core` | CUI / GUI で共有する具象と、共通の進行。`Mino`・`Board`・`ScoreBoard` は、そのまま Bevy の Component として使える(`#[derive(Component)]`)。共通の Component(`Shift`・`SoftDrop`・`Gravity`・`GameOver`)、設定、固定を知らせるメッセージ、入力と進行の system、それらを登録する `Plugin` を持つ。描画やエンジン固有の見た目は持たない | `tetris_core`、`rand`、`num-complex`、`serde`、`toml`、Bevy(ECS の `Component`・`Resource`・system・メッセージ、入力、時間。ウィンドウや描画には依存しない) |
 | `adapter_bevy/cui_new` | 今の CUI。`main.rs` が使う。`core::Plugin` に、見た目(`Display`)と画面の出力を加える薄い層 | `tetris_core`、`adapter_bevy/core`、Bevy |
-| `adapter_bevy/gui` | Bevy のウィンドウに描画する GUI。`main.rs` が `gui` 引数で使う。`core::Plugin` に、カメラ、見た目(`Display`)、盤面とミノの持続する Entity(world の `Sprite`)、HUD(Bevy UI)、ゴースト、演出(フラッシュ、ライン消去、粒子、残像、画面の揺れ、結果の文字)を加える層。背景画像・ブロック画像・枠とグリッド・統計とレベルの表示を含む | `tetris_core`、`adapter_bevy/core`、Bevy(描画と UI を含む)、`num-complex` |
+| `adapter_bevy/gui` | Bevy のウィンドウに描画する GUI。`main.rs` が `gui` 引数で使う。`core::Plugin` に、カメラ、見た目(`Display`)、盤面とミノの持続する Entity(world の `Sprite`)、HUD(Bevy UI)、ゴースト、演出(フラッシュ、ライン消去、粒子、残像、画面の揺れ、結果の文字)を加える層。ブロック画像・枠とグリッド・統計とレベルの表示を含む | `tetris_core`、`adapter_bevy/core`、Bevy(描画と UI を含む)、`num-complex` |
 | `adapter_bevy/cui_old` | 古いルール(壁蹴りも自動移動もない)の CUI。比較用に残していて、`main.rs` からは使わず、編集しない。構成は `cui_new` と同じ | `tetris_core`、`adapter_bevy/core`、Bevy、`serde`、`toml` |
 
 依存の向きは `adapter_bevy/cui_new` → `adapter_bevy/core` → `tetris_core` とし、逆向きには参照しない。`cui_new` から `tetris_core` を直接使うのはよい。`cui_old` も同じ向きで依存し、`cui_new` とは互いに参照しない。
@@ -63,7 +63,7 @@ tetrogue/src/
    │  ├─ style.rs         寸法・位置・色・演出の時間と強さの定数(調整はここ)と、`Index` から world 座標を求める式
    │  ├─ components/      描画の Entity に付ける Component(system は置かない)。見た目 `Display`、盤面 `Field`・`Cell`、HUD `StatText`(と `Stat`)・`ResultLog`・`GameOverCover`、統計 `Stats`、`Look`、`Ghost`、画像のハンドル `Textures`(Resource)、動きの汎用 `Smooth`・`Lifetime`・`Fade`・`Scale`・`Velocity`・`Trauma`
    │  ├─ systems/         system だけを置く
-   │  │  ├─ setup.rs      起動時の組み立て。作るものごとの Startup system(`textures_setup_system`・`camera_setup_system`・`background_setup_system`・`field_setup_system`・`panel_setup_system`・`hud_setup_system`・`stats_setup_system`・`ghost_setup_system`)
+   │  │  ├─ setup.rs      起動時の組み立て。作るものごとの Startup system(`textures_setup_system`・`camera_setup_system`・`field_setup_system`・`panel_setup_system`・`hud_setup_system`・`stats_setup_system`・`ghost_setup_system`)
    │  │  ├─ output.rs     描画の同期(毎フレーム、`Changed` などで必要なものだけ)。`board_system`・`spawn_system`・`mino_system`・`score_system`・`stats_text_system`・`game_over_system`・`ui_scale_system`
    │  │  ├─ stats.rs      `stats_system`(`Locked` と `Time` から `Stats` を数える。ゲームオーバー後は時間を止める)
    │  │  ├─ effects.rs    演出。`Locked` と `Smooth` の変化から、一時的な Entity を作る(`flash_system`・`line_system`・`particle_system`・`shake_system`・`result_system`・`trail_system`)。ゴースト(`ghost_system`)は、持続する Entity を更新する。ミノの表示名 `name`
@@ -456,10 +456,9 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 | Entity | Component | 内容 |
 | --- | --- | --- |
 | カメラ(1つ) | `Camera2d`、`Projection`(`ScalingMode::AutoMin`)、`Trauma` | 設計解像度(`design_size`: 盤面、左右の枠、余白を含む)が収まるように拡縮する。ウィンドウの大きさによらず、world の座標は固定。画面の揺れは、このカメラの `Transform` で表す(盤面・ミノ・演出が一緒に揺れ、UI は揺れない) |
-| 背景(1つ) | `Sprite`(`gui/background.png`) | `BACKGROUND_SIZE`(設計解像度より大きい)で敷く。`AutoMin` で見える範囲が広がっても、縦横比 0.5〜3.5 ほどなら、端が切れず黒帯も出ない |
-| 盤面の親(1つ) | `Field` | 盤面の地(半透明)、マス目の線、外枠(4辺)、セルの親(揺れはカメラで表すので、この Entity は揺らさない)。線と枠は細い `Sprite` |
+| 盤面の親(1つ) | `Field` | 盤面の地(不透明な暗い色)、マス目の線、外枠(4辺)、セルの親(揺れはカメラで表すので、この Entity は揺らさない)。線と枠は細い `Sprite` |
 | セル(見える行 × 幅。10×20) | `Cell`(`Index`)、`Sprite`(ブロックの画像 `gui/block.png`。色は乗算。空は透明) | 起動時に1回だけ作る。隠し行のセルは作らない。`board_system` が、`Changed<Board>` のとき、変わった色だけ更新する |
-| HOLD・NEXT の枠の地(2つ) | `Sprite`、子の外枠(`Sprite` 4つ) | world に置く(ミノが UI に隠れないように)。地は半透明 |
+| HOLD・NEXT の枠の地(2つ) | `Sprite`、子の外枠(`Sprite` 4つ) | world に置く(ミノが UI に隠れないように)。地は不透明な暗い色 |
 | ミノごと | `Mino`(core)、`Display`、`Smooth`、`Look`、`Transform`、子の `Sprite` 4つ(ブロックの画像) | `spawn_system` が `Added<Mino>` で付け、`mino_system` が `Changed<Mino>` で、形(子の位置)・色・目標(`Smooth`)・可視を更新する。ロックダウンのタイマーだけの変化は、`Look` と比べて処理しない。固定されて Entity が消えると、子も消える |
 | 統計(1つ) | `Stats` | 経過時間と置いたミノの数。`stats_system` が数える |
 | ゴースト(1つ) | `Ghost`、子の `Sprite` 4つ(ブロックの画像を薄く) | 起動時に作る。`ghost_system` が、盤面か操作中のミノの位置・向きが変わったときだけ、着地位置(`PlacementService::ghost`)に動かし、ミノの色を薄く(`GHOST_ALPHA`)する。操作中のミノがないとき(ゲームオーバーを含む)は隠す |
@@ -469,9 +468,10 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 - **滑り:** `smooth_system` が、`Transform` の位置と大きさを、`Smooth` の目標に、1秒あたり `RATE`(60)の速さで近づける(指数的。時定数は約 17 ミリ秒で、1マスは約 70 ミリ秒で追いつく)。出現した直後と、見えない状態から見える状態になったとき(Next の6個目など)は、目標に直接置く。`Smooth` は、目標を変える前の目標(`previous`)も持つ。
 - **world と UI の位置合わせ:** UI の `Node` は、設計解像度と同じ大きさ(`Val::Px`)の箱を、画面の中央に置き、その中に、world の座標を左上原点に直して並べる。`ui_scale_system` が、ウィンドウ(論理サイズ)が設計解像度の何倍かの小さい方を `UiScale` に設定する。これは `AutoMin` の拡縮と同じなので、ウィンドウの大きさが変わっても、world と UI の位置はずれない。
 - **座標・寸法・色:** `style.rs` にある。演出の時間・色・強さも、ここで調整する。
-- **画像:** `textures_setup_system` が `AssetServer`(なければ既定のハンドル)で `assets/gui/block.png` と `background.png` を読み、`Textures`(Resource)に持つ。`MinimalPlugins` のテストでも動く。
+- **背景:** 黒の単色(`ClearColor`、`BACKGROUND`)。背景の画像は使わない。
+- **画像:** `textures_setup_system` が `AssetServer`(なければ既定のハンドル)で `assets/gui/block.png` を読み、`Textures`(Resource)に持つ。`MinimalPlugins` のテストでも動く。
 - **枠とグリッド:** `Material2d`(`frame.wesl`)でなく、細い `Sprite` で作る(マス目の線 31 本、外枠 4 辺ずつ)。線と枠の太さ・色は `style.rs`。シェーダーより実装が少なく、枠が増えても同じ部品で済むため。角丸やぼかしが必要になったら、`4a05413` の `frame.wesl` を参考に `Material2d` にする。
-- **重なり(world の z):** 背景 0 < 地 1 < グリッド・枠 2 < 固定ブロック 3 < ゴースト 4 < 残像 4.5 < 操作中のミノ 5 < 演出 6。HUD は UI で、最も手前。
+- **重なり(world の z):** 地 1 < グリッド・枠 2 < 固定ブロック 3 < ゴースト 4 < 残像 4.5 < 操作中のミノ 5 < 演出 6。HUD は UI で、最も手前。
 - **重なり:** UI は、world のスプライトの手前に描かれる。ミノを UI の下に隠さないため、枠の地は world の `Sprite` にし、UI は見出しの帯と文字だけにする。
 
 **演出(第2段階)**
