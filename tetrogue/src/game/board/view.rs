@@ -1,7 +1,7 @@
 //! 盤面の描画。盤面の地、マス目の線、外枠、見える行ぶんのセル、敗北の覆い。
 //! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、盤面が変わったときだけ、セルの色を更新する。
 use crate::game::board::component::Display;
-use crate::game::board::component::{Cell, Defeated, DefeatedCover, Textures};
+use crate::game::board::component::{Cell, Defeated, DefeatedCover, MinoColors, Textures};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
 use crate::game::shared::layout::{
@@ -98,13 +98,16 @@ pub fn defeated_setup_system(mut commands: Commands, board: Single<&Board>) {
 }
 
 /// 盤面が変わったとき、セルの色を更新する。変わらないセルは触らない。
-pub fn board_system(board: Query<&Board, Changed<Board>>, mut cells: Query<(&Cell, &mut Sprite)>) {
-    let Ok(board) = board.single() else {
+pub fn board_system(
+    player: Query<(&Board, &MinoColors), Changed<Board>>,
+    mut cells: Query<(&Cell, &mut Sprite)>,
+) {
+    let Ok((board, colors)) = player.single() else {
         return;
     };
     for (cell, mut sprite) in &mut cells {
         let index = cell.index();
-        let color = Display::from(board.rows()[index.i as usize][index.j as usize]).0;
+        let color = Display::of_cell(board.rows()[index.i as usize][index.j as usize], colors).0;
         if sprite.color != color {
             sprite.color = color;
         }

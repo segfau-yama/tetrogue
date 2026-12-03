@@ -1,10 +1,10 @@
 //! 操作中のミノとゴーストの描画。ミノは、出現したときに4マスぶんの子のスプライトを持つ Entity にする(Next のミノも含む)。
 //! 位置は、見た目に関わる変化があったときだけ更新する。Next のミノの位置と表示は `next/view.rs`。
-use crate::game::board::component::{Defeated, Display, Textures};
+use crate::game::board::component::{Defeated, Display, MinoColors, Textures};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use crate::game::core::services::placement::Placement;
-use crate::game::mino::component::{Ghost, Look};
+use crate::game::mino::component::{Ghost, GhostVisible, Look};
 use crate::game::shared::layout::{CELL, Z_ACTIVE, Z_GHOST, cell_center};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -14,15 +14,16 @@ use tetris_core::services::placement::PlacementService;
 /// ゴーストの不透明度(ミノの色のまま、薄くする)。
 pub const GHOST_ALPHA: f32 = 0.22;
 
-/// 追加された `Mino` の Entity に、種類の `Display` と、4マスぶんの子のスプライトを付ける。
+/// 追加された `Mino` の Entity に、種類の `Display`(色は `MinoColors` で決まる)と、4マスぶんの子のスプライトを付ける。
 /// 形と位置は `mino_system`(操作中)と `next_system`(Next)が決める。
 pub fn mino_spawn_system(
     mut commands: Commands,
     textures: Res<Textures>,
+    colors: Single<&MinoColors>,
     minos: Query<(Entity, &Mino), Added<Mino>>,
 ) {
     for (entity, mino) in &minos {
-        let display = Display::from(mino.kind());
+        let display = Display::of(mino.kind(), *colors);
         commands
             .entity(entity)
             .insert((
@@ -131,33 +132,41 @@ pub fn offsets(mino: &Mino) -> Vec<Vec2> {
         .collect()
 }
 
+/// `ghost_system` が読む、プレイヤーの Component(盤面、ゴーストを出すか、色、敗北)。
+type GhostRules = (
+    Ref<'static, Board>,
+    Ref<'static, GhostVisible>,
+    &'static MinoColors,
+    Has<Defeated>,
+);
+
 /// 操作中のミノの着地位置を、ミノの色で薄く出す。盤面か操作中のミノの位置・向きが変わったときだけ更新する。
-/// 操作中のミノがないとき(敗北を含む)は、隠す。
+/// 操作中のミノがないとき(敗北を含む)と、ゴーストを出さないルール(`GhostVisible`)のときは、隠す。
 pub fn ghost_system(
-    player: Single<(Ref<Board>, Has<Defeated>)>,
+    player: Single<GhostRules>,
     minos: Query<&Mino>,
     ghost: Single<(&Children, &mut Visibility), With<Ghost>>,
     mut blocks: Query<(&mut Transform, &mut Sprite, &mut Visibility), Without<Ghost>>,
     mut last: Local<Option<Option<(MinoKind, Index, Direction)>>>,
 ) {
-    let (board, defeated) = player.into_inner();
+    let (board, ghost_visible, colors, defeated) = player.into_inner();
     let moving = minos
         .iter()
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
         .filter(|_| !defeated);
     let key = moving.map(|mino| (mino.kind(), mino.index(), mino.direction()));
-    if !board.is_changed() && *last == Some(key) {
+    if !board.is_changed() && !ghost_visible.is_changed() && *last == Some(key) {
         return;
     }
     *last = Some(key);
     let (children, mut visibility) = ghost.into_inner();
-    let Some(mino) = moving else {
+    let Some(mino) = moving.filter(|_| ghost_visible.visible()) else {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     };
     visibility.set_if_neq(Visibility::Inherited);
     let landed = Placement::ghost(*mino, &board);
-    let color = Display::from(mino.kind()).0.with_alpha(GHOST_ALPHA);
+    let color = Display::of(mino.kind(), colors).0.with_alpha(GHOST_ALPHA);
     for (child, cell) in children.iter().zip(landed.cells()) {
         let Ok((mut transform, mut sprite, mut shown)) = blocks.get_mut(child) else {
             continue;

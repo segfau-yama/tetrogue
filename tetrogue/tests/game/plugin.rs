@@ -98,7 +98,7 @@ mod states {
     use tetrogue::game::core::models::board::Board;
     use tetrogue::game::core::models::mino::Mino;
     use tetrogue::game::core::models::score_board::ScoreBoard;
-    use tetrogue::game::core::services::spawn::random::NEXT_LEN;
+    use tetrogue::game::core::services::spawn::NEXT_LEN;
     use tetrogue::game::enemy::component::{AttackFill, Enemy, EnemyPanel, HealthFill};
     use tetrogue::game::mino::component::Ghost;
     use tetrogue::game::mino::component::{Gravity, GravityInterval, LockDown};

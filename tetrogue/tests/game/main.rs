@@ -4,6 +4,7 @@ mod board;
 mod core;
 mod enemy;
 mod fixtures;
+mod hold;
 mod mino;
 mod next;
 mod plugin;

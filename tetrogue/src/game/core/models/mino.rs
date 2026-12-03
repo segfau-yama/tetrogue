@@ -132,6 +132,11 @@ pub enum MinoState {
         /// 直前の操作が回転だったとき、回転する前の向き。回転以外の操作で `None` に戻る。
         last_rotation: Option<Direction>,
     },
+    /// ホールド中のミノ。1つだけ持てる。
+    Hold {
+        /// 真ならホールドできない(ホールドしたあと、次のミノを固定するまで)。
+        locked: bool,
+    },
 }
 
 /// ミノ。`index` は形状の左上の座標。

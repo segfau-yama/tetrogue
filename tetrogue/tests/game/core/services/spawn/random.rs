@@ -5,7 +5,8 @@ use tetris_core::services::spawn::SpawnService;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::collision::Collision;
-use tetrogue::game::core::services::spawn::random::{NEXT_LEN, RandomSpawn, SUPPLY_LEN};
+use tetrogue::game::core::services::spawn::NEXT_LEN;
+use tetrogue::game::core::services::spawn::random::{RandomSpawn, SUPPLY_LEN};
 
 fn counts(minos: &[Mino]) -> Vec<u32> {
     minos

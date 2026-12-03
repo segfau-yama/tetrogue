@@ -174,6 +174,16 @@ pub fn battle_app(floor: u32) -> App {
     app
 }
 
+/// ルールの Component を入れた1階の戦闘中のアプリ。`rules` でプレイヤーの Entity に Component を入れてから、戦闘を作り直す(`go(Battle)`)。
+/// 描画の Entity と待ち行列は、戦闘の開始時と最初の更新で作られるので、それらが読むルールの値は、作り直す前に入れる。
+pub fn battle_app_with_rules(rules: impl FnOnce(&mut EntityWorldMut)) -> App {
+    let mut app = app();
+    let player = player(&mut app);
+    rules(&mut app.world_mut().entity_mut(player));
+    go(&mut app, AppState::Battle);
+    app
+}
+
 /// `ms` ミリ秒進めて1回更新する。前の更新のキーを消してから、`pressed` を押し、`released` を離す。
 pub fn frame(app: &mut App, ms: u64, pressed: &[KeyCode], released: &[KeyCode]) {
     app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
@@ -208,6 +218,38 @@ pub fn moving(app: &mut App) -> Mino {
         .iter(world)
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
         .copied()
+        .expect("操作中のミノがある")
+}
+
+/// 状態が `matches` に合うミノ(なければ panic)。
+pub fn mino_where(app: &mut App, matches: impl Fn(MinoState) -> bool) -> Mino {
+    let world = app.world_mut();
+    world
+        .query::<&Mino>()
+        .iter(world)
+        .find(|mino| matches(mino.state()))
+        .copied()
+        .expect("その状態のミノがある")
+}
+
+/// hold 状態のミノ(なければ `None`)。
+pub fn held(app: &mut App) -> Option<Mino> {
+    let world = app.world_mut();
+    world
+        .query::<&Mino>()
+        .iter(world)
+        .find(|mino| matches!(mino.state(), MinoState::Hold { .. }))
+        .copied()
+}
+
+/// 操作中のミノの Entity。
+pub fn moving_entity(app: &mut App) -> Entity {
+    let world = app.world_mut();
+    world
+        .query::<(Entity, &Mino)>()
+        .iter(world)
+        .find(|(_, mino)| matches!(mino.state(), MinoState::Move { .. }))
+        .map(|(entity, _)| entity)
         .expect("操作中のミノがある")
 }
 

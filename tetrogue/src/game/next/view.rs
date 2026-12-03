@@ -2,24 +2,17 @@
 //! 枠は、内部の待ち行列の長さ(`NEXT_LEN`)ぶんの高さで、起動時に作る。
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
-use crate::game::core::services::spawn::random::NEXT_LEN;
+use crate::game::core::services::spawn::NEXT_LEN;
 use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
 use crate::game::next::component::{NextPanel, NextVisible};
 use crate::game::shared::layout::{
-    CELL, FRAME_COLOR, PANEL_COLOR, SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, right_panel,
-    text_font, ui_node,
+    CELL, FONT, FRAME_COLOR, HEADER, HEADER_COLOR, HEADER_PADDING, MINI_CELL, PANEL_COLOR,
+    SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, right_panel, text_font, ui_node,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 
-/// NEXT の小さなミノの1マスの大きさ。
-pub const MINI_CELL: f32 = 22.0;
-/// 枠の見出しの帯の高さ(UI)、色、文字の大きさ、左の余白。
-pub const HEADER: f32 = 44.0;
-pub const HEADER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
-pub const FONT: f32 = 30.0;
-pub const HEADER_PADDING: f32 = 14.0;
 /// NEXT の1つ分の高さ。
 pub const SLOT: f32 = 88.0;
 

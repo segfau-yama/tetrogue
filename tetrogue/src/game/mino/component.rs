@@ -1,4 +1,4 @@
-use crate::game::core::models::mino::Mino;
+use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::shared::config::HandlingConfig;
 use bevy::prelude::{Component, Timer, TimerMode};
 use std::time::Duration;
@@ -90,6 +90,50 @@ impl LockDown {
     /// 接地してから固定するまでの猶予。
     pub fn time(&self) -> Duration {
         self.time
+    }
+
+    /// 出現した操作中のミノ(move 状態)を、この値のロックダウンで作り直す(`count`・`lock_time`、`timer` は `time` で始める)。
+    /// 回転の記録(`last_rotation`)は残す。move 状態以外は、そのまま返す。
+    /// Next から出たミノも、Hold から出たミノも、この関数で値を適用する。
+    pub fn apply(&self, mino: Mino) -> Mino {
+        match mino.state() {
+            MinoState::Move { last_rotation, .. } => Mino::new(
+                mino.kind(),
+                mino.index(),
+                mino.direction(),
+                MinoState::Move {
+                    count: self.count,
+                    timer: self.time,
+                    lock_time: self.time,
+                    last_rotation,
+                },
+            ),
+            _ => mino,
+        }
+    }
+}
+
+/// 回転のルール(ルールの値)。どれか1つだけが有効なので、値を書き換えて切り替える。ランの間ずっと残り、既定は Normal。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RotationRule {
+    /// 壁蹴りなし(`NormalRotation`)。
+    #[default]
+    Normal,
+    /// SRS(`SrsRotation`)。
+    Srs,
+}
+
+/// ゴースト(着地位置の影)を表示するか(ルールの値)。ランの間ずっと残り、既定は表示しない。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GhostVisible(bool);
+
+impl GhostVisible {
+    pub fn new(visible: bool) -> Self {
+        Self(visible)
+    }
+
+    pub fn visible(&self) -> bool {
+        self.0
     }
 }
 

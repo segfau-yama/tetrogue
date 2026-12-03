@@ -18,6 +18,7 @@ fn control_config_は複数のキーを割り当てられる() {
     let config = ControlConfig::load();
     assert_eq!(config.hard_drop, vec![KeyCode::KeyW, KeyCode::Space]);
     assert_eq!(config.quit, vec![KeyCode::Escape]);
+    assert_eq!(config.hold, vec![KeyCode::ShiftLeft, KeyCode::KeyC]);
     assert!(!config.shift_left.is_empty() && !config.rotate_cw.is_empty());
 }
 

@@ -536,7 +536,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 ## 9. tetrogue(ローグライク)の仕様
 
-確定した仕様。段階5aまで実装した(カード・レリック・ゴールド・ショップは段階5以降)。実装は「実装の構成」の順に進め、段階ごとにアーキテクチャの監視(後述)を通す。
+確定した仕様。段階5b-1まで実装した(カード・レリック・ゴールド・ショップは段階5以降)。実装は「実装の構成」の順に進め、段階ごとにアーキテクチャの監視(後述)を通す。
 
 ### 概要
 
@@ -555,6 +555,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 - 回転は Normal(SRS なし)。Hold なし。Next の表示なし。ロックダウンなし(接地した瞬間に固定)。
 - ミノの順番は完全ランダム(7種1巡ではない)。
+- ゴースト(着地位置の影)は出さない。ミノの色はなし(盤面の固定済みブロック、操作中、Next、Hold のすべてが同じ灰色)。段階5b-1で、この2つもルールの値(`GhostVisible`・`MinoColors`)にした。
 
 ### レリック(ルールの開放)
 
@@ -613,7 +614,7 @@ tetrogue/             新しいゲーム本体。依存: tetris_core、bevy
 
   - Bevy の system・Plugin・設定は、core に置かない。重力や固定などの system は、関心事のフォルダ(`mino/`、`board/` など)に置く。
 - 関心事のフォルダは、`tetrogue/src/game/` の直下に置く: `mino/`、`board/`、`next/`、`score/`、`hold/`、`run/`、`title/`、`battle/`、`enemy/`、`debuff/`、`card/`、`relic/`、`shop/`。各フォルダは `mod.rs`(宣言だけ)、`plugin.rs`(Plugin)、`component.rs`、`system.rs`、`view.rs`(描画)のうち、必要なものを持つ。`ui/` は作らず、描画は各関心事の `view.rs` に置く。
-  - `next/` と `hold/` は、Component ではなく処理(補充、Hold の操作)の置き場。Next と Hold は、3章のとおり `Mino` の状態で表す。
+  - `next/` と `hold/` は、処理(補充、Hold の操作)と、そのルールの値(`SpawnRule`・`NextVisible`、`HoldEnabled`)の置き場。Next と Hold は、3章のとおり `Mino` の状態で表す。
   - `shared/`: 本当に共通のものだけ(設定、`Locked` などの Message と、observer が受ける Event(`BattleWon`・`RunEnded`)、SystemSet、画面の配置 `layout.rs`)。
   - `save/`(段階5a): 保存データ(`save.toml`)。`shared` だけに依存し、`run/`・`title/` が `save/` を読む。`battle/`・`enemy/` は `save/` を見ない(通知の Event だけで繋ぐ)。
 - テストは `tetrogue/tests/` に置く。classic のテスト用ヘルパーは再利用しない。
@@ -770,3 +771,42 @@ game/
 - **表示:** タイトルの右上に `GOLD n`、右下に `最高到達 FLOOR n`。戦闘の上部の帯の中央に `GOLD n`(累計)。ラン終了画面に `残るもの  +n GOLD`(このランの獲得量)。文字は、フォントのサブセットに入っている字だけを使う(増やすときは、`assets/fonts/README.md` の範囲を確かめる)。
 - **テスト:** `tests/game/save/`。`fixtures::title_app()` は `SaveStore` を入れないので `Memory`。ファイルの読み書きは、`std::env::temp_dir()` 配下の一意なフォルダで確かめ、終わりに消す。`title_app_with(Some(SaveStore::File(..)))` で、ファイルへの保存を確かめる。`fixtures::TempDir`(一意な一時フォルダ。Drop で消すので、panic しても残らない)を、ファイルを使うテストが使う。`BattleWon`・`RunEnded` が1回だけ出ることは、テスト内の `add_observer` と Resource のカウンタで確かめる(勝ちと敗北が同じ更新のときは、勝ちだけ出る)。ルートで全メンバーをビルドすると、feature の統合で classic にも `bevy_log` が付く(classic のコードは変わらない)。`frame_held` は勝ちの直後に使わない(`judge_system` がもう一度勝ちと判定して `BattleWon` が二重に出る)。
 - **依存の向き:** `shared` ← `save` ← `run`・`title`。`battle`・`enemy` は `save` を見ない。
+
+### 段階5b-1の実装(ルールの仕組み: SRS・7種1巡・Hold・色・ゴースト)
+
+レリックで開放するルールを、先に仕組みとして入れた。既定値は古典ルールのままで、見た目が変わるのは、ゴーストを出さない点と、ミノが同じ灰色になる点だけ。レリック・獲得画面・State の追加・`Profile` の変更は段階5b-2(`RelicKind`・`relic/`・`Relics`・`relic.toml`・`AppState::RelicReward`・帯の表示・永続レリックの適用)。
+
+```text
+game/
+  core/services/  rotation/srs.rs(SrsRotation)、spawn/seven_bag.rs(SevenBagSpawn)、hold.rs(Hold)。NEXT_LEN は spawn/mod.rs へ移した
+  core/models/    mino.rs に MinoState::Hold { locked }
+  mino/           component.rs に RotationRule・GhostVisible・LockDown::apply
+  next/           component.rs に SpawnRule
+  board/          component.rs に MinoColors、Display::of・Display::of_cell
+  hold/           component.rs(HoldEnabled・HoldPanel)、system.rs(hold_system・unlock_system・rule_setup_system)、view.rs(HOLD の枠・ホールド中のミノ)、plugin.rs、mod.rs
+config/           control.toml に hold = ["ShiftLeft", "KeyC"]
+```
+
+- **ルールの Component の一覧(値の Component に揃える。付け外しの印にしない)。** 既定値は、各関心事の `rule_setup_system`(`On<Add<Player>>`)が付ける。フィールドは private で、`new` とアクセサを持つ。
+
+  | Component | 置き場 | 値 | 既定 |
+  | --- | --- | --- | --- |
+  | `RotationRule` | `mino/` | enum `Normal` / `Srs` | `Normal` |
+  | `GhostVisible(bool)` | `mino/` | ゴーストを出すか | 偽 |
+  | `LockDown` | `mino/` | 回数と猶予 | 0・0 |
+  | `SpawnRule` | `next/` | enum `Random` / `SevenBag` | `Random` |
+  | `NextVisible` | `next/` | 表示する Next の数 | 0 |
+  | `HoldEnabled(bool)` | `hold/` | ホールドできるか(偽なら HOLD の枠も作らない) | 偽 |
+  | `MinoColors(bool)` | `board/` | 種類ごとの色で描くか(偽なら全ミノが同じ灰色) | 偽 |
+
+  段階5b-2では、`relic` が戦闘の開始時に、持っているレリックから、これらの値をまとめて書く。カードやデバフの制限は、値を書き換えずに、別の Component を重ねる予定。ルールの値が戦闘中に変わることはない(描画の Entity と待ち行列は、戦闘の開始時の値で作る。`SpawnRule` を変えたときは、次の戦闘から効く)。
+- **`Display::of(kind, &MinoColors)`:** 色の選び方はここ1か所。盤面のセルは `Display::of_cell(cell, &MinoColors)`(せり上がりと空きは設定によらない)。ミノの Entity の `Display` は、出現時に `MinoColors` から決まるので、Next・Hold の描画も同じ色になる。ゴーストも `of` の色を薄くする。色なしの灰色(0.75)は、せり上がり(0.5)より明るい。
+- **SRS(`SrsRotation`):** ガイドラインの壁蹴りの表(J・L・S・T・Z 共通と I)を、向きの組(`from`, `to`)ごとに1つの表にした。表は y が上向きなので、ミノの座標(行は下向きに増える)に直すとき、行は `y` を引く。O はその場だけ。180度回転は壁蹴りなし(`NormalRotation` と同じ)。`rotate_system` が `RotationRule` を match して選ぶ。
+- **7種1巡(`SevenBagSpawn`):** `supply` が7種の袋(ランダムな鍵の `BTreeMap` で並べ替える。`mut` なし)、`fill_next` は `random::fill_with` で袋ごとに足し、`next` は `RandomSpawn::next` に任せる。待ち行列は袋の連なりなので、先頭から7個ごとに全種がそろう。`refill_system`・`spawn_system` が `SpawnRule` を match して選ぶ。
+- **Hold(`Hold`、`MinoState::Hold { locked }`):** 初回は操作中のミノを `Hold { locked: true }` にし、次のミノは Next から出る。ホールド中のミノがあれば入れ替え、出るミノは盤面から決めた出現位置に北向きで置く(`lock_time` などは 0。ルールの値は呼ぶ側が適用する)。`locked` の間は何もしない。固定(`Locked`)のとき `unlock_hold` で解除する。
+- **ロックダウンの適用は1か所:** `LockDown::apply(mino)` が、出たミノ(move 状態)を `LockDown` の値で作り直す(`timer` は `time` で始め、`last_rotation` は残す)。Next から出るとき(`spawn_system`)も、Hold から出るとき(`hold_system`)も、これを使う。
+- **`hold/` の system:** `hold_system`(`Set::Operate` の先頭。`shift_system` の前。`control.hold` のキー、`HoldEnabled` が真のとき。ホールドしたら `Shift::cut`(DCD))、`unlock_system`(`Set::Next`。`Locked` を読む)。`Without<Defeated>`。出たミノのブロックアウトは、既存の `OperateCheck`・`FallCheck` の `defeat_system` が確かめる。
+- **HOLD の枠(`hold/view.rs`):** 盤面の左、被弾予定のゲージの左に、盤面の上端にそろえて置く(`layout::left_panel`。ゲージの幅は `GAUGE_SPACE`)。`HoldEnabled` が偽なら、`OnEnter(Battle)` の `EnterSet::View` で作らない。枠の見出しの定数(`HEADER` など)と `MINI_CELL` は、`next/` と共有するので `shared/layout.rs` に移した。ホールド中のミノの描画は `hold_mino_system`。`look.update(*mino, 0)` を呼ぶ: `mino_system`・`next_system` と同じ `Look` で変化を見るため。呼ばないと、出現位置から動かさずにホールドして戻したとき、`mino_system` が「前と同じ」と見なして、枠の位置のまま戻らない(テストあり)。
+- **ゴースト:** `GhostVisible` が偽なら `ghost_system` が隠す(Entity は作る)。
+- **依存の向き:** `shared` ← `board` ← `mino` ← `next`、`mino` ← `hold`(`hold` は `next` を見ない。`next` も `hold` を見ない)。`hold` は `board`(`Player`・`Defeated`)、`mino`(`LockDown`・`Shift`・`Look`・描画の関数)、`core`、`shared` を使う。
+- **テスト:** `tests/game/hold/`(`component`・`system`・`view`)と、各関心事のテスト。`fixtures::battle_app_with_rules(|player| ...)` は、戦闘を作ってから、プレイヤーにルールの Component を入れ、戦闘を作り直す(`go(Battle)`)。描画の Entity と待ち行列は、戦闘の開始時と最初の更新で作られるため。操作だけを確かめるテストは、`insert` や値の書き換えだけでよい。

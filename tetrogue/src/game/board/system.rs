@@ -1,4 +1,4 @@
-use crate::game::board::component::{BoardSize, DefeatCause, Defeated, Player};
+use crate::game::board::component::{BoardSize, DefeatCause, Defeated, MinoColors, Player};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
@@ -14,12 +14,11 @@ pub fn player_spawn_system(mut commands: Commands) {
     commands.spawn((Player, DespawnOnExit(InRun)));
 }
 
-/// プレイヤーに、盤面の大きさの既定値を付ける。`Player` が追加されたときに動く。値は `board.toml`。
+/// プレイヤーに、盤面の大きさと色(`MinoColors`)の既定値を付ける。`Player` が追加されたときに動く。値は `board.toml`。
 pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: Res<BoardConfig>) {
-    commands.entity(add.entity).insert(BoardSize::new(
-        config.width,
-        config.visible_rows,
-        config.hidden_rows,
+    commands.entity(add.entity).insert((
+        BoardSize::new(config.width, config.visible_rows, config.hidden_rows),
+        MinoColors::default(),
     ));
 }
 

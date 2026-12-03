@@ -6,9 +6,11 @@ use crate::game::core::services::collision::Collision;
 use crate::game::core::services::game_over::GameOver;
 use crate::game::core::services::placement::Placement;
 use crate::game::core::services::rotation::normal::NormalRotation;
+use crate::game::core::services::rotation::srs::SrsRotation;
 use crate::game::core::services::spin::Spin;
 use crate::game::mino::component::{
-    Gravity, GravityInterval, LockDown, Shift, ShiftKeys, ShiftMove, Side, SoftDrop,
+    GhostVisible, Gravity, GravityInterval, LockDown, RotationRule, Shift, ShiftKeys, ShiftMove,
+    Side, SoftDrop,
 };
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
@@ -87,26 +89,33 @@ pub fn shift_system(
 /// 回転の操作: 割り当てられたキーと、回転する関数。
 type Rotation<'a> = (&'a [KeyCode], fn(Mino, &Board) -> Mino);
 
-/// 押された回転の操作を、反時計回り、時計回り、180度回転の順に行う。回転は Normal(壁蹴りなし)で、置けるかは `RotationService` が確かめる。
+/// 押された回転の操作を、反時計回り、時計回り、180度回転の順に行う。回転のルール(`RotationRule`)で、Normal(壁蹴りなし)か SRS(壁蹴りあり)を選ぶ。置けるかは `RotationService` が確かめる。
 /// 接地中に回転できたら、ロックダウンをやり直す(`reset_lock_down`)。
 pub fn rotate_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
-    board: Single<&Board, Without<Defeated>>,
+    player: Single<(&Board, &RotationRule), Without<Defeated>>,
     mut minos: Query<&mut Mino>,
 ) {
-    let board = board.into_inner();
+    let (board, rule) = player.into_inner();
     let Some(mut mino) = minos
         .iter_mut()
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
     else {
         return;
     };
-    let operations: [Rotation; 3] = [
-        (&control.rotate_ccw, NormalRotation::rotate_ccw),
-        (&control.rotate_cw, NormalRotation::rotate_cw),
-        (&control.rotate_half, NormalRotation::rotate_half),
-    ];
+    let operations: [Rotation; 3] = match rule {
+        RotationRule::Normal => [
+            (&control.rotate_ccw, NormalRotation::rotate_ccw),
+            (&control.rotate_cw, NormalRotation::rotate_cw),
+            (&control.rotate_half, NormalRotation::rotate_half),
+        ],
+        RotationRule::Srs => [
+            (&control.rotate_ccw, SrsRotation::rotate_ccw),
+            (&control.rotate_cw, SrsRotation::rotate_cw),
+            (&control.rotate_half, SrsRotation::rotate_half),
+        ],
+    };
     let rotated = operations
         .into_iter()
         .fold(*mino, |current, (codes, operate)| {
@@ -267,12 +276,14 @@ pub fn lock_system(
     shift.set_if_neq(cut);
 }
 
-/// プレイヤーに、ミノの操作と固定のルールの値(`GravityInterval`、`LockDown`)の既定値を付ける。`Player` が追加されたときに動く。
-/// ルールの値は古典ルール(ロックダウンなし)。重力の間隔は設定から読む。
+/// プレイヤーに、ミノの操作と固定のルールの値(`GravityInterval`、`LockDown`、`RotationRule`、`GhostVisible`)の既定値を付ける。`Player` が追加されたときに動く。
+/// ルールの値は古典ルール(ロックダウンなし、壁蹴りなし)で、ゴーストは出さない。重力の間隔は設定から読む。
 pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: Res<BoardConfig>) {
     commands.entity(add.entity).insert((
         GravityInterval::new(config.gravity_seconds),
         LockDown::default(),
+        RotationRule::default(),
+        GhostVisible::default(),
     ));
 }
 

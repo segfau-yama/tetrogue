@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use num_complex::Complex;
 
 /// プレイヤーの Entity の印。ランの間ずっと残り、戦闘をまたいで同じ Entity を使う。
-/// 追加されたとき(`On<Add<Player>>`)、各関心事が、自分のルールの Component(`BoardSize`、`GravityInterval`、`LockDown`、`NextVisible`、`OffsetRate` など)の既定値を付ける。
+/// 追加されたとき(`On<Add<Player>>`)、各関心事が、自分のルールの Component(`BoardSize`、`MinoColors`、`GravityInterval`、`LockDown`、`NextVisible`、`OffsetRate` など)の既定値を付ける。
 /// 盤面(`Board`)、得点板(`ScoreBoard`)、キューなどの戦闘ごとの値は、戦闘の開始時に、この Entity へ入れ直す。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Player;
@@ -112,13 +112,37 @@ impl Textures {
     }
 }
 
+/// ミノを種類ごとの色で描くか(ルールの値)。ランの間ずっと残り、既定は描かない(すべてのミノが同じ灰色)。
+/// 盤面の固定済みのブロック、操作中のミノ、Next、Hold、ゴーストのすべてが読む。戦闘の開始時に決まる値で、戦闘中は変えない。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MinoColors(bool);
+
+impl MinoColors {
+    pub fn new(colored: bool) -> Self {
+        Self(colored)
+    }
+
+    /// 種類ごとの色で描くか。
+    pub fn colored(&self) -> bool {
+        self.0
+    }
+}
+
 /// 画面での見た目。ブロックの色を持つ。`Mino` と同じ Entity に付けて、描画に使う。
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Display(pub Color);
 
-/// ミノの種類の色。
-impl From<MinoKind> for Display {
-    fn from(kind: MinoKind) -> Self {
+/// 色なしのときの、すべてのミノの色。
+const PLAIN: Color = Color::srgb(0.75, 0.75, 0.75);
+/// せり上がりのセルの色。
+const GARBAGE_COLOR: Color = Color::srgb(0.5, 0.5, 0.5);
+
+impl Display {
+    /// ミノの種類の色。色の選び方はここだけ。`colors` が色なしなら、どの種類も同じ灰色。
+    pub fn of(kind: MinoKind, colors: &MinoColors) -> Self {
+        if !colors.colored() {
+            return Self(PLAIN);
+        }
         Self(match kind {
             MinoKind::I => Color::srgb_u8(0x42, 0xaf, 0xe1),
             MinoKind::O => Color::srgb_u8(0xf7, 0xd3, 0x08),
@@ -129,20 +153,17 @@ impl From<MinoKind> for Display {
             MinoKind::L => Color::srgb_u8(0xef, 0x95, 0x35),
         })
     }
-}
 
-/// 盤面のセル(実部が 0 なら空きで透明、`GARBAGE` ならせり上がりの灰色、それ以外は `MinoKind::id` の色)の色にする。
-/// 知らない値は、せり上がりと同じ灰色にする。
-impl From<Complex<i32>> for Display {
-    fn from(cell: Complex<i32>) -> Self {
-        let garbage = Self(Color::srgb(0.5, 0.5, 0.5));
+    /// 盤面のセル(実部が 0 なら空きで透明、`GARBAGE` ならせり上がりの灰色、それ以外は `MinoKind::id` の `of` の色)の色にする。
+    /// 知らない値は、せり上がりと同じ灰色にする。
+    pub fn of_cell(cell: Complex<i32>, colors: &MinoColors) -> Self {
         match cell.re {
             0 => Self(Color::NONE),
-            GARBAGE => garbage,
+            GARBAGE => Self(GARBAGE_COLOR),
             id => MinoKind::ALL
                 .into_iter()
                 .find(|kind| kind.id() == id)
-                .map_or(garbage, Self::from),
+                .map_or(Self(GARBAGE_COLOR), |kind| Self::of(kind, colors)),
         }
     }
 }

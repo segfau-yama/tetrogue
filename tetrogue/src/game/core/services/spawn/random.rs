@@ -1,12 +1,9 @@
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use crate::game::core::services::spawn::NEXT_LEN;
 use std::time::Duration;
 use tetris_core::services::spawn::SpawnService;
 
-/// 内部の待ち行列(next 状態のミノ)の長さ。この数以上に保つ。
-/// 画面に出す Next の数とは別のデータで、レリックやボスで変わる(段階3で Component にする)。
-/// 表示数は `NEXT_LEN` 以下にする。古典ルールでは表示しないが、内部では補充する。
-pub const NEXT_LEN: usize = 7;
 /// `supply` が1回で返すミノの数。
 pub const SUPPLY_LEN: usize = 7;
 
@@ -36,25 +33,7 @@ impl SpawnService for RandomSpawn {
 
     /// 補充したミノのカウントは、いまある next 状態のミノの数から続ける。
     fn fill_next(minos: Vec<Mino>) -> Vec<Mino> {
-        let waiting = minos
-            .iter()
-            .filter(|mino| matches!(mino.state(), MinoState::Next { .. }))
-            .count() as u32;
-        if waiting as usize >= NEXT_LEN {
-            return minos;
-        }
-        let supplied = Self::supply().into_iter().map(|mino| match mino.state() {
-            MinoState::Next { count } => Mino::new(
-                mino.kind(),
-                mino.index(),
-                mino.direction(),
-                MinoState::Next {
-                    count: count + waiting,
-                },
-            ),
-            _ => mino,
-        });
-        minos.into_iter().chain(supplied).collect()
+        fill_with(minos, Self::supply)
     }
 
     /// 出したあと、残りの next 状態のミノのカウントを 1 減らす。
@@ -96,4 +75,28 @@ impl SpawnService for RandomSpawn {
             })
             .collect()
     }
+}
+
+/// next 状態のミノが `NEXT_LEN` 個未満なら、`supply` で作ったミノを、カウントを続けて後ろに足す。
+/// 補充の仕方(カウントの振り直し)は、供給の規則によらず同じなので、`SevenBagSpawn` も使う。
+pub fn fill_with(minos: Vec<Mino>, supply: fn() -> Vec<Mino>) -> Vec<Mino> {
+    let waiting = minos
+        .iter()
+        .filter(|mino| matches!(mino.state(), MinoState::Next { .. }))
+        .count() as u32;
+    if waiting as usize >= NEXT_LEN {
+        return minos;
+    }
+    let supplied = supply().into_iter().map(|mino| match mino.state() {
+        MinoState::Next { count } => Mino::new(
+            mino.kind(),
+            mino.index(),
+            mino.direction(),
+            MinoState::Next {
+                count: count + waiting,
+            },
+        ),
+        _ => mino,
+    });
+    minos.into_iter().chain(supplied).collect()
 }

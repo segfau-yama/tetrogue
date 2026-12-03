@@ -22,6 +22,15 @@ pub const ENEMY_PANEL: (Vec2, Vec2) = (Vec2::new(480.0, 0.0), Vec2::new(840.0, 8
 pub const SIDE_PANEL: f32 = 200.0;
 /// 盤面と枠の間の余白。
 pub const GAP: f32 = 20.0;
+/// 盤面の左の、被弾予定のゲージ(`battle/view.rs`)がふさぐ幅(外枠、間隔、ゲージ)。HOLD の枠は、その左に置く。
+pub const GAUGE_SPACE: f32 = 34.0;
+/// HOLD / NEXT の枠の見出しの帯の高さ(UI)、色、文字の大きさ、左の余白。
+pub const HEADER: f32 = 44.0;
+pub const HEADER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
+pub const FONT: f32 = 30.0;
+pub const HEADER_PADDING: f32 = 14.0;
+/// HOLD / NEXT の枠の中の、小さなミノの1マスの大きさ。
+pub const MINI_CELL: f32 = 22.0;
 
 /// 重なりの順番(`Transform` の z)。大きいほど手前。
 /// 地 < グリッド・枠 < 固定ブロック < ゴースト < 操作中のミノ。HUD は UI で、最も手前。
@@ -62,6 +71,20 @@ pub fn right_panel(board: &Board, height: f32) -> (Vec2, Vec2) {
         BOARD_CENTER
             + Vec2::new(
                 size.x / 2.0 + GAP + SIDE_PANEL / 2.0,
+                size.y / 2.0 - panel.y / 2.0,
+            ),
+        panel,
+    )
+}
+
+/// 盤面の左の枠(HOLD)の(中心、大きさ)。盤面の上端に、枠の上端をそろえる。被弾予定のゲージの左に置く。
+pub fn left_panel(board: &Board, height: f32) -> (Vec2, Vec2) {
+    let size = board_size(board);
+    let panel = Vec2::new(SIDE_PANEL, height);
+    (
+        BOARD_CENTER
+            + Vec2::new(
+                -(size.x / 2.0 + GAUGE_SPACE + GAP + SIDE_PANEL / 2.0),
                 size.y / 2.0 - panel.y / 2.0,
             ),
         panel,

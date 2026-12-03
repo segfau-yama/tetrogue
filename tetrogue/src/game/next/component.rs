@@ -1,4 +1,4 @@
-use crate::game::core::services::spawn::random::NEXT_LEN;
+use crate::game::core::services::spawn::NEXT_LEN;
 use bevy::prelude::Component;
 
 /// 画面に出す Next の数。内部の待ち行列の長さ(`NEXT_LEN`)とは別のデータで、レリックやボスで変わる。
@@ -14,6 +14,17 @@ impl NextVisible {
     pub fn count(&self) -> usize {
         self.0
     }
+}
+
+/// ミノの供給のルール(ルールの値)。どれか1つだけが有効なので、値を書き換えて切り替える。ランの間ずっと残り、既定は Random。
+/// 待ち行列は戦闘ごとに作り直すので、変えた値は次の戦闘から効く。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpawnRule {
+    /// 完全ランダム(`RandomSpawn`)。
+    #[default]
+    Random,
+    /// 7種1巡(`SevenBagSpawn`)。
+    SevenBag,
 }
 
 /// NEXT の枠(地、外枠、見出し)。`NextVisible` が 0 より大きいときだけ表示する。

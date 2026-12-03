@@ -25,6 +25,16 @@ fn 盤面と_hold_next_の枠は左半分に収まる() {
 }
 
 #[test]
+fn 左の枠は被弾予定のゲージの左で_盤面の上端にそろい_画面に収まる() {
+    let board = empty_board();
+    let size = board_size(&board);
+    let (center, panel) = left_panel(&board, 132.0);
+    assert_eq!(center.y + panel.y / 2.0, BOARD_CENTER.y + size.y / 2.0);
+    assert!(center.x + panel.x / 2.0 <= BOARD_CENTER.x - size.x / 2.0 - GAUGE_SPACE);
+    assert!(center.x - panel.x / 2.0 >= -DESIGN.x / 2.0);
+}
+
+#[test]
 fn 右の枠は盤面の上端にそろう() {
     let board = empty_board();
     let size = board_size(&board);

@@ -1,4 +1,4 @@
-use tetrogue::game::core::services::spawn::random::NEXT_LEN;
+use tetrogue::game::core::services::spawn::NEXT_LEN;
 use tetrogue::game::next::component::NextVisible;
 
 #[test]

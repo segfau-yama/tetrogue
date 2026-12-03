@@ -1,13 +1,14 @@
 use crate::fixtures::{
-    BOTTOM, app, block, board_of, edited, floating_t, frame, frame_held, grounded_t, is_defeated,
-    locked, mino, mino_with_lock, moving, next_count, put, score_of, set_board, wait,
+    BOTTOM, app, battle_app_with_rules, block, board_of, edited, floating_t, frame, frame_held,
+    grounded_t, is_defeated, locked, mino, mino_with_lock, moving, next_count, put, score_of,
+    set_board, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use num_complex::Complex;
 use std::time::Duration;
 use tetris_core::models::mino::MinoModel;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
-use tetrogue::game::mino::component::{Gravity, LockDown, Shift, SoftDrop};
+use tetrogue::game::mino::component::{Gravity, LockDown, RotationRule, Shift, SoftDrop};
 use tetrogue::game::shared::config::BoardConfig;
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
@@ -291,4 +292,60 @@ fn プレイヤーに古典ルールの値が付く() {
     assert_eq!(lock_down.time(), Duration::ZERO);
     assert_eq!(world.query::<&Shift>().iter(world).count(), 1);
     assert_eq!(world.query::<&SoftDrop>().iter(world).count(), 1);
+}
+
+/// 東向きの T の左にブロックを置いて、北向きに戻す(反時計回り)と、その場では置けない配置にする。
+fn blocked_on_left(app: &mut bevy::prelude::App) -> Mino {
+    let t = mino(MinoKind::T, 30, 3, Direction::East);
+    put(app, t);
+    set_board(
+        app,
+        edited(&crate::fixtures::empty_board(), |i, j, cell| {
+            if (i, j) == (31, 3) { block() } else { cell }
+        }),
+    );
+    t
+}
+
+#[test]
+fn 回転のルールは既定で_normal_で_壁蹴りしない() {
+    let mut app = app();
+    let t = blocked_on_left(&mut app);
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    assert_eq!(moving(&mut app), t);
+}
+
+#[test]
+fn 回転のルールが_srs_なら壁蹴りできる() {
+    let mut app = battle_app_with_rules(|player| {
+        player.insert(RotationRule::Srs);
+    });
+    blocked_on_left(&mut app);
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    let rotated = moving(&mut app);
+    assert_eq!(rotated.direction(), Direction::North);
+    assert_eq!(rotated.index(), Index { i: 30, j: 4 });
+}
+
+#[test]
+fn 回転のルールは値を書き換えて切り替わる() {
+    let mut app = app();
+    let t = blocked_on_left(&mut app);
+    let world = app.world_mut();
+    *world
+        .query::<&mut RotationRule>()
+        .single_mut(world)
+        .unwrap() = RotationRule::Srs;
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    assert_ne!(moving(&mut app), t);
+}
+
+#[test]
+fn プレイヤーに回転のルールの既定値が付く() {
+    let mut app = app();
+    let world = app.world_mut();
+    assert_eq!(
+        *world.query::<&RotationRule>().single(world).unwrap(),
+        RotationRule::Normal
+    );
 }

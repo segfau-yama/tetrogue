@@ -1,5 +1,9 @@
+use crate::fixtures::{mino, mino_with_lock, next_mino};
 use std::time::Duration;
-use tetrogue::game::mino::component::{LockDown, Shift, ShiftKeys, ShiftMove, Side};
+use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::mino::component::{
+    GhostVisible, LockDown, RotationRule, Shift, ShiftKeys, ShiftMove, Side,
+};
 use tetrogue::game::shared::config::HandlingConfig;
 
 fn handling(arr_ms: u32, dcd_ms: u32) -> HandlingConfig {
@@ -22,6 +26,59 @@ fn right(pressed: bool) -> ShiftKeys {
 #[test]
 fn lock_down_の初期値は古典ルール() {
     assert_eq!(LockDown::default(), LockDown::new(0, Duration::ZERO));
+}
+
+#[test]
+fn 回転とゴーストのルールの既定値は古典ルール() {
+    assert_eq!(RotationRule::default(), RotationRule::Normal);
+    assert!(!GhostVisible::default().visible());
+    assert!(GhostVisible::new(true).visible());
+}
+
+#[test]
+fn lock_down_は出たミノに値を適用し_回転の記録は残す() {
+    let lock_down = LockDown::new(3, Duration::from_millis(500));
+    let spawned = Mino::new(
+        MinoKind::T,
+        Index { i: 19, j: 3 },
+        Direction::North,
+        MinoState::Move {
+            count: 0,
+            timer: Duration::ZERO,
+            lock_time: Duration::ZERO,
+            last_rotation: Some(Direction::East),
+        },
+    );
+    assert_eq!(
+        lock_down.apply(spawned).state(),
+        MinoState::Move {
+            count: 3,
+            timer: Duration::from_millis(500),
+            lock_time: Duration::from_millis(500),
+            last_rotation: Some(Direction::East),
+        }
+    );
+    // 位置・向き・種類は変えない。
+    assert_eq!(lock_down.apply(spawned).index(), spawned.index());
+    assert_eq!(
+        LockDown::default().apply(mino_with_lock(
+            MinoKind::T,
+            5,
+            3,
+            Direction::North,
+            3,
+            500,
+            500
+        )),
+        mino(MinoKind::T, 5, 3, Direction::North)
+    );
+}
+
+#[test]
+fn lock_down_は_move_状態以外を変えない() {
+    let lock_down = LockDown::new(3, Duration::from_millis(500));
+    let next = next_mino(MinoKind::T, Index { i: 0, j: 0 }, 2);
+    assert_eq!(lock_down.apply(next), next);
 }
 
 #[test]

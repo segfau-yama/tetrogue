@@ -1,13 +1,14 @@
 use crate::fixtures::{
-    BOTTOM, app, frame, grounded_t, mino, moving, next_count, put, set_lock_down, wait,
+    BOTTOM, app, battle_app_with_rules, frame, grounded_t, mino, moving, next_count, put,
+    set_lock_down, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
 use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
-use tetrogue::game::core::services::spawn::random::NEXT_LEN;
+use tetrogue::game::core::services::spawn::NEXT_LEN;
 use tetrogue::game::mino::component::LockDown;
-use tetrogue::game::next::component::NextVisible;
+use tetrogue::game::next::component::{NextVisible, SpawnRule};
 
 fn counts(app: &mut App) -> Vec<u32> {
     let world = app.world_mut();
@@ -132,4 +133,70 @@ fn プレイヤーに_next_の表示数0が付く() {
     let world = app.world_mut();
     let next_visible = world.query::<&NextVisible>().single(world).unwrap();
     assert_eq!(next_visible.count(), 0);
+}
+
+/// 操作中のミノと、next 状態のミノを順番に並べた種類。
+fn sequence(app: &mut App) -> Vec<MinoKind> {
+    let world = app.world_mut();
+    let mut minos = world
+        .query::<&Mino>()
+        .iter(world)
+        .filter_map(|mino| match mino.state() {
+            MinoState::Move { .. } => Some((0, mino.kind())),
+            MinoState::Next { count } => Some((count + 1, mino.kind())),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    minos.sort_by_key(|(order, _)| *order);
+    minos.into_iter().map(|(_, kind)| kind).collect()
+}
+
+#[test]
+fn 供給のルールの既定値は完全ランダム() {
+    let mut app = app();
+    let world = app.world_mut();
+    assert_eq!(
+        *world.query::<&SpawnRule>().single(world).unwrap(),
+        SpawnRule::Random
+    );
+}
+
+#[test]
+fn 供給のルールが7種1巡なら_最初から7個ごとに全種がそろう() {
+    for _ in 0..20 {
+        let mut app = battle_app_with_rules(|player| {
+            player.insert(SpawnRule::SevenBag);
+        });
+        frame(&mut app, 16, &[], &[]);
+        let kinds = sequence(&mut app);
+        assert!(kinds.len() >= 13);
+        for bag in kinds.as_chunks::<7>().0.iter() {
+            assert!(
+                MinoKind::ALL.iter().all(|kind| bag.contains(kind)),
+                "{bag:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn 七種一巡のルールは出して補充しても袋が続く() {
+    let mut app = battle_app_with_rules(|player| {
+        player.insert(SpawnRule::SevenBag);
+    });
+    // 固定して次のミノを出すのを、14回繰り返し、出た順を集める。
+    let spawned = (0..14)
+        .map(|_| {
+            frame(&mut app, 16, &[], &[]);
+            let kind = moving(&mut app).kind();
+            crate::fixtures::remove_moving(&mut app);
+            kind
+        })
+        .collect::<Vec<_>>();
+    for bag in spawned.as_chunks::<7>().0.iter() {
+        assert!(
+            MinoKind::ALL.iter().all(|kind| bag.contains(kind)),
+            "{bag:?}"
+        );
+    }
 }

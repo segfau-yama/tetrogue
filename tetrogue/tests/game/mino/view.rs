@@ -1,15 +1,15 @@
 use crate::fixtures::{
-    app, block, edited, empty_board, floating_t, frame, mino, mino_with_lock, moving, put,
-    remove_moving, set_board, wait,
+    app, battle_app_with_rules, block, edited, empty_board, floating_t, frame, mino,
+    mino_with_lock, moving, put, remove_moving, set_board, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetris_core::services::placement::PlacementService;
-use tetrogue::game::board::component::Display;
+use tetrogue::game::board::component::{Display, MinoColors};
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::placement::Placement;
-use tetrogue::game::mino::component::{Ghost, Look};
+use tetrogue::game::mino::component::{Ghost, GhostVisible, Look};
 use tetrogue::game::shared::layout::{Z_ACTIVE, Z_GHOST, cell_center};
 
 #[test]
@@ -23,7 +23,7 @@ fn すべてのミノに見た目と4マスの子が付く() {
         .collect::<Vec<_>>();
     assert!(!minos.is_empty());
     for (kind, display, children) in minos {
-        assert_eq!(display, Some(Display::from(kind)));
+        assert_eq!(display, Some(Display::of(kind, &MinoColors::default())));
         assert_eq!(children, Some(4));
     }
 }
@@ -124,9 +124,72 @@ fn ロックダウンのタイマーだけの変化では更新しない() {
     assert!(look.update(mino(MinoKind::T, 6, 3, Direction::North), 3));
 }
 
+/// ゴーストを出すルールの、1階の戦闘中のアプリ。
+fn ghost_app() -> App {
+    battle_app_with_rules(|player| {
+        player.insert(GhostVisible::new(true));
+    })
+}
+
+#[test]
+fn ゴーストは既定では出ない() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[], &[]);
+    let world = app.world_mut();
+    let visibility = *world
+        .query_filtered::<&Visibility, With<Ghost>>()
+        .single(world)
+        .unwrap();
+    assert_eq!(visibility, Visibility::Hidden);
+}
+
+#[test]
+fn ゴーストの表示は値で切り替わる() {
+    let mut app = ghost_app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[], &[]);
+    let visibility = |app: &mut App| {
+        let world = app.world_mut();
+        *world
+            .query_filtered::<&Visibility, With<Ghost>>()
+            .single(world)
+            .unwrap()
+    };
+    assert_eq!(visibility(&mut app), Visibility::Inherited);
+    let world = app.world_mut();
+    *world
+        .query::<&mut GhostVisible>()
+        .single_mut(world)
+        .unwrap() = GhostVisible::new(false);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(visibility(&mut app), Visibility::Hidden);
+}
+
+#[test]
+fn ゴーストの色は_色ありなら種類の色_色なしなら灰色() {
+    for colored in [false, true] {
+        let mut app = battle_app_with_rules(|player| {
+            player.insert((GhostVisible::new(true), MinoColors::new(colored)));
+        });
+        put(&mut app, floating_t());
+        frame(&mut app, 16, &[], &[]);
+        let world = app.world_mut();
+        let children = world
+            .query_filtered::<&Children, With<Ghost>>()
+            .single(world)
+            .unwrap()
+            .to_vec();
+        let color = world.get::<Sprite>(children[0]).unwrap().color;
+        let expected = Display::of(MinoKind::T, &MinoColors::new(colored)).0;
+        assert_eq!(color, expected.with_alpha(color.alpha()));
+        assert!(color.alpha() < 0.5);
+    }
+}
+
 #[test]
 fn ゴーストは着地位置に薄い色で出る() {
-    let mut app = app();
+    let mut app = ghost_app();
     put(&mut app, floating_t());
     frame(&mut app, 16, &[], &[]);
     let (board, m) = {
@@ -155,7 +218,7 @@ fn ゴーストは着地位置に薄い色で出る() {
 
 #[test]
 fn 敗北するとゴーストは隠れる() {
-    let mut app = app();
+    let mut app = ghost_app();
     set_board(
         &mut app,
         edited(&empty_board(), |i, j, cell| {
@@ -174,6 +237,47 @@ fn 敗北するとゴーストは隠れる() {
         .single(world)
         .unwrap();
     assert_eq!(visibility, Visibility::Hidden);
+}
+
+#[test]
+fn 色なしでは_操作中のミノのブロックも同じ灰色() {
+    let mut app = app();
+    frame(&mut app, 16, &[], &[]);
+    let world = app.world_mut();
+    let colors = world
+        .query::<(&Mino, &Children)>()
+        .iter(world)
+        .flat_map(|(_, children)| children.to_vec())
+        .map(|child| world.get::<Sprite>(child).unwrap().color)
+        .collect::<Vec<_>>();
+    assert!(!colors.is_empty());
+    assert!(colors.iter().all(|&color| color == colors[0]));
+    assert_eq!(
+        colors[0],
+        Display::of(MinoKind::I, &MinoColors::default()).0
+    );
+}
+
+#[test]
+fn 色ありでは_ミノのブロックが種類の色() {
+    let mut app = battle_app_with_rules(|player| {
+        player.insert(MinoColors::new(true));
+    });
+    frame(&mut app, 16, &[], &[]);
+    let world = app.world_mut();
+    let minos = world
+        .query::<(&Mino, &Children)>()
+        .iter(world)
+        .map(|(mino, children)| (mino.kind(), children.to_vec()))
+        .collect::<Vec<_>>();
+    for (kind, children) in minos {
+        for child in children {
+            assert_eq!(
+                world.get::<Sprite>(child).unwrap().color,
+                Display::of(kind, &MinoColors::new(true)).0
+            );
+        }
+    }
 }
 
 #[test]

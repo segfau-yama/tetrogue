@@ -6,6 +6,7 @@ hard_drop = ["KeyW", "Space"]
 rotate_ccw = ["KeyJ"]
 rotate_cw = ["KeyK"]
 rotate_half = ["KeyL"]
+hold = ["ShiftLeft", "KeyC"]
 quit = ["Escape"]
 # メニュー(タイトル、ラン終了)。決定にはハードドロップのキーを使わない(連打で飛ばさないため)
 menu_up = ["ArrowUp", "KeyW"]
