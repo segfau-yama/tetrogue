@@ -1,60 +1,35 @@
-use super::fixtures::{board, config, spawned};
-use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::mino::{Mino, MinoKind, MinoState};
-use crate::adapter_bevy::core::models::score_board::ScoreBoard;
-use crate::adapter_bevy::cui_new::models::{Display, Gravity, Shift, SoftDrop};
-use crate::adapter_bevy::cui_new::systems::setup_system;
+use super::fixtures::mino_at;
+use crate::adapter_bevy::core::models::mino::{Mino, MinoKind};
+use crate::adapter_bevy::cui_new::components::Display;
+use crate::adapter_bevy::cui_new::systems::display_system;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
-use std::time::Duration;
 
 #[test]
-fn setup_system_spawns_player_and_mino_entities() {
+fn display_system_adds_display_of_the_kind_to_new_minos() {
     let mut world = World::new();
-    world.insert_resource(config());
-    world.run_system_once(setup_system).unwrap();
-    let mut player = world.query::<(&Board, &ScoreBoard, &Gravity, &Shift, &SoftDrop)>();
-    let (board, score_board, gravity, shift, soft_drop) = player.single(&world).unwrap();
-    assert_eq!(*board, self::board());
-    assert_eq!(*score_board, ScoreBoard::default());
-    assert_eq!(gravity.0.mode(), TimerMode::Repeating);
-    assert_eq!(gravity.0.duration(), Duration::from_secs(1));
-    assert_eq!(*shift, Shift::default());
-    assert_eq!(*soft_drop, SoftDrop::default());
-    // ミノの Entity は、`Mino` と、その種類の `Display` を持つ。
-    let minos = world
-        .query::<(&Mino, &Display)>()
-        .iter(&world)
-        .map(|(mino, display)| (*mino, *display))
-        .collect::<Vec<_>>();
-    assert!(
-        minos
-            .iter()
-            .all(|(mino, display)| *display == Display::from(mino.kind()))
-    );
-    // 7個を補充して1個出したので、操作中が1個、next が6個。
-    let moving = minos
-        .iter()
-        .filter(|(mino, _)| matches!(mino.state(), MinoState::Move { .. }))
-        .map(|(mino, _)| *mino)
-        .collect::<Vec<_>>();
-    assert_eq!(minos.len(), MinoKind::ALL.len());
-    // 出現位置で、ロックダウンは始まったばかり(回数 16、タイマー 0.5 秒)。
-    assert_eq!(moving, [spawned(moving[0].kind())]);
-    // 残りの Next は、先頭から順にカウントが振られている。
-    let mut counts = minos
-        .iter()
-        .filter_map(|(mino, _)| match mino.state() {
-            MinoState::Next { count } => Some(count),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    counts.sort();
-    assert_eq!(counts, (0..6).collect::<Vec<_>>());
-    assert!(
-        minos
-            .iter()
-            .filter(|(mino, _)| matches!(mino.state(), MinoState::Next { .. }))
-            .all(|(mino, _)| mino.kind() != moving[0].kind())
-    );
+    let minos = MinoKind::ALL.map(|kind| world.spawn(mino_at(kind, 0, 0)).id());
+    world.run_system_once(display_system).unwrap();
+    for (kind, entity) in MinoKind::ALL.into_iter().zip(minos) {
+        assert_eq!(world.get::<Display>(entity), Some(&Display::from(kind)));
+    }
+}
+
+#[test]
+fn display_system_does_not_touch_minos_it_has_already_seen() {
+    let mut schedule = Schedule::default();
+    schedule.add_systems(display_system);
+    let mut world = World::new();
+    let entity = world.spawn(mino_at(MinoKind::T, 0, 0)).id();
+    schedule.run(&mut world);
+    // 次の更新では、追加されたミノがないので、付け直さない。
+    world.entity_mut(entity).insert(Display('x'));
+    schedule.run(&mut world);
+    assert_eq!(world.get::<Display>(entity), Some(&Display('x')));
+    // 新しく追加されたミノには、付く。
+    let added = world.spawn(mino_at(MinoKind::O, 0, 0)).id();
+    schedule.run(&mut world);
+    assert_eq!(world.get::<Display>(added), Some(&Display('O')));
+    assert_eq!(world.get::<Display>(entity), Some(&Display('x')));
+    assert_eq!(world.query::<&Mino>().iter(&world).count(), 2);
 }

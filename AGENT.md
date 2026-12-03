@@ -14,8 +14,8 @@
 | 層 | 役割 | 依存してよいもの |
 | --- | --- | --- |
 | `tetris_core` | ルールの契約(トレイト)だけを定義する。型も実装も持たない | Rust の標準ライブラリだけ |
-| `adapter_bevy/core` | CUI / GUI で共有する具象。`Mino`・`Board`・`ScoreBoard` は、そのまま Bevy の Component として使える(`#[derive(Component)]`)。描画やエンジン固有の見た目は持たない | `tetris_core`、`rand`、`num-complex`、Bevy(ECS の `Component` だけ) |
-| `adapter_bevy/cui_new` | 今の CUI。`main.rs` が使う。core の型を直接 Component として使い、見た目(`Display`)・入力・出力・進行を加える | `tetris_core`、`adapter_bevy/core`、Bevy、`serde`、`toml` |
+| `adapter_bevy/core` | CUI / GUI で共有する具象と、共通の進行。`Mino`・`Board`・`ScoreBoard` は、そのまま Bevy の Component として使える(`#[derive(Component)]`)。共通の Component(`Shift`・`SoftDrop`・`Gravity`・`GameOver`)、設定、固定を知らせるメッセージ、入力と進行の system、それらを登録する `Plugin` を持つ。描画やエンジン固有の見た目は持たない | `tetris_core`、`rand`、`num-complex`、`serde`、`toml`、Bevy(ECS の `Component`・`Resource`・system・メッセージ、入力、時間。ウィンドウや描画には依存しない) |
+| `adapter_bevy/cui_new` | 今の CUI。`main.rs` が使う。`core::Plugin` に、見た目(`Display`)と画面の出力を加える薄い層 | `tetris_core`、`adapter_bevy/core`、Bevy |
 | `adapter_bevy/cui_old` | 古いルール(壁蹴りも自動移動もない)の CUI。比較用に残していて、`main.rs` からは使わず、編集しない。構成は `cui_new` と同じ | `tetris_core`、`adapter_bevy/core`、Bevy、`serde`、`toml` |
 
 依存の向きは `adapter_bevy/cui_new` → `adapter_bevy/core` → `tetris_core` とし、逆向きには参照しない。`cui_new` から `tetris_core` を直接使うのはよい。`cui_old` も同じ向きで依存し、`cui_new` とは互いに参照しない。
@@ -43,17 +43,22 @@ tetrogue/src/
    ├─ core/
    │  ├─ models/          Mino, Board, ScoreBoard
    │  ├─ services/        BevyCollisionService、BevyPlacementService、BevySuperRotationService(SRS)、BevyNormalRotationService、BevySpawnService、BevyHoldService、BevySpinService、BevyGameOverService
+   │  ├─ components/      プレイヤーの Entity に付ける共通の Component。Shift(Side、ShiftKeys、ShiftMove を含む)、SoftDrop、Gravity、GameOver
+   │  ├─ config/          設定(Resource)。BoardConfig、ControlConfig、HandlingConfig と、board.toml、control.toml、handling.toml
+   │  ├─ events/          固定を知らせるメッセージ。Locked(LockResult を含む)、HardDropped
+   │  ├─ systems/
+   │  │  ├─ input.rs      キー入力(左右の自動移動、ホールド、回転、ハードドロップ、ソフトドロップ、終了)と、その実行条件
+   │  │  ├─ processor.rs  ゲームの進行(重力、固定、ゲームオーバー判定、Next の補充)
+   │  │  └─ setup.rs      起動時の初期化(プレイヤーの Entity と、`Mino` だけのミノの Entity)
+   │  ├─ plugin.rs        Plugin(設定とメッセージの登録、setup、system の実行順 `Set`)
    │  └─ (テストは、クレートの `tests/adapter_bevy/core/` に置く)
    ├─ cui_new/
-   │  ├─ plugin.rs        Plugin(設定の登録と、`Set` による system の実行順)
-   │  ├─ config/          board.toml, control.toml, handling.toml と、その読み込み
-   │  ├─ models/          Display(見た目)、Shift、SoftDrop、Gravity、GameOver(`services/` はない。system が core の `Bevy*Service` を直接呼ぶ)
+   │  ├─ plugin.rs        Plugin(`core::Plugin` に、更新間隔、`display_system`、`output_system` を加える)
+   │  ├─ components/      Display(見た目)(`services/` はない。system が core の `Bevy*Service` を直接呼ぶ)
    │  ├─ systems/
-   │  │  ├─ input.rs      キー入力(左右の自動移動を含む)
-   │  │  ├─ processor.rs  ゲームの進行(重力、固定、ゲームオーバー判定、Next の補充)
-   │  │  ├─ output.rs     画面表示
-   │  │  └─ setup.rs      起動時の初期化
-   │  └─ tests/
+   │  │  ├─ display.rs    `Mino` が追加された Entity に `Display` を付ける
+   │  │  └─ output.rs     画面表示
+   │  └─ tests/           Display、output、Plugin(`Display` が付くこと)、display_system
    └─ cui_old/            古いルールの CUI。比較用。構成は cui_new と同じ。旧 core と旧トレイトの写しを `legacy/` に持つ
 ```
 
@@ -61,10 +66,16 @@ tetrogue/src/
 tetrogue/tests/
 └─ adapter_bevy/
    ├─ main.rs             統合テストの入口(`mod core;` など)
-   ├─ fixtures.rs         複数のテストで使うヘルパー
+   ├─ fixtures.rs         複数のテストで使う、モデル用のヘルパー
+   ├─ game_fixtures.rs    system と Plugin のテストで使う、盤面・ミノ・World のヘルパー
    └─ core/               `src/adapter_bevy/core/` と同じ構成
       ├─ models/          mino.rs, board.rs, score_board.rs
-      └─ services/        collision.rs, placement.rs, rotation.rs, spawn.rs, hold.rs, spin.rs, game_over.rs
+      ├─ services/        collision.rs, placement.rs, rotation.rs, spawn.rs, hold.rs, spin.rs, game_over.rs
+      ├─ components/      shift.rs
+      ├─ config/          board.rs, control.rs, handling.rs
+      ├─ events/          locked.rs
+      ├─ systems/         input.rs, processor.rs, setup.rs
+      └─ plugin.rs        プラグイン全体の流れと実行条件
 ```
 
 `mod.rs` は省略している。
@@ -76,7 +87,8 @@ tetrogue/tests/
 - **1つのモデルで完結する動き**は、`tetris_core/models` のトレイトに置く(例: ミノの移動、ライン消去、得点の加算)。
 - **複数のモデルが関わる処理**は、`tetris_core/services` のトレイトに置く(例: 衝突判定、ホールド、スピンの判定)。
 - **Next / Hold** は、専用の型を作らない。ミノを状態(next / move / hold)で分け、ミノの配列で持つ。`SpawnService` と `HoldService` が配列を受け取って返す。
-- **Bevy の system**は、画面ごとの `systems/` に置く。画面ごとの `services/` は置かない(固定の流れなどは、system の中で core の `Bevy*Service` を順に呼んで書く)。
+- **Bevy の system**は、CUI と GUI で同じものを `core/systems/` に置き、`core::Plugin` が登録する。画面ごとの `systems/` には、その画面だけの system(`Display` を付ける、出力する、描画する)を置く。画面ごとの `services/` は置かない(固定の流れなどは、system の中で core の `Bevy*Service` を順に呼んで書く)。
+- **共通の Component・設定・メッセージ**は、`core/components/`・`core/config/`・`core/events/` に置く(設定は Resource なので Component とは分ける)。見た目(`Display` など)は、画面側に置く。
 - **struct・列挙型・実装**は、アダプタに置く。ただし、独自のメソッドは増やさない。処理はトレイトのメソッドの中に書く。型に直接実装するのは、値を作るコンストラクタ(`Mino::new`、`Board::new`)、読み取り用のアクセサ、座標を求める `Mino::cells` に限る。
 - **フィールドは隠す。** core の型(`Mino`・`Board`・`ScoreBoard`)のフィールドは、完全に非公開(修飾なしの private)にする。`pub(in ...)`・`pub(crate)`・`pub(super)` などの制限付き公開は使わない。services も、外(cui・gui・テスト)と同じく、フィールドに触れない。
   - 読み取りは、アクセサ(`kind()`・`rows()`・`score()` など)を使う。
@@ -188,7 +200,7 @@ check_spin → lock(固定しないときはここで終了) → check_lock_out 
 | `Board` | セルの並び、幅、隠し行の数(フィールドは非公開)。`BoardModel` を実装する。公開するのは、`Board::new(width, visible_rows, hidden_rows)`、`Board::from_rows(rows, hidden_rows)`(セルを指定して作る)、`rows()`・`width()`・`hidden_rows()` |
 | `ScoreBoard` | `score`、`lines`、`combo`、`back_to_back`、`last_lines`、`spin`、`perfect_clear`(フィールドは非公開)。`ScoreBoardModel` を実装する。公開するのは、`ScoreBoard::new(...)`(7つの値を指定して作る)、`Default`、それぞれのアクセサ、`level()`(消去ライン数の合計から求める) |
 
-`Complex` は、`num-complex` の `Complex<i32>` を使う。`Mino`・`Board`・`ScoreBoard` は `Component` を derive していて、画面側はそのまま Entity に付ける(包む型は作らない)。描画やエンジン固有の見た目(表示する文字や色)は、core に入れず、画面側の Component(cui_new の `Display`)に持たせる。core が Bevy に依存してよいのは、この `Component` だけ。`tetris_core` は引き続き標準ライブラリだけ。
+`Complex` は、`num-complex` の `Complex<i32>` を使う。`Mino`・`Board`・`ScoreBoard` は `Component` を derive していて、画面側はそのまま Entity に付ける(包む型は作らない)。描画やエンジン固有の見た目(表示する文字や色)は、core に入れず、画面側の Component(cui_new の `Display`)に持たせる。core が Bevy に依存してよいのは、ECS(`Component`・`Resource`・system・`Message`・`SystemSet`・`Plugin`)、入力(`ButtonInput<KeyCode>`)、時間(`Time`)で、ウィンドウ・描画には依存しない。`tetris_core` は引き続き標準ライブラリだけ。
 
 Next と Hold は、専用の型を持たない。`Vec<Mino>` を、状態で分けて持つ。
 
@@ -236,9 +248,16 @@ Next と Hold は、専用の型を持たない。`Vec<Mino>` を、状態で分
 - **得点:** 点数にレベルを掛ける。消去の表は、1〜4 ライン(100・300・500・800)、スピン(400・800・1200・1600)。Back-to-Back(4 ライン消去と、1 ライン以上を消したスピンが続くとき)は 1.5 倍、コンボは 1 回につき 50 点、パーフェクトクリアは 800・1200・1800・2000(Back-to-Back の 4 ライン消去は 3200)。
 - **落下間隔:** `fall_interval` は、ガイドラインの式 `(0.8 - (level - 1) * 0.007) ^ (level - 1)` 秒。レベルは 20 を上限とする。
 
-## 6. CUI(`adapter_bevy/cui_new`)
+## 6. 共通の進行(`adapter_bevy/core`)と CUI(`adapter_bevy/cui_new`)
 
 キーは Bevy のウィンドウで受け取り、画面はターミナルに表示する。ウィンドウには何も描画しない。
+
+進行と入力(Entity、Component、設定、入力、固定、実行順)は、`adapter_bevy/core` の `Plugin` にあり、GUI も同じものを使う。`cui_new` の `Plugin` は、`core::Plugin` を追加したうえで、次のものだけを加える。
+
+- `WinitSettings`(描画しない CUI の更新間隔。1秒に約60回)
+- `display_system`(`Added<Mino>` の Entity に、種類の `Display` を付ける)と `output_system`(画面の出力)。この順に、`core::Set::Refill` のあとに実行する。
+
+`core::Set`(`SpawnCheck → Operate → OperateCheck → Fall → Lock → FallCheck → Refill`)は公開していて、フロントエンドは、自分の system を `.after(core::Set::Refill)` などで並べる。`Plugin` と `Set` には、`Cui` や `Gui` の接頭辞を付けない(Bevy の `Plugin` と同名なので、`impl bevy::prelude::Plugin for Plugin` と完全修飾する)。以下の Entity、systems、入力、ロックダウン、設定は、`Display`・`display_system`・`output_system` を除いて、`adapter_bevy/core` にある。
 
 `adapter_bevy/cui_old` は、古いルール(壁蹴りも自動移動もない)の CUI で、比較用に残している。`main.rs` からは使わず、編集しない。
 
@@ -254,45 +273,46 @@ Next と Hold は、専用の型を持たない。`Vec<Mino>` を、状態で分
 | | `Shift` | 左右の自動移動(DAS・ARR・DCD)の状態。Bevy に依存せず、経過時間と `ShiftKeys`(左右キーの状態)から「動かす回数」を返す。`cut` で DCD を始める |
 | | `SoftDrop` | ソフトドロップのキーが押されているか(`bool` を包む。初期値は false) |
 | | `GameOver` | ゲームオーバーになったときに付けるマーカー(付くまではない) |
-| ミノごと(操作中が1つ、Next、Hold) | `Mino` | core のミノ。状態(`MinoState` の `Move`・`Next`・`Hold`)で役割が決まる。ロックダウンの `count`・`timer` は `Move` が持つ |
-| | `Display` | 画面での見た目。表示する1文字(`I`・`T` など)を持つ。`From<MinoKind>` と、盤面のセル(`Complex<i32>`: 空きは `.`、せり上がりは `#`、ミノは種類の文字)からの `From` がある |
+| ミノごと(操作中が1つ、Next、Hold) | `Mino` | core のミノ。状態(`MinoState` の `Move`・`Next`・`Hold`)で役割が決まる。ロックダウンの `count`・`timer` は `Move` が持つ。core の system は、これだけを付けて作る |
+| | `Display`(cui_new) | 画面での見た目。`display_system` が、`Mino` が追加された Entity に付ける。表示する1文字(`I`・`T` など)を持つ。`From<MinoKind>` と、盤面のセル(`Complex<i32>`: 空きは `.`、せり上がりは `#`、ミノは種類の文字)からの `From` がある |
 
-- ミノの Entity は、種類が変わらないので、`Display` は作るときに付けたままにする。Entity の数は、操作中のミノ + Next + Hold。固定したミノの Entity は消える。
-- Next・Hold・操作中のミノを別々の Component にまとめ直さない。`SpawnService`・`HoldService` が受け取る `Vec<Mino>` は、`Query<&Mino>` を `.iter().copied().collect()` で集めて渡し、結果は、同じ順番の `Query<&mut Mino>` に `zip` して `set_if_neq` で書き戻す(`hold` と `next` と `unlock_hold` は同じ長さ、同じ順番で返す)。`fill_next` で増えた分だけ、新しい Entity(`Mino` + `Display`)を `Commands` で作る。
+- ミノの Entity は、種類が変わらないので、`Display` は一度付けたままにする。core の system(`setup_system`・`lock_system`・`refill_system`)は、`Mino` だけで Entity を作り、見た目は付けない。各フロントエンドが、`Added<Mino>` の Entity に自分の見た目を付ける system を持つ。Entity の数は、操作中のミノ + Next + Hold。固定したミノの Entity は消える。
+- Next・Hold・操作中のミノを別々の Component にまとめ直さない。`SpawnService`・`HoldService` が受け取る `Vec<Mino>` は、`Query<&Mino>` を `.iter().copied().collect()` で集めて渡し、結果は、同じ順番の `Query<&mut Mino>` に `zip` して `set_if_neq` で書き戻す(`hold` と `next` と `unlock_hold` は同じ長さ、同じ順番で返す)。`fill_next` で増えた分だけ、新しい Entity(`Mino`)を `Commands` で作る。
 - 画面に出す文字列は、`(&Mino, &Display)` を問い合わせて作る。Next は `count` の小さい順、Hold は hold 状態のミノ、操作中のミノは盤面に重ねる(盤面は書き換えない)。盤面のセルの文字は、`Display::from(セル)`。
 - 回転は、常に SRS(`BevySuperRotationService`)。回転のルールを切り替える仕組みも、設定もない(`BevyNormalRotationService` は使わない)。
 - 接地の判定は、system の中で `check_collide(&Mino::fall(mino), board)` と書く(`shift_system`・`rotate_system`・`gravity_system`・`lock_system`)。
 
 ### systems
 
-system は `systems/` に置き、core の `Bevy*Service` を直接呼ぶ。ルールは system に書かない。
+system は、共通のものを `core/systems/`、CUI だけのものを `cui_new/systems/` に置き、core の `Bevy*Service` を直接呼ぶ。ルールは system に書かない。
 
 | system | 置き場所 | 動作 |
 | --- | --- | --- |
 | `setup_system` | `setup.rs` | 起動時に、プレイヤーの Entity(`Board`、`ScoreBoard`、`Gravity`、`Shift`、`SoftDrop`)と、ミノの Entity(`fill_next` で1巡分を補充して、1個を `next` で出したもの。操作中が1つ、next が6つ)を作る |
-| `quit_input_system` | `input.rs` | 終了キーでアプリを終了する。ゲームオーバー後も使える |
+| `quit_input_system` | `input.rs` | 終了キーでアプリを終了する。ゲームオーバー後も使える。GUI にも同じものがあるので、core に置く |
 | `shift_system` | `input.rs` | 左右キーに応じて、ミノを左右に動かす(DAS・ARR・DCD)。ミノを動かす前にホールドキーが押されていれば、動かさない。ミノは1マスずつ `check_collide` を確かめて動かす。動く前に接地していて、ミノが動いたときは、`reset_lock_down` を呼ぶ |
 | `hold_system` | `input.rs` | 実行条件 `hold_pressed` のときだけ、集めた配列に `BevyHoldService::hold` を呼ぶ。ホールドが行われたとき(配列が変わったとき)だけ、`BevySpawnService::next` で次のミノを出して書き戻し、`Shift::cut` を呼ぶ |
 | `rotate_system` | `input.rs` | `BevySuperRotationService` で回す。反時計回り、時計回り、180度回転の順に、押された操作だけを行う。回る前に接地していて、ミノが変わったときは、`reset_lock_down` を呼ぶ |
-| `hard_drop_system` | `input.rs` | 実行条件 `hard_drop_pressed` のときだけ、`BevyPlacementService::hard_drop`(落ちたセルごとに2点)で着地位置まで落とし、ロックダウンを確定させる(`count` が 0 になる)。固定は `lock_system` が行う |
+| `hard_drop_system` | `input.rs` | 実行条件 `hard_drop_pressed` のときだけ、`BevyPlacementService::hard_drop`(落ちたセルごとに2点)で着地位置まで落とし、ロックダウンを確定させる(`count` が 0 になる)。落とす前と着地したミノを `HardDropped` で知らせる。固定は `lock_system` が行う |
 | `soft_drop_system` | `input.rs` | ソフトドロップのキーが押されているかを、`SoftDrop` に書く |
 | `gravity_system` | `processor.rs` | 一定時間ごとに落とす。`SoftDrop` が真の間は、間隔が短くなる。落とせなければ、その更新の残りは落とさない。落としたあとに接地していれば、実時間で `tick_lock_down` を呼ぶ。接地していなければ、タイマーを進めない。`SoftDrop` が真の間に落ちたセルごとに、`add_soft_drop` で1点を足す。固定はしない |
-| `lock_system` | `processor.rs` | 固定の流れを持つ唯一の system。接地している操作中のミノで `lock` が `Some`(`count` が 0)のとき、`check_spin → lock → check_lock_out → clear → unlock_hold → fill_next → next` を、core のサービスを順に呼んで行う。ハードドロップ(`count` を 0 にしたミノ)と、自動落下(タイマーの満了、やり直しの使い切り)のどちらで確定したミノも、ここで固定する(2か所に同じ流れを書かない)。固定したミノの Entity は消し、`Shift::cut` を呼ぶ。ロックアウトなら `GameOver` を付ける。空中のミノは、`count` が 0 でも固定しない |
+| `lock_system` | `processor.rs` | 固定の流れを持つ唯一の system。接地している操作中のミノで `lock` が `Some`(`count` が 0)のとき、`check_spin → lock → check_lock_out → clear → unlock_hold → fill_next → next` を、core のサービスを順に呼んで行う。ハードドロップ(`count` を 0 にしたミノ)と、自動落下(タイマーの満了、やり直しの使い切り)のどちらで確定したミノも、ここで固定する(2か所に同じ流れを書かない)。固定したミノの Entity は消し、`Shift::cut` を呼ぶ。ロックアウトなら `GameOver` を付ける。固定したときは、`Locked` を1つ出す(下の「固定のメッセージ」)。空中のミノは、`count` が 0 でも固定しない |
 | `game_over_system` | `processor.rs` | 操作中のミノが `check_block_out` なら(ブロックアウト)、`GameOver` を付ける。それ以降は、入力も自動落下も止まる |
 | `refill_system` | `processor.rs` | next 状態のミノが `NEXT_LEN`(7)個未満なら、`fill_next` で1巡分を補充する(足りない分の Entity を作る) |
-| `output_system` | `output.rs` | 毎フレーム、`(&Mino, &Display)` と `Board` から画面の文字列を `screen` で作り、前に出力した文字列と違うときだけ、画面全体を表示し直す(`changed`)。接地中は、ロックダウンのタイマーで `Mino` が毎フレーム変わるが、画面は変わらない |
+| `display_system`(cui_new) | `display.rs` | `Added<Mino>` の Entity に、`Display::from(mino.kind())` を付ける |
+| `output_system`(cui_new) | `output.rs` | 毎フレーム、`(&Mino, &Display)` と `Board` から画面の文字列を `screen` で作り、前に出力した文字列と違うときだけ、画面全体を表示し直す(`changed`)。接地中は、ロックダウンのタイマーで `Mino` が毎フレーム変わるが、画面は変わらない |
 
 プレイヤーの Entity を `Single` で問い合わせる system は、`GameOver` が付いたら実行しない(`Without<GameOver>`)。
 
-`quit_input_system` 以外は、`Plugin` で次の順に実行する。
+`quit_input_system` 以外は、`core::Plugin` が次の順に実行する(CUI は、最後に `display → output` を加える)。
 
 ```text
-game_over → shift → hold → [rotate → hard_drop] → game_over → soft_drop → gravity → lock → game_over → refill → output
+game_over → shift → hold → [rotate → hard_drop] → game_over → soft_drop → gravity → lock → game_over → refill → (cui_new: display → output)
 ```
 
 `[...]` は、順番を保った1つのグループで、`hold_not_pressed`(ホールドキーがこの更新で押されていない)を実行条件にする。`hold` は `hold_pressed`、`hard_drop` は `hard_drop_pressed` も実行条件にする(`hard_drop` は `hold_not_pressed` と両方を満たしたときだけ実行する)。条件を満たさない system は飛ばし、順番は変わらない。
 
-この順番は、`plugin.rs` の `Set`(SystemSet)で宣言する。`configure_sets` で `SpawnCheck → Operate → OperateCheck → Fall → Lock → FallCheck → Refill → Output` を `.chain()` し、system を `.in_set` で振り分ける。
+この順番は、`core/plugin.rs` の `Set`(SystemSet。公開)で宣言する。`configure_sets` で `SpawnCheck → Operate → OperateCheck → Fall → Lock → FallCheck → Refill` を `.chain()` し、system を `.in_set` で振り分ける。フロントエンドの描画の system は、`Set::Refill` のあとに置く。
 
 | `Set` | system |
 | --- | --- |
@@ -303,11 +323,40 @@ game_over → shift → hold → [rotate → hard_drop] → game_over → soft_d
 | `Lock` | `lock` |
 | `FallCheck` | `game_over` |
 | `Refill` | `refill` |
-| `Output` | `output` |
+
+`Refill` のあとに、フロントエンドが自分の system を `.after(core::Set::Refill)` で置く(cui_new は `display → output`)。
 
 - **ゲームオーバー判定:** 置けないミノを動かさないように、ミノが出る可能性のある system の直後に必ず行う。順番を指定した system の間では、`Commands` で付けた `GameOver` が次の system までに反映される。
 - **Next の補充:** `lock_system` の中の `fill_next` と `refill_system` が補充する。1フレームにミノが出るのは、ホールドと、固定(ハードドロップか自動落下)の最大2回なので、毎フレーム7個以上にしておけば空にならない。1フレームにミノが出る回数を増やすときは、補充の条件も見直す。
-- **書き戻し:** 必ず `set_if_neq` を使う。`output_system` は、変更された Component があるときだけ表示するため。
+- **書き戻し:** 必ず `set_if_neq` を使う。画面側が、変更された Component があるときだけ表示し直せるようにするため。
+
+#### 固定のメッセージ
+
+`lock_system` は、ミノを固定した1回につき1度だけ `Locked` を出す(ホールドでは出ない)。`hard_drop_system` は、ハードドロップした1回につき1度だけ `HardDropped` を出す。どちらも `core/events/` にあり、`core::Plugin` が `add_message` で登録する。ゲームの状態は変えず、フロントエンドの演出・表示・統計が読む。CUI は読まない。
+
+```rust
+pub struct Locked {
+    pub mino: Mino,         // 固定したミノ(種類は `mino.kind()`)
+    pub cells: Vec<Index>,  // 固定したマス(隠し行も含む)
+    pub rows: Vec<usize>,   // 消えた行の、消去前の盤面での番号(隠し行も数える。上から順)
+    pub result: LockResult, // 判定と加点の結果
+}
+pub struct LockResult {
+    pub spin: bool,
+    pub lines: usize,       // 消えたライン数(rows.len() と同じ)
+    pub back_to_back: bool, // 1.5 倍が掛かったとき真
+    pub ren: u32,           // 消去が続いた回数 - 1。消去がなければ 0
+    pub perfect_clear: bool,
+    pub points: u64,        // この固定で加えた点(ドロップの点は含まない。レベルの倍率を含む)
+}
+pub struct HardDropped {
+    pub from: Mino,         // 落とす前のミノ
+    pub landed: Mino,       // 着地したミノ(ロックダウン確定済み)
+}
+```
+
+- `LockResult::new(before, after)` は、`BevyPlacementService::clear` の前後の得点板から求める(`before` はドロップの点を加えたあと)。フロントエンドは、同じ計算をしない。
+- `HardDropped` は、ハードドロップの演出(落下の軌跡)で、落とす前の位置が必要なために出す。固定の `Locked` は、同じ更新の `lock_system` が出す。
 
 ### 入力
 
@@ -339,7 +388,7 @@ game_over → shift → hold → [rotate → hard_drop] → game_over → soft_d
 
 #### ロックダウン
 
-ロックダウンの規則と状態は、core の `Mino`(`MinoState::Move { count, timer, .. }`)が持つ(第4節の `MinoModel`)。cui_new には、独自の状態も設定もない。adapter が、接地の判定と、`MinoModel` の呼び出しを行う。
+ロックダウンの規則と状態は、core の `Mino`(`MinoState::Move { count, timer, .. }`)が持つ(第4節の `MinoModel`)。画面側には、独自の状態も設定もない。adapter が、接地の判定と、`MinoModel` の呼び出しを行う。
 
 - 接地の判定は、`check_collide(&Mino::fall(mino), board)`(system の中に直接書く)。
 - `gravity_system` が、落としたあとに接地していれば、毎フレーム `tick_lock_down(mino, time.delta())` を呼ぶ。タイマー(0.5 秒)が 0 になると `count` が 0 になり、`lock_system` が `lock` の `Some` で固定する。接地していなければ、`tick_lock_down` も `lock` も呼ばない(`count` が 0 でも、空中のミノは固定しない)。
@@ -352,7 +401,7 @@ game_over → shift → hold → [rotate → hard_drop] → game_over → soft_d
 
 ### 設定
 
-`board.toml`、`control.toml`、`handling.toml` の内容は、ビルド時に埋め込む。変更したら再ビルドする。`control.toml` のキーは、`bevy::input::keyboard::KeyCode` の名前で書く。
+設定は、`core/config/` の `BoardConfig`・`ControlConfig`・`HandlingConfig`(Resource)で、`core::Plugin` が読み込む。`board.toml`、`control.toml`、`handling.toml` の内容は、ビルド時に埋め込む。変更したら再ビルドする。`control.toml` のキーは、`bevy::input::keyboard::KeyCode` の名前で書く。
 
 `board.toml`(`BoardConfig`)の項目。盤面は、core の出現位置(行 19)に合わせて、隠し行を 20 行にする(見える 20 行と合わせて 10×40)。回転は、設定ではなく、常に SRS。
 
@@ -394,10 +443,10 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 ## 7. テスト
 
 - `tetrogue/` で `cargo test` を実行する。
-- core のテストは `tetrogue/tests/adapter_bevy/core/` に置く。`src/adapter_bevy/core/` と同じフォルダ構成にする(例: `src/.../models/mino.rs` → `tests/adapter_bevy/core/models/mino.rs`)。入口は `tests/adapter_bevy/main.rs` で、cargo が1つの統合テストとして実行する。新しいファイルは、そのフォルダの `mod.rs` に追加する。複数のファイルで使うヘルパーだけを `tests/adapter_bevy/fixtures.rs` に置く。
+- core のテストは `tetrogue/tests/adapter_bevy/core/` に置く。`src/adapter_bevy/core/` と同じフォルダ構成にする(例: `src/.../models/mino.rs` → `tests/adapter_bevy/core/models/mino.rs`)。入口は `tests/adapter_bevy/main.rs` で、cargo が1つの統合テストとして実行する。新しいファイルは、そのフォルダの `mod.rs` に追加する。複数のファイルで使うヘルパーだけを `tests/adapter_bevy/` の `fixtures.rs`(モデル用)と `game_fixtures.rs`(system と Plugin のテスト用の、盤面・ミノ・World)に置く。
 - テストは、公開されたもの(`tetrogue::tetris_core`、`tetrogue::adapter_bevy`)だけで書く。そのために、クレートは `src/lib.rs` を持ち、`tetris_core` と `adapter_bevy` を公開する。`main.rs` は `tetrogue::...` を使う。
-- core のテストの内訳: models(mino、board、score_board)、services(collision、placement、rotation(通常と SRS の両方)、spawn、hold、spin、game_over)。
-- `cui_new/tests/`、`gui/tests/`、`cui_old/tests/` は、各 adapter の `mod.rs` の `#[cfg(test)] mod tests;` から読み込むので、`src/` に置いたままにする。`cui_new/tests/` には、config、input(shift・quit・soft_drop)、hold、rotate、hard_drop、processor(重力、`lock_system` の固定の流れ、ゲームオーバー、補充)、output(`Display` と画面の文字列)、setup、shift、plugin(プラグイン全体の流れと実行条件)のテストを書く。ロックダウンのテストは、`input`(接地中の移動で `reset_lock_down`)、`rotate`(接地中の回転で `reset_lock_down`)、`processor`(接地中の `tick_lock_down` と、`lock_system` での固定)、`plugin`(15回のやり直しと16回目の固定、タイマー満了での固定)に置く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
+- core のテストの内訳: models(mino、board、score_board)、services(collision、placement、rotation(通常と SRS の両方)、spawn、hold、spin、game_over)、components(shift)、config(board、control、handling)、events(locked)、systems(input: shift・quit・soft_drop・hold・rotate・hard_drop と実行条件、processor: 重力・`lock_system` の固定の流れと `Locked`・ゲームオーバー・補充、setup)、plugin(プラグイン全体の流れ)。ロックダウンのテストは、systems の `input`(接地中の移動・回転で `reset_lock_down`)、`processor`(接地中の `tick_lock_down` と、`lock_system` での固定)、`plugin`(15回のやり直しと16回目の固定、タイマー満了での固定)に置く。
+- `cui_new/tests/`、`gui/tests/`、`cui_old/tests/` は、各 adapter の `mod.rs` の `#[cfg(test)] mod tests;` から読み込むので、`src/` に置いたままにする。`cui_new/tests/` には、CUI だけのテスト(output: `Display` と画面の文字列、setup: `display_system`、plugin: すべての `Mino` に `Display` が付くこと)を書く。進行と入力のテストは、core の統合テストに置く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
 - `cui_old/tests/` は、編集せずに残す。`cargo test` で実行される。`cui_old/legacy/` は、旧 core と旧トレイトの写しで、新しい core の設計に追従しない。
 - models と services は、Bevy の `World` を使わずにテストする。
 - system は、ウィンドウを開かず、`World` と `Schedule` でテストする。
@@ -406,5 +455,5 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 以下は、まだ実装していない要件。実装するときに設計し、この文書に追記する。
 
-- **GUI:** core の型(Component)をそのまま使い、CUI と同じようにゲームの状態を変更せずに表示する。現在の `gui` は、core と `cui_new` の作り直しに追従していない(未追従)ので、ビルドできない。
+- **GUI:** core の型(Component)をそのまま使い、CUI と同じようにゲームの状態を変更せずに表示する。現在の `gui` は、core と `cui_new` の作り直しに追従していない(未追従)ので、ビルドできない。追従するときは、`gui` 独自の Component・設定・system・`GuiPlugin` を、`core::Plugin`・`core::components`・`core::config`・`core::systems` の上に作り直し、固定の演出と統計は `Locked`・`HardDropped` を読んで行う(`GuiLocked` は `Locked` と `HardDropped` に置き換える)。描画の system は `core::Set::Refill` のあとに置き、`Mino` に見た目を付ける system は gui が持つ。
 - **対戦:** プレイヤーごとに Entity を分ける。お邪魔ラインの追加と、攻撃を溜める `AttackQueue` は、対戦機能を作るときに追加する。`output_system` と、`Single` で問い合わせる system は、プレイヤーの Entity が1つの前提なので、複数人を表示できるようにする。

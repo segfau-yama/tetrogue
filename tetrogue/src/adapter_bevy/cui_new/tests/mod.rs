@@ -1,11 +1,4 @@
-mod config;
 mod fixtures;
-mod hard_drop;
-mod hold;
-mod input;
 mod output;
 mod plugin;
-mod processor;
-mod rotate;
 mod setup;
-mod shift;

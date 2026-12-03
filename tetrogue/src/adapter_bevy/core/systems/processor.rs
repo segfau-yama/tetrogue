@@ -1,3 +1,6 @@
+use crate::adapter_bevy::core::components::{GameOver, Gravity, Shift, SoftDrop};
+use crate::adapter_bevy::core::config::HandlingConfig;
+use crate::adapter_bevy::core::events::{LockResult, Locked};
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Mino, MinoState};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
@@ -5,8 +8,6 @@ use crate::adapter_bevy::core::services::{
     BevyCollisionService, BevyGameOverService, BevyHoldService, BevyPlacementService,
     BevySpawnService, BevySpinService,
 };
-use crate::adapter_bevy::cui_new::config::HandlingConfig;
-use crate::adapter_bevy::cui_new::models::{Display, GameOver, Gravity, Shift, SoftDrop};
 use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::models::score_board::ScoreBoardModel;
 use crate::tetris_core::services::collision::CollisionService;
@@ -16,6 +17,7 @@ use crate::tetris_core::services::placement::PlacementService;
 use crate::tetris_core::services::spawn::SpawnService;
 use crate::tetris_core::services::spin::SpinService;
 use bevy::prelude::*;
+use num_complex::Complex;
 
 /// タイマーが満了した回数だけ、操作中のミノを1マスずつ落とす。落とせなければ、残りは処理しない。
 /// `SoftDrop` が真の間は、タイマーを `sdf` 倍の速さで進め、落ちたセルごとに得点を足す。`sdf` が 0 なら、先に着地まで落とす。
@@ -78,9 +80,11 @@ pub fn gravity_system(
 /// 順番は、スピンの判定、固定、ロックアウトの判定、ライン消去、ホールドの解除、Next の補充、次のミノの出現。
 /// ハードドロップと自動落下(ロックダウンの満了、やり直しの使い切り)の、どちらで確定したミノもここで固定する。
 /// 空中のミノは、`count` が 0 でも固定しない。固定したミノの Entity は消し、自動移動を止める(DCD)。
+/// 固定したときは、固定したミノ・マス・消えた行・判定と加点の結果を、`Locked` で知らせる(ホールドでは出ない)。
 /// 出したミノが置けるか(ブロックアウト)は、`game_over_system` が確かめる。
 pub fn lock_system(
     mut commands: Commands,
+    mut locked_messages: MessageWriter<Locked>,
     handling: Res<HandlingConfig>,
     player: Single<(Entity, &mut Board, &mut ScoreBoard, &mut Shift), Without<GameOver>>,
     mut minos: Query<(Entity, &mut Mino)>,
@@ -103,7 +107,20 @@ pub fn lock_system(
     if BevyGameOverService::check_lock_out(&mino, &locked) {
         commands.entity(player).insert(GameOver);
     }
+    let rows = locked
+        .rows()
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| !line.contains(&Complex::ZERO))
+        .map(|(row, _)| row)
+        .collect();
     let (cleared, scored) = BevyPlacementService::clear(locked, *score_board, spin);
+    locked_messages.write(Locked {
+        mino,
+        cells: mino.cells(),
+        rows,
+        result: LockResult::new(&score_board, &scored),
+    });
     board.set_if_neq(cleared);
     score_board.set_if_neq(scored);
     // 固定したミノはなくなる。残りの Next と Hold から、次のミノを出す。
@@ -124,7 +141,7 @@ pub fn lock_system(
         mino.set_if_neq(*new);
     }
     for new in spawned.iter().skip(waiting.len()) {
-        commands.spawn((*new, Display::from(new.kind())));
+        commands.spawn(*new);
     }
     let cut = shift.cut(&handling);
     shift.set_if_neq(cut);
@@ -137,7 +154,7 @@ pub fn refill_system(mut commands: Commands, minos: Query<&Mino>) {
         .iter()
         .skip(waiting.len())
     {
-        commands.spawn((*new, Display::from(new.kind())));
+        commands.spawn(*new);
     }
 }
 

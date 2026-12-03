@@ -1,77 +1,26 @@
-use super::config::{BoardConfig, ControlConfig, HandlingConfig};
-use super::systems::{
-    game_over_system, gravity_system, hard_drop_pressed, hard_drop_system, hold_not_pressed,
-    hold_pressed, hold_system, lock_system, output_system, quit_input_system, refill_system,
-    rotate_system, setup_system, shift_system, soft_drop_system,
-};
+use super::systems::{display_system, output_system};
+use crate::adapter_bevy::core;
 use bevy::prelude::*;
 use bevy::winit::{UpdateMode, WinitSettings};
 use std::time::Duration;
 
+/// `core::Plugin` に、ターミナルへの出力(`Display` を付ける system と `output_system`)と、更新間隔を加える。
 pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
         // 描画をしないと垂直同期の待ち時間がないので、更新を1秒に約60回に抑える。
         let frame = Duration::from_secs_f64(1.0 / 60.0);
-        app.insert_resource(WinitSettings {
-            focused_mode: UpdateMode::reactive(frame),
-            unfocused_mode: UpdateMode::reactive_low_power(frame),
-        })
-        .insert_resource(BoardConfig::load())
-        .insert_resource(ControlConfig::load())
-        .insert_resource(HandlingConfig::load())
-        .add_systems(Startup, setup_system)
-        .configure_sets(
-            Update,
-            (
-                Set::SpawnCheck,
-                Set::Operate,
-                Set::OperateCheck,
-                Set::Fall,
-                Set::Lock,
-                Set::FallCheck,
-                Set::Refill,
-                Set::Output,
-            )
-                .chain(),
-        )
-        .add_systems(
-            Update,
-            (
-                quit_input_system,
-                // ミノが出た直後に置けるかを確かめ、置けないミノを動かさないようにする。
-                game_over_system.in_set(Set::SpawnCheck),
-                (
-                    shift_system,
-                    hold_system.run_if(hold_pressed),
-                    // ホールドを押した更新では、ほかの操作をしない。
-                    (rotate_system, hard_drop_system.run_if(hard_drop_pressed))
-                        .chain()
-                        .run_if(hold_not_pressed),
-                )
+        app.add_plugins(core::Plugin)
+            .insert_resource(WinitSettings {
+                focused_mode: UpdateMode::reactive(frame),
+                unfocused_mode: UpdateMode::reactive_low_power(frame),
+            })
+            .add_systems(
+                Update,
+                (display_system, output_system)
                     .chain()
-                    .in_set(Set::Operate),
-                game_over_system.in_set(Set::OperateCheck),
-                (soft_drop_system, gravity_system).chain().in_set(Set::Fall),
-                lock_system.in_set(Set::Lock),
-                game_over_system.in_set(Set::FallCheck),
-                refill_system.in_set(Set::Refill),
-                output_system.in_set(Set::Output),
-            ),
-        );
+                    .after(core::Set::Refill),
+            );
     }
-}
-
-/// Update の実行順。上から順に実行する。
-#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-enum Set {
-    SpawnCheck,
-    Operate,
-    OperateCheck,
-    Fall,
-    Lock,
-    FallCheck,
-    Refill,
-    Output,
 }

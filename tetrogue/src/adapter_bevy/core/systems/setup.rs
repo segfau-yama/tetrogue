@@ -1,13 +1,13 @@
+use crate::adapter_bevy::core::components::{Gravity, Shift, SoftDrop};
+use crate::adapter_bevy::core::config::BoardConfig;
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::core::services::BevySpawnService;
-use crate::adapter_bevy::cui_new::config::BoardConfig;
-use crate::adapter_bevy::cui_new::models::{Display, Gravity, Shift, SoftDrop};
 use crate::tetris_core::services::spawn::SpawnService;
 use bevy::prelude::*;
 
 /// 1人分の Entity(`Board`・`ScoreBoard`・`Gravity`・`Shift`・`SoftDrop`)と、
-/// ミノごとの Entity(`Mino`・`Display`)を作る。
+/// ミノごとの Entity(`Mino` だけ)を作る。見た目は、各フロントエンドが `Mino` の追加に応じて付ける。
 /// ミノは、`fill_next` で1巡分を補充して、1個を `next` で出す(操作中が1個、next が6個)。
 pub fn setup_system(mut commands: Commands, config: Res<BoardConfig>) {
     commands.spawn((
@@ -21,6 +21,6 @@ pub fn setup_system(mut commands: Commands, config: Res<BoardConfig>) {
         SoftDrop::default(),
     ));
     for mino in BevySpawnService::next(BevySpawnService::fill_next(vec![])) {
-        commands.spawn((mino, Display::from(mino.kind())));
+        commands.spawn(mino);
     }
 }

@@ -1,11 +1,9 @@
-//! `adapter_bevy::core` の型(`Mino`・`Board`・`ScoreBoard`)と一緒に Entity に付ける、CUI 用の Component。
-mod display;
+//! プレイヤーの Entity に付ける、CUI / GUI 共通の Component。
 mod game_over;
 mod gravity;
 mod shift;
 mod soft_drop;
 
-pub use display::Display;
 pub use game_over::GameOver;
 pub use gravity::Gravity;
 pub use shift::{Shift, ShiftKeys, ShiftMove, Side};

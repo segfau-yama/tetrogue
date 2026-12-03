@@ -1,6 +1,6 @@
-use crate::adapter_bevy::cui_new::config::HandlingConfig;
-use crate::adapter_bevy::cui_new::models::{Shift, ShiftKeys, ShiftMove, Side};
 use std::time::Duration;
+use tetrogue::adapter_bevy::core::components::{Shift, ShiftKeys, ShiftMove, Side};
+use tetrogue::adapter_bevy::core::config::HandlingConfig;
 
 fn ms(n: u64) -> Duration {
     Duration::from_millis(n)

@@ -1,7 +1,8 @@
+use crate::adapter_bevy::core::components::GameOver;
+use crate::adapter_bevy::core::config::BoardConfig;
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoState};
-use crate::adapter_bevy::cui_new::config::BoardConfig;
-use crate::adapter_bevy::cui_new::models::{Display, GameOver};
+use crate::adapter_bevy::cui_new::components::Display;
 use bevy::prelude::*;
 use std::collections::BTreeMap;
 use std::io::{Write, stdout};

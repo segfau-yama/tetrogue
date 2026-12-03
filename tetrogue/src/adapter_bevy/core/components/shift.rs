@@ -1,4 +1,4 @@
-use crate::adapter_bevy::cui_new::config::HandlingConfig;
+use crate::adapter_bevy::core::config::HandlingConfig;
 use bevy::prelude::Component;
 use std::time::Duration;
 

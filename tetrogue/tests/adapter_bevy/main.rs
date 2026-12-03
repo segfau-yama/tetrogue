@@ -2,3 +2,4 @@
 //! `src/adapter_bevy/core/` と同じフォルダ構成にする。
 mod core;
 mod fixtures;
+mod game_fixtures;

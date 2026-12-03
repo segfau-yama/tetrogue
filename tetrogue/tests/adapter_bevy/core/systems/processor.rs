@@ -1,21 +1,22 @@
-use super::fixtures::{
-    BOTTOM, board, board_with_bottom_six, bottom_i, config, held, lock_down_of, mino_at, next,
-    spawn_mino, spawned, with_lock_down,
+use crate::game_fixtures::{
+    BOTTOM, block, board, board_with_bottom_six, bottom_i, config, edited, held, lock_down_of,
+    mino_at, next, spawn_mino, spawned, t_at, with_lock_down,
 };
-use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::mino::{
-    Index, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
-};
-use crate::adapter_bevy::core::models::score_board::ScoreBoard;
-use crate::adapter_bevy::cui_new::config::HandlingConfig;
-use crate::adapter_bevy::cui_new::models::{GameOver, Gravity, Shift, ShiftKeys, SoftDrop};
-use crate::adapter_bevy::cui_new::systems::{
-    game_over_system, gravity_system, lock_system, refill_system,
-};
-use crate::tetris_core::models::mino::MinoModel;
 use bevy::ecs::system::ScheduleSystem;
 use bevy::prelude::*;
 use std::time::Duration;
+use tetrogue::adapter_bevy::core::components::{GameOver, Gravity, Shift, ShiftKeys, SoftDrop};
+use tetrogue::adapter_bevy::core::config::HandlingConfig;
+use tetrogue::adapter_bevy::core::events::{LockResult, Locked};
+use tetrogue::adapter_bevy::core::models::board::Board;
+use tetrogue::adapter_bevy::core::models::mino::{
+    Index, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
+};
+use tetrogue::adapter_bevy::core::models::score_board::ScoreBoard;
+use tetrogue::adapter_bevy::core::systems::{
+    game_over_system, gravity_system, lock_system, refill_system,
+};
+use tetrogue::tetris_core::models::mino::MinoModel;
 
 /// 直前の実行で Changed になった Component。ミノは、状態(move・next・hold)ごとに、1つでも Changed になったか。
 #[derive(Resource, Default, Debug, PartialEq, Eq)]
@@ -54,6 +55,7 @@ impl Game {
         world.insert_resource(Time::<()>::default());
         world.insert_resource(HandlingConfig::load());
         world.init_resource::<Changes>();
+        world.init_resource::<Messages<Locked>>();
         let mut schedule = Schedule::default();
         schedule.add_systems((systems, detect_changes).chain());
         Self { world, schedule }
@@ -130,6 +132,14 @@ impl Game {
 
     fn hold(&mut self) -> Vec<Mino> {
         self.minos(|state| matches!(state, MinoState::Hold { .. }))
+    }
+
+    /// これまでに出た `Locked` を取り出す。
+    fn locked(&mut self) -> Vec<Locked> {
+        self.world
+            .resource_mut::<Messages<Locked>>()
+            .drain()
+            .collect()
     }
 
     fn board(&mut self) -> Board {
@@ -564,16 +574,12 @@ fn lock_system_does_nothing_until_lock_down_is_confirmed() {
 /// `t_at(37, 3)` の4マスだけを空けて、その上下2行(行 37・38)を埋め、
 /// 行 39 の真下の3マスにも置いて、その T が動けないようにした盤面。
 fn board_with_tight_slot() -> Board {
-    let slot = super::fixtures::t_at(37, 3).cells();
-    super::fixtures::edited(&board(), |i, j, cell| {
+    let slot = t_at(37, 3).cells();
+    edited(&board(), |i, j, cell| {
         let at = Index { i, j };
         let filled = ((37..=38).contains(&i) && !slot.contains(&at))
             || (i == BOTTOM && (3..=5).contains(&j));
-        if filled {
-            super::fixtures::block(MinoKind::Z)
-        } else {
-            cell
-        }
+        if filled { block(MinoKind::Z) } else { cell }
     })
 }
 
@@ -590,7 +596,7 @@ fn lock_system_passes_spin_of_rotated_mino_to_the_score() {
         game.run(0);
         *game.world.get::<ScoreBoard>(entity).unwrap()
     };
-    let t = super::fixtures::t_at(37, 3);
+    let t = t_at(37, 3);
     // 動けない位置で、直前の操作が回転なら、スピンとして 2 ライン分(スピンの表の 1200 点)が入る。
     let rotated = score(Mino::rotate_cw(Mino::rotate_ccw(t)));
     assert_eq!(
@@ -610,10 +616,10 @@ fn lock_system_game_over_only_above_the_visible_rows() {
     // 接地するように、ミノの真下を1行埋める。
     let grounded = |mino: Mino| {
         let cells = mino.cells();
-        super::fixtures::edited(&board(), |i, j, cell| {
+        edited(&board(), |i, j, cell| {
             let below = cells.iter().any(|at| at.i + 1 == i && at.j == j);
             if below && !cells.contains(&Index { i, j }) {
-                super::fixtures::block(MinoKind::Z)
+                block(MinoKind::Z)
             } else {
                 cell
             }
@@ -647,4 +653,97 @@ fn lock_system_does_not_lock_confirmed_mino_in_the_air() {
     game.run(0);
     assert!(!game.run(0).board);
     assert_eq!(game.board(), board());
+}
+
+#[test]
+fn lock_system_sends_locked_with_cells_rows_and_result() {
+    let mut game = Game::new(lock_system);
+    let locking = confirmed(bottom_i());
+    game.spawn(
+        board_with_bottom_six(),
+        locking,
+        next(&[MinoKind::T, MinoKind::O]),
+        vec![],
+    );
+    game.run(0);
+    // 最下段が揃って消え、盤面が空になる。レベル 1 の 1 ライン消去(100 点)と Perfect Clear(800 点)。
+    assert_eq!(
+        game.locked(),
+        [Locked {
+            mino: locking,
+            cells: locking.cells(),
+            rows: vec![BOTTOM as usize],
+            result: LockResult {
+                spin: false,
+                lines: 1,
+                back_to_back: false,
+                ren: 0,
+                perfect_clear: true,
+                points: 900,
+            },
+        }]
+    );
+    // 1回の固定につき1度だけ。
+    game.run(0);
+    assert_eq!(game.locked(), []);
+}
+
+#[test]
+fn lock_system_sends_locked_without_clear_when_no_row_is_completed() {
+    let mut game = Game::new(lock_system);
+    let locking = confirmed(mino_at(MinoKind::T, BOTTOM - 1, 3));
+    game.spawn(board(), locking, next(&[MinoKind::O]), vec![]);
+    game.run(0);
+    assert_eq!(
+        game.locked(),
+        [Locked {
+            mino: locking,
+            cells: locking.cells(),
+            rows: vec![],
+            result: LockResult::default(),
+        }]
+    );
+}
+
+#[test]
+fn lock_system_sends_spin_and_rows_of_the_cleared_lines() {
+    let mut game = Game::new(lock_system);
+    let t = t_at(37, 3);
+    let locking = confirmed(Mino::rotate_cw(Mino::rotate_ccw(t)));
+    game.spawn(
+        board_with_tight_slot(),
+        locking,
+        next(&[MinoKind::O]),
+        vec![],
+    );
+    game.run(0);
+    let locked = game.locked();
+    assert_eq!(locked.len(), 1);
+    // 隠し行も数えた、消去前の盤面での番号。
+    assert_eq!(locked[0].rows, [37, 38]);
+    assert_eq!(
+        locked[0].result,
+        LockResult {
+            spin: true,
+            lines: 2,
+            back_to_back: false,
+            ren: 0,
+            perfect_clear: false,
+            points: 1200,
+        }
+    );
+}
+
+#[test]
+fn lock_system_sends_nothing_until_lock_down_is_confirmed() {
+    let mut game = Game::new(lock_system);
+    let unconfirmed = with_lock_down(bottom_i(), 1, Duration::from_millis(100));
+    game.spawn(
+        board_with_bottom_six(),
+        unconfirmed,
+        next(&[MinoKind::T, MinoKind::O]),
+        vec![],
+    );
+    game.run(0);
+    assert_eq!(game.locked(), []);
 }

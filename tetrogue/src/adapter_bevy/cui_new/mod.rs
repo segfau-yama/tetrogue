@@ -1,6 +1,5 @@
-//! Bevy のウィンドウでキーを受け取り、ターミナルに表示する CUI。
-pub mod config;
-pub mod models;
+//! Bevy のウィンドウでキーを受け取り、ターミナルに表示する CUI。進行と入力は `core::Plugin`。
+pub mod components;
 mod plugin;
 pub mod systems;
 

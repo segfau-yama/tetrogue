@@ -1,7 +1,7 @@
 use super::fixtures::{held, mino_at, next as next_minos};
 use crate::adapter_bevy::core::models::board::{Board, GARBAGE};
 use crate::adapter_bevy::core::models::mino::{Mino, MinoKind};
-use crate::adapter_bevy::cui_new::models::Display;
+use crate::adapter_bevy::cui_new::components::Display;
 use crate::adapter_bevy::cui_new::systems::{changed, screen};
 use crate::tetris_core::models::mino::MinoModel;
 use num_complex::Complex;
