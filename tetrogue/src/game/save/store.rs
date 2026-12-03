@@ -89,7 +89,8 @@ impl SaveStore {
         }
     }
 
-    /// 保存データを書く。同じフォルダの `save.toml.tmp` に書いて `sync_all` してから `rename` するので、途中で落ちても元のファイルは壊れない。
+    /// 保存データを書く。ゲームからは、失敗を警告にする `save` を使う。
+    /// 同じフォルダの `save.toml.tmp` に書いて `sync_all` してから `rename` するので、途中で落ちても元のファイルは壊れない。
     /// フォルダがなければ作る。`Memory` は何もしない。
     pub fn write(&self, profile: &Profile) -> io::Result<()> {
         let Self::File(path) = self else {

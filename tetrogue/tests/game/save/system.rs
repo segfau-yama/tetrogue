@@ -1,9 +1,11 @@
 use crate::fixtures::{
-    TempDir, battle_app, block_spawn, frame, go, kill_enemy, run_of, state_of, tap, title_app_with,
+    TempDir, battle_app, block_spawn, frame, go, health_of, is_defeated, kill_enemy, run_of,
+    state_of, tap, title_app_with,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::fs;
+use tetrogue::game::board::component::Defeated;
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
 use tetrogue::game::shared::message::{BattleWon, RunEnded};
@@ -19,7 +21,7 @@ fn win(app: &mut App) {
     frame(app, 16, &[], &[]);
 }
 
-/// 盤面の出現位置をふさいで、ブロックアウトで負ける。
+/// 盤面の出現位置をふさいで、ブロックアウトで負ける。1回目の更新で判定し、2回目の更新で State が `RunEnd` に変わる。
 fn lose(app: &mut App) {
     block_spawn(app);
     frame(app, 16, &[], &[]);
@@ -117,12 +119,19 @@ fn 保存済みの値から始まる() {
 struct Counts {
     won: u32,
     ended: u32,
+    /// `BattleWon` の observer が動いた時点で、プレイヤーが敗北していたか。
+    defeated_when_won: bool,
 }
 
 fn counting_app() -> App {
     let mut app = battle_app(1);
     app.init_resource::<Counts>()
-        .add_observer(|_: On<BattleWon>, mut counts: ResMut<Counts>| counts.won += 1)
+        .add_observer(
+            |_: On<BattleWon>, mut counts: ResMut<Counts>, defeated: Query<(), With<Defeated>>| {
+                counts.won += 1;
+                counts.defeated_when_won = !defeated.is_empty();
+            },
+        )
         .add_observer(|_: On<RunEnded>, mut counts: ResMut<Counts>| counts.ended += 1);
     app
 }
@@ -154,7 +163,11 @@ fn 勝ちと敗北が同じ更新なら_勝ちだけを通知する() {
     kill_enemy(&mut app, 100);
     block_spawn(&mut app);
     frame(&mut app, 16, &[], &[]);
-    frame(&mut app, 16, &[], &[]);
-    (0..3).for_each(|_| frame(&mut app, 16, &[], &[]));
+    // 前提: 同じ更新で、敵は倒れ、プレイヤーは敗北し、通知は勝ちだけ。
+    assert!(health_of(&mut app).is_dead());
+    assert!(is_defeated(&mut app));
+    assert_eq!(counts(&app), (1, 0));
+    assert!(app.world().resource::<Counts>().defeated_when_won);
+    (0..4).for_each(|_| frame(&mut app, 16, &[], &[]));
     assert_eq!(counts(&app), (1, 0));
 }

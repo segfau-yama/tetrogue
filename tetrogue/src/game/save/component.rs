@@ -39,7 +39,7 @@ impl Profile {
         self.best_floor
     }
 
-    /// 版を今の版(`VERSION`)にそろえる。古い版のセーブを読んだとき、`load` が呼ぶ(移行の場所はそこだけ)。
+    /// 版を今の版(`VERSION`)にそろえる。セーブを読めたとき、`load` が毎回呼ぶ(版がそろっていても。移行の場所はそこだけ)。
     pub fn migrated(self) -> Self {
         Self {
             version: VERSION,

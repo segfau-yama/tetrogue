@@ -6,15 +6,15 @@ use crate::game::title::component::{Choice, Menu, MenuItem};
 use bevy::prelude::*;
 
 /// タイトルとメニューの文字の大きさ、行の間隔。
-pub const TITLE_FONT: f32 = 120.0;
-pub const ITEM_FONT: f32 = 48.0;
-pub const ITEM_GAP: f32 = 20.0;
+const TITLE_FONT: f32 = 120.0;
+const ITEM_FONT: f32 = 48.0;
+const ITEM_GAP: f32 = 20.0;
 /// 選んでいる項目と、ほかの項目の色。
 pub const SELECTED_COLOR: Color = Color::srgb(1.0, 0.9, 0.3);
 pub const NORMAL_COLOR: Color = Color::srgb(0.6, 0.62, 0.7);
 
 /// 項目の表示名。
-pub fn label(choice: Choice) -> &'static str {
+fn label(choice: Choice) -> &'static str {
     match choice {
         Choice::Start => "ラン開始",
         Choice::Quit => "終了",
