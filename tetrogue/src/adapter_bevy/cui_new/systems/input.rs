@@ -6,9 +6,7 @@ use crate::adapter_bevy::core::services::{
     BevySuperRotationService,
 };
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
-use crate::adapter_bevy::cui_new::models::{
-    CuiGameOver, CuiShift, CuiSoftDrop, ShiftKeys, ShiftMove, Side,
-};
+use crate::adapter_bevy::cui_new::models::{GameOver, Shift, ShiftKeys, ShiftMove, Side, SoftDrop};
 use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::services::collision::CollisionService;
 use crate::tetris_core::services::hold::HoldService;
@@ -39,7 +37,7 @@ pub fn hard_drop_pressed(keys: Res<ButtonInput<KeyCode>>, control: Res<ControlCo
 /// ホールドキーが押されたときだけ実行する(`hold_pressed`)。
 pub fn hold_system(
     handling: Res<HandlingConfig>,
-    player: Single<&mut CuiShift, Without<CuiGameOver>>,
+    player: Single<&mut Shift, Without<GameOver>>,
     mut minos: Query<&mut Mino>,
 ) {
     let mut shift = player.into_inner();
@@ -61,7 +59,7 @@ pub fn hold_system(
 pub fn rotate_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
-    board: Single<&Board, Without<CuiGameOver>>,
+    board: Single<&Board, Without<GameOver>>,
     mut minos: Query<&mut Mino>,
 ) {
     let board = board.into_inner();
@@ -99,7 +97,7 @@ pub fn rotate_system(
 /// ミノを着地位置まで落とし、ロックダウンを確定させる。固定と次のミノの出現は、`lock_system` が行う。
 /// ハードドロップキーが押されたときだけ実行する(`hard_drop_pressed`)。
 pub fn hard_drop_system(
-    player: Single<(&Board, &mut ScoreBoard), Without<CuiGameOver>>,
+    player: Single<(&Board, &mut ScoreBoard), Without<GameOver>>,
     mut minos: Query<&mut Mino>,
 ) {
     let (board, mut score_board) = player.into_inner();
@@ -114,15 +112,15 @@ pub fn hard_drop_system(
     score_board.set_if_neq(scored);
 }
 
-/// ソフトドロップのキーが押されているかを、`CuiSoftDrop` に書く。
+/// ソフトドロップのキーが押されているかを、`SoftDrop` に書く。
 pub fn soft_drop_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
-    mut query: Query<&mut CuiSoftDrop>,
+    mut query: Query<&mut SoftDrop>,
 ) {
     let pressed = keys.any_pressed(control.soft_drop.iter().copied());
     for mut soft_drop in &mut query {
-        soft_drop.set_if_neq(CuiSoftDrop(pressed));
+        soft_drop.set_if_neq(SoftDrop(pressed));
     }
 }
 
@@ -144,7 +142,7 @@ pub fn shift_system(
     control: Res<ControlConfig>,
     handling: Res<HandlingConfig>,
     time: Res<Time>,
-    player: Single<(&Board, &mut CuiShift), Without<CuiGameOver>>,
+    player: Single<(&Board, &mut Shift), Without<GameOver>>,
     mut minos: Query<&mut Mino>,
 ) {
     let held = |codes: &[KeyCode]| keys.any_pressed(codes.iter().copied());

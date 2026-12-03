@@ -6,7 +6,7 @@ use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Direction, MinoKind};
 use crate::adapter_bevy::core::models::mino::{LOCK_DOWN_COUNT, LOCK_DOWN_TIME};
 use crate::adapter_bevy::core::services::BevyCollisionService;
-use crate::adapter_bevy::cui_new::models::CuiShift;
+use crate::adapter_bevy::cui_new::models::Shift;
 use crate::adapter_bevy::cui_new::systems::*;
 use crate::tetris_core::services::collision::CollisionService;
 use bevy::ecs::system::RunSystemOnce;
@@ -59,10 +59,7 @@ fn rotation_does_not_cut_shift() {
     let (mut world, _) = setup(t_at(5, 3), vec![], false);
     let (handling, started) = dcd_handling();
     world.insert_resource(handling);
-    *world
-        .query::<&mut CuiShift>()
-        .single_mut(&mut world)
-        .unwrap() = started;
+    *world.query::<&mut Shift>().single_mut(&mut world).unwrap() = started;
     press(&mut world, &[KeyCode::KeyK]);
     world.run_system_once(rotate_system).unwrap();
     assert_eq!(shift(&mut world), started);

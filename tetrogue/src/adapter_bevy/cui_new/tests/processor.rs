@@ -8,9 +8,7 @@ use crate::adapter_bevy::core::models::mino::{
 };
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::cui_new::config::HandlingConfig;
-use crate::adapter_bevy::cui_new::models::{
-    CuiGameOver, CuiGravity, CuiShift, CuiSoftDrop, ShiftKeys,
-};
+use crate::adapter_bevy::cui_new::models::{GameOver, Gravity, Shift, ShiftKeys, SoftDrop};
 use crate::adapter_bevy::cui_new::systems::{
     game_over_system, gravity_system, lock_system, refill_system,
 };
@@ -82,15 +80,15 @@ impl Game {
             .spawn((
                 board,
                 ScoreBoard::default(),
-                CuiGravity(Timer::from_seconds(1.0, TimerMode::Repeating)),
-                CuiShift::default(),
-                CuiSoftDrop::default(),
+                Gravity(Timer::from_seconds(1.0, TimerMode::Repeating)),
+                Shift::default(),
+                SoftDrop::default(),
             ))
             .id()
     }
 
     fn set_soft_drop(&mut self, entity: Entity, pressed: bool) {
-        *self.world.get_mut::<CuiSoftDrop>(entity).unwrap() = CuiSoftDrop(pressed);
+        *self.world.get_mut::<SoftDrop>(entity).unwrap() = SoftDrop(pressed);
     }
 
     /// SDF を変えた設定を入れる。
@@ -144,13 +142,13 @@ impl Game {
 }
 
 /// 右キーを DAS が過ぎるまで押し続けた状態。
-fn held_shift(handling: &HandlingConfig) -> CuiShift {
+fn held_shift(handling: &HandlingConfig) -> Shift {
     let keys = ShiftKeys {
         right_held: true,
         right_pressed: true,
         ..ShiftKeys::default()
     };
-    let (shift, _) = CuiShift::default().tick(keys, handling, Duration::ZERO);
+    let (shift, _) = Shift::default().tick(keys, handling, Duration::ZERO);
     let keys = ShiftKeys {
         right_pressed: false,
         ..keys
@@ -253,7 +251,7 @@ fn soft_drop_locks_and_skips_rest_of_tick() {
     assert_eq!(queue[0], next(&[MinoKind::O])[0]);
     assert_eq!(queue.len(), 1 + MinoKind::ALL.len());
     // 固定のあとは、DCD で自動移動が止まる。
-    let shift = *game.world.get::<CuiShift>(entity).unwrap();
+    let shift = *game.world.get::<Shift>(entity).unwrap();
     assert_ne!(shift, started);
     assert_eq!(shift, started.cut(&handling));
 }
@@ -342,11 +340,11 @@ fn gravity_system_cuts_shift_when_locking() {
     game.world.entity_mut(entity).insert(started);
     game.run(0);
     // 固定されるまで、自動移動は止まらない。
-    assert_eq!(*game.world.get::<CuiShift>(entity).unwrap(), started);
+    assert_eq!(*game.world.get::<Shift>(entity).unwrap(), started);
     game.run(499);
-    assert_eq!(*game.world.get::<CuiShift>(entity).unwrap(), started);
+    assert_eq!(*game.world.get::<Shift>(entity).unwrap(), started);
     game.run(1);
-    let shift = *game.world.get::<CuiShift>(entity).unwrap();
+    let shift = *game.world.get::<Shift>(entity).unwrap();
     assert_ne!(shift, started);
     assert_eq!(shift, started.cut(&handling));
 }
@@ -473,8 +471,8 @@ fn game_over_system_marks_only_invalid_mino_and_stops_gravity() {
     let playing_player = playing.spawn(board(), spawned(MinoKind::T), queue, vec![]);
     blocked.run(0);
     playing.run(0);
-    assert!(blocked.world.get::<CuiGameOver>(blocked_player).is_some());
-    assert!(playing.world.get::<CuiGameOver>(playing_player).is_none());
+    assert!(blocked.world.get::<GameOver>(blocked_player).is_some());
+    assert!(playing.world.get::<GameOver>(playing_player).is_none());
     // ゲームオーバーの Entity は、タイマーが満了しても動かない。
     let before = blocked.mino();
     blocked.run(1000);
@@ -528,7 +526,7 @@ fn lock_system_locks_clears_unlocks_and_spawns() {
         ),
         (900, 1, true)
     );
-    assert!(game.world.get::<CuiGameOver>(entity).is_none());
+    assert!(game.world.get::<GameOver>(entity).is_none());
 }
 
 #[test]
@@ -630,7 +628,7 @@ fn lock_system_game_over_only_above_the_visible_rows() {
             vec![],
         );
         game.run(0);
-        game.world.get::<CuiGameOver>(entity).is_some()
+        game.world.get::<GameOver>(entity).is_some()
     };
     // 隠し行(上から20行)に収まる O は、ロックアウト。
     assert!(locked_out(mino_at(MinoKind::O, 18, 3)));

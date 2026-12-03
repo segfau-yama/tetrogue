@@ -5,9 +5,9 @@ use crate::adapter_bevy::core::models::mino::{
     Direction, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
 };
 use crate::adapter_bevy::core::services::BevyCollisionService;
-use crate::adapter_bevy::cui_new::CuiPlugin;
+use crate::adapter_bevy::cui_new;
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
-use crate::adapter_bevy::cui_new::models::CuiGameOver;
+use crate::adapter_bevy::cui_new::models::GameOver;
 use crate::adapter_bevy::cui_new::systems::{hard_drop_pressed, hold_not_pressed, hold_pressed};
 use crate::tetris_core::services::collision::CollisionService;
 use bevy::ecs::system::RunSystemOnce;
@@ -19,7 +19,7 @@ use std::time::Duration;
 
 fn app() -> App {
     let mut app = App::new();
-    app.add_plugins((MinimalPlugins, CuiPlugin))
+    app.add_plugins((MinimalPlugins, cui_new::Plugin))
         .init_resource::<ButtonInput<KeyCode>>();
     app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
         16,
@@ -232,7 +232,7 @@ fn random_play_never_panics_and_keeps_invariants() {
             frame(&mut app, ms, &pressed, &released);
             let world = app.world_mut();
             let (board, game_over) = world
-                .query::<(&Board, Has<CuiGameOver>)>()
+                .query::<(&Board, Has<GameOver>)>()
                 .single(world)
                 .map(|(board, game_over)| (board.clone(), game_over))
                 .unwrap();

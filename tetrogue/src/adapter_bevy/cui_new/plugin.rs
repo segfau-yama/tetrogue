@@ -8,9 +8,9 @@ use bevy::prelude::*;
 use bevy::winit::{UpdateMode, WinitSettings};
 use std::time::Duration;
 
-pub struct CuiPlugin;
+pub struct Plugin;
 
-impl Plugin for CuiPlugin {
+impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
         // 描画をしないと垂直同期の待ち時間がないので、更新を1秒に約60回に抑える。
         let frame = Duration::from_secs_f64(1.0 / 60.0);
@@ -25,14 +25,14 @@ impl Plugin for CuiPlugin {
         .configure_sets(
             Update,
             (
-                CuiSet::SpawnCheck,
-                CuiSet::Operate,
-                CuiSet::OperateCheck,
-                CuiSet::Fall,
-                CuiSet::Lock,
-                CuiSet::FallCheck,
-                CuiSet::Refill,
-                CuiSet::Output,
+                Set::SpawnCheck,
+                Set::Operate,
+                Set::OperateCheck,
+                Set::Fall,
+                Set::Lock,
+                Set::FallCheck,
+                Set::Refill,
+                Set::Output,
             )
                 .chain(),
         )
@@ -41,7 +41,7 @@ impl Plugin for CuiPlugin {
             (
                 quit_input_system,
                 // ミノが出た直後に置けるかを確かめ、置けないミノを動かさないようにする。
-                game_over_system.in_set(CuiSet::SpawnCheck),
+                game_over_system.in_set(Set::SpawnCheck),
                 (
                     shift_system,
                     hold_system.run_if(hold_pressed),
@@ -51,15 +51,13 @@ impl Plugin for CuiPlugin {
                         .run_if(hold_not_pressed),
                 )
                     .chain()
-                    .in_set(CuiSet::Operate),
-                game_over_system.in_set(CuiSet::OperateCheck),
-                (soft_drop_system, gravity_system)
-                    .chain()
-                    .in_set(CuiSet::Fall),
-                lock_system.in_set(CuiSet::Lock),
-                game_over_system.in_set(CuiSet::FallCheck),
-                refill_system.in_set(CuiSet::Refill),
-                output_system.in_set(CuiSet::Output),
+                    .in_set(Set::Operate),
+                game_over_system.in_set(Set::OperateCheck),
+                (soft_drop_system, gravity_system).chain().in_set(Set::Fall),
+                lock_system.in_set(Set::Lock),
+                game_over_system.in_set(Set::FallCheck),
+                refill_system.in_set(Set::Refill),
+                output_system.in_set(Set::Output),
             ),
         );
     }
@@ -67,7 +65,7 @@ impl Plugin for CuiPlugin {
 
 /// Update の実行順。上から順に実行する。
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-enum CuiSet {
+enum Set {
     SpawnCheck,
     Operate,
     OperateCheck,

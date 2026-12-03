@@ -7,7 +7,7 @@ use crate::adapter_bevy::core::models::mino::{
     Index, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind,
 };
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
-use crate::adapter_bevy::cui_new::models::{CuiShift, CuiSoftDrop};
+use crate::adapter_bevy::cui_new::models::{Shift, SoftDrop};
 use crate::adapter_bevy::cui_new::systems::*;
 use bevy::app::AppExit;
 use bevy::ecs::system::RunSystemOnce;
@@ -84,7 +84,7 @@ fn shift_state_only_when_hold_pressed() {
     world.run_system_once(shift_system).unwrap();
     assert_eq!(state(&mut world).1, t_at(5, 3));
     // 状態は更新されている。
-    assert_ne!(shift(&mut world), CuiShift::default());
+    assert_ne!(shift(&mut world), Shift::default());
 }
 
 #[test]
@@ -151,29 +151,29 @@ struct SoftDropChanged(bool);
 
 fn record_soft_drop_change(
     mut changed: ResMut<SoftDropChanged>,
-    query: Query<(), Changed<CuiSoftDrop>>,
+    query: Query<(), Changed<SoftDrop>>,
 ) {
     changed.0 = !query.is_empty();
 }
 
-fn soft_drop_of(world: &mut World) -> CuiSoftDrop {
-    *world.query::<&CuiSoftDrop>().single(world).unwrap()
+fn soft_drop_of(world: &mut World) -> SoftDrop {
+    *world.query::<&SoftDrop>().single(world).unwrap()
 }
 
 #[test]
 fn soft_drop_system_follows_key() {
     let (mut world, _) = setup(t_at(5, 3), vec![], false);
-    assert_eq!(soft_drop_of(&mut world), CuiSoftDrop(false));
+    assert_eq!(soft_drop_of(&mut world), SoftDrop(false));
     press(&mut world, &[KeyCode::KeyS]);
     world.run_system_once(soft_drop_system).unwrap();
-    assert_eq!(soft_drop_of(&mut world), CuiSoftDrop(true));
+    assert_eq!(soft_drop_of(&mut world), SoftDrop(true));
     // 押し続けている間は、押した瞬間でなくても真のまま。
     next_frame(&mut world);
     world.run_system_once(soft_drop_system).unwrap();
-    assert_eq!(soft_drop_of(&mut world), CuiSoftDrop(true));
+    assert_eq!(soft_drop_of(&mut world), SoftDrop(true));
     release(&mut world, &[KeyCode::KeyS]);
     world.run_system_once(soft_drop_system).unwrap();
-    assert_eq!(soft_drop_of(&mut world), CuiSoftDrop(false));
+    assert_eq!(soft_drop_of(&mut world), SoftDrop(false));
 }
 
 #[test]

@@ -45,9 +45,9 @@ tetrogue/src/
    │  ├─ services/        BevyCollisionService、BevyPlacementService、BevySuperRotationService(SRS)、BevyNormalRotationService、BevySpawnService、BevyHoldService、BevySpinService、BevyGameOverService
    │  └─ (テストは、クレートの `tests/adapter_bevy/core/` に置く)
    ├─ cui_new/
-   │  ├─ plugin.rs        CuiPlugin(設定の登録と、`CuiSet` による system の実行順)
+   │  ├─ plugin.rs        Plugin(設定の登録と、`Set` による system の実行順)
    │  ├─ config/          board.toml, control.toml, handling.toml と、その読み込み
-   │  ├─ models/          Display(見た目)、CuiShift、CuiSoftDrop、CuiGravity、CuiGameOver(`services/` はない。system が core の `Bevy*Service` を直接呼ぶ)
+   │  ├─ models/          Display(見た目)、Shift、SoftDrop、Gravity、GameOver(`services/` はない。system が core の `Bevy*Service` を直接呼ぶ)
    │  ├─ systems/
    │  │  ├─ input.rs      キー入力(左右の自動移動を含む)
    │  │  ├─ processor.rs  ゲームの進行(重力、固定、ゲームオーバー判定、Next の補充)
@@ -247,10 +247,10 @@ Next と Hold は、専用の型を持たない。`Vec<Mino>` を、状態で分
 | --- | --- | --- |
 | プレイヤー(1つ) | `Board` | core の盤面(10×40)。画面には、隠し行を除いて表示する |
 | | `ScoreBoard` | core の得点板。固定・ハードドロップ・ソフトドロップの得点を貯めるだけで、画面には出さない |
-| | `CuiGravity` | 自動落下のタイマー |
-| | `CuiShift` | 左右の自動移動(DAS・ARR・DCD)の状態。Bevy に依存せず、経過時間と `ShiftKeys`(左右キーの状態)から「動かす回数」を返す。`cut` で DCD を始める |
-| | `CuiSoftDrop` | ソフトドロップのキーが押されているか(`bool` を包む。初期値は false) |
-| | `CuiGameOver` | ゲームオーバーになったときに付けるマーカー(付くまではない) |
+| | `Gravity` | 自動落下のタイマー |
+| | `Shift` | 左右の自動移動(DAS・ARR・DCD)の状態。Bevy に依存せず、経過時間と `ShiftKeys`(左右キーの状態)から「動かす回数」を返す。`cut` で DCD を始める |
+| | `SoftDrop` | ソフトドロップのキーが押されているか(`bool` を包む。初期値は false) |
+| | `GameOver` | ゲームオーバーになったときに付けるマーカー(付くまではない) |
 | ミノごと(操作中が1つ、Next、Hold) | `Mino` | core のミノ。状態(`MinoState` の `Move`・`Next`・`Hold`)で役割が決まる。ロックダウンの `count`・`timer` は `Move` が持つ |
 | | `Display` | 画面での見た目。表示する1文字(`I`・`T` など)を持つ。`From<MinoKind>` と、盤面のセル(`Complex<i32>`: 空きは `.`、せり上がりは `#`、ミノは種類の文字)からの `From` がある |
 
@@ -266,22 +266,22 @@ system は `systems/` に置き、core の `Bevy*Service` を直接呼ぶ。ル�
 
 | system | 置き場所 | 動作 |
 | --- | --- | --- |
-| `setup_system` | `setup.rs` | 起動時に、プレイヤーの Entity(`Board`、`ScoreBoard`、`CuiGravity`、`CuiShift`、`CuiSoftDrop`)と、ミノの Entity(`fill_next` で1巡分を補充して、1個を `next` で出したもの。操作中が1つ、next が6つ)を作る |
+| `setup_system` | `setup.rs` | 起動時に、プレイヤーの Entity(`Board`、`ScoreBoard`、`Gravity`、`Shift`、`SoftDrop`)と、ミノの Entity(`fill_next` で1巡分を補充して、1個を `next` で出したもの。操作中が1つ、next が6つ)を作る |
 | `quit_input_system` | `input.rs` | 終了キーでアプリを終了する。ゲームオーバー後も使える |
 | `shift_system` | `input.rs` | 左右キーに応じて、ミノを左右に動かす(DAS・ARR・DCD)。ミノを動かす前にホールドキーが押されていれば、動かさない。ミノは1マスずつ `check_collide` を確かめて動かす。動く前に接地していて、ミノが動いたときは、`reset_lock_down` を呼ぶ |
-| `hold_system` | `input.rs` | 実行条件 `hold_pressed` のときだけ、集めた配列に `BevyHoldService::hold` を呼ぶ。ホールドが行われたとき(配列が変わったとき)だけ、`BevySpawnService::next` で次のミノを出して書き戻し、`CuiShift::cut` を呼ぶ |
+| `hold_system` | `input.rs` | 実行条件 `hold_pressed` のときだけ、集めた配列に `BevyHoldService::hold` を呼ぶ。ホールドが行われたとき(配列が変わったとき)だけ、`BevySpawnService::next` で次のミノを出して書き戻し、`Shift::cut` を呼ぶ |
 | `rotate_system` | `input.rs` | `BevySuperRotationService` で回す。反時計回り、時計回り、180度回転の順に、押された操作だけを行う。回る前に接地していて、ミノが変わったときは、`reset_lock_down` を呼ぶ |
 | `hard_drop_system` | `input.rs` | 実行条件 `hard_drop_pressed` のときだけ、`BevyPlacementService::hard_drop`(落ちたセルごとに2点)で着地位置まで落とし、ロックダウンを確定させる(`count` が 0 になる)。固定は `lock_system` が行う |
-| `soft_drop_system` | `input.rs` | ソフトドロップのキーが押されているかを、`CuiSoftDrop` に書く |
-| `gravity_system` | `processor.rs` | 一定時間ごとに落とす。`CuiSoftDrop` が真の間は、間隔が短くなる。落とせなければ、その更新の残りは落とさない。落としたあとに接地していれば、実時間で `tick_lock_down` を呼ぶ。接地していなければ、タイマーを進めない。`CuiSoftDrop` が真の間に落ちたセルごとに、`add_soft_drop` で1点を足す。固定はしない |
-| `lock_system` | `processor.rs` | 固定の流れを持つ唯一の system。接地している操作中のミノで `lock` が `Some`(`count` が 0)のとき、`check_spin → lock → check_lock_out → clear → unlock_hold → fill_next → next` を、core のサービスを順に呼んで行う。ハードドロップ(`count` を 0 にしたミノ)と、自動落下(タイマーの満了、やり直しの使い切り)のどちらで確定したミノも、ここで固定する(2か所に同じ流れを書かない)。固定したミノの Entity は消し、`CuiShift::cut` を呼ぶ。ロックアウトなら `CuiGameOver` を付ける。空中のミノは、`count` が 0 でも固定しない |
-| `game_over_system` | `processor.rs` | 操作中のミノが `check_block_out` なら(ブロックアウト)、`CuiGameOver` を付ける。それ以降は、入力も自動落下も止まる |
+| `soft_drop_system` | `input.rs` | ソフトドロップのキーが押されているかを、`SoftDrop` に書く |
+| `gravity_system` | `processor.rs` | 一定時間ごとに落とす。`SoftDrop` が真の間は、間隔が短くなる。落とせなければ、その更新の残りは落とさない。落としたあとに接地していれば、実時間で `tick_lock_down` を呼ぶ。接地していなければ、タイマーを進めない。`SoftDrop` が真の間に落ちたセルごとに、`add_soft_drop` で1点を足す。固定はしない |
+| `lock_system` | `processor.rs` | 固定の流れを持つ唯一の system。接地している操作中のミノで `lock` が `Some`(`count` が 0)のとき、`check_spin → lock → check_lock_out → clear → unlock_hold → fill_next → next` を、core のサービスを順に呼んで行う。ハードドロップ(`count` を 0 にしたミノ)と、自動落下(タイマーの満了、やり直しの使い切り)のどちらで確定したミノも、ここで固定する(2か所に同じ流れを書かない)。固定したミノの Entity は消し、`Shift::cut` を呼ぶ。ロックアウトなら `GameOver` を付ける。空中のミノは、`count` が 0 でも固定しない |
+| `game_over_system` | `processor.rs` | 操作中のミノが `check_block_out` なら(ブロックアウト)、`GameOver` を付ける。それ以降は、入力も自動落下も止まる |
 | `refill_system` | `processor.rs` | next 状態のミノが `NEXT_LEN`(7)個未満なら、`fill_next` で1巡分を補充する(足りない分の Entity を作る) |
 | `output_system` | `output.rs` | 毎フレーム、`(&Mino, &Display)` と `Board` から画面の文字列を `screen` で作り、前に出力した文字列と違うときだけ、画面全体を表示し直す(`changed`)。接地中は、ロックダウンのタイマーで `Mino` が毎フレーム変わるが、画面は変わらない |
 
-プレイヤーの Entity を `Single` で問い合わせる system は、`CuiGameOver` が付いたら実行しない(`Without<CuiGameOver>`)。
+プレイヤーの Entity を `Single` で問い合わせる system は、`GameOver` が付いたら実行しない(`Without<GameOver>`)。
 
-`quit_input_system` 以外は、`CuiPlugin` で次の順に実行する。
+`quit_input_system` 以外は、`Plugin` で次の順に実行する。
 
 ```text
 game_over → shift → hold → [rotate → hard_drop] → game_over → soft_drop → gravity → lock → game_over → refill → output
@@ -289,9 +289,9 @@ game_over → shift → hold → [rotate → hard_drop] → game_over → soft_d
 
 `[...]` は、順番を保った1つのグループで、`hold_not_pressed`(ホールドキーがこの更新で押されていない)を実行条件にする。`hold` は `hold_pressed`、`hard_drop` は `hard_drop_pressed` も実行条件にする(`hard_drop` は `hold_not_pressed` と両方を満たしたときだけ実行する)。条件を満たさない system は飛ばし、順番は変わらない。
 
-この順番は、`plugin.rs` の `CuiSet`(SystemSet)で宣言する。`configure_sets` で `SpawnCheck → Operate → OperateCheck → Fall → Lock → FallCheck → Refill → Output` を `.chain()` し、system を `.in_set` で振り分ける。
+この順番は、`plugin.rs` の `Set`(SystemSet)で宣言する。`configure_sets` で `SpawnCheck → Operate → OperateCheck → Fall → Lock → FallCheck → Refill → Output` を `.chain()` し、system を `.in_set` で振り分ける。
 
-| `CuiSet` | system |
+| `Set` | system |
 | --- | --- |
 | `SpawnCheck` | `game_over` |
 | `Operate` | `shift → hold → [rotate → hard_drop]` |
@@ -302,7 +302,7 @@ game_over → shift → hold → [rotate → hard_drop] → game_over → soft_d
 | `Refill` | `refill` |
 | `Output` | `output` |
 
-- **ゲームオーバー判定:** 置けないミノを動かさないように、ミノが出る可能性のある system の直後に必ず行う。順番を指定した system の間では、`Commands` で付けた `CuiGameOver` が次の system までに反映される。
+- **ゲームオーバー判定:** 置けないミノを動かさないように、ミノが出る可能性のある system の直後に必ず行う。順番を指定した system の間では、`Commands` で付けた `GameOver` が次の system までに反映される。
 - **Next の補充:** `lock_system` の中の `fill_next` と `refill_system` が補充する。1フレームにミノが出るのは、ホールドと、固定(ハードドロップか自動落下)の最大2回なので、毎フレーム7個以上にしておけば空にならない。1フレームにミノが出る回数を増やすときは、補充の条件も見直す。
 - **書き戻し:** 必ず `set_if_neq` を使う。`output_system` は、変更された Component があるときだけ表示するため。
 
@@ -313,11 +313,11 @@ game_over → shift → hold → [rotate → hard_drop] → game_over → soft_d
 - `hold_system`、`rotate_system`、`hard_drop_system` の順に処理する。`hold_system` には `hold_pressed`、ハードドロップには `hard_drop_pressed` を付ける。回転とハードドロップには `hold_not_pressed` も付けるので、ホールドを押したフレームは、ホールドだけを行う。
 - 回転は、常に SRS で行う。置けるかは `RotationService` が確かめ、回転できなければミノは変わらない。
 - ハードドロップは、回転した後のミノを落とし、その更新の `lock_system` が固定する。
-- 次のミノが出たとき(ホールド、固定)に、`CuiShift::cut` を呼ぶ。
+- 次のミノが出たとき(ホールド、固定)に、`Shift::cut` を呼ぶ。
 
 #### 左右の自動移動
 
-`shift_system` が、`CuiShift` と `HandlingConfig` で行う。
+`shift_system` が、`Shift` と `HandlingConfig` で行う。
 
 - 左右キーを押した瞬間に1マス動く。DAS が過ぎると1回動き、そのあとは ARR の間隔で動く。
 - 左右を同時に押したときは、右を優先する。後から押した方向が優先され、その方向を離して反対が押されたままなら、反対方向を DAS から数え直す(動かない)。
@@ -327,9 +327,9 @@ game_over → shift → hold → [rotate → hard_drop] → game_over → soft_d
 
 #### ソフトドロップ
 
-`soft_drop_system` がキーの状態を `CuiSoftDrop` に書き、`gravity_system` がそれを読んで落とす。キーを押した瞬間の1マスの移動はない。
+`soft_drop_system` がキーの状態を `SoftDrop` に書き、`gravity_system` がそれを読んで落とす。キーを押した瞬間の1マスの移動はない。
 
-- `sdf` は、`CuiSoftDrop` が真の間(キーを押している間)の落下の速さの倍率。落下の間隔は `gravity_seconds / sdf` になる。
+- `sdf` は、`SoftDrop` が真の間(キーを押している間)の落下の速さの倍率。落下の間隔は `gravity_seconds / sdf` になる。
 - `sdf = 0` のときは、押している間は着地するまで一気に落ちる(固定はしない)。固定は、ロックダウンのタイマーが満了したときに行う。
 - 1回の更新で複数マス落ちることがある。落とせなくなったら、その更新の残りの落下は処理しない。固定は、ロックダウンのタイマーが満了したときに行う(下の「ロックダウン」)。
 - ロックダウンのタイマーは実時間で進むので、`sdf` を大きくしても、接地後の猶予は変わらない。

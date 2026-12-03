@@ -29,7 +29,7 @@ pub struct ShiftMove {
 
 /// 左右の自動移動(DAS・ARR・DCD)の状態。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct CuiShift {
+pub struct Shift {
     side: Option<Side>,
     /// `side` を押し続けた時間。
     held: Duration,
@@ -37,7 +37,7 @@ pub struct CuiShift {
     start: Duration,
 }
 
-impl CuiShift {
+impl Shift {
     /// 時間を `delta` 進める。戻り値は (新しい状態, この更新で動かす回数)。動かさないときは `None`。
     pub fn tick(
         self,

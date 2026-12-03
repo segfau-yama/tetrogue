@@ -6,9 +6,7 @@ use crate::adapter_bevy::core::services::{
     BevySpawnService, BevySpinService,
 };
 use crate::adapter_bevy::cui_new::config::HandlingConfig;
-use crate::adapter_bevy::cui_new::models::{
-    CuiGameOver, CuiGravity, CuiShift, CuiSoftDrop, Display,
-};
+use crate::adapter_bevy::cui_new::models::{Display, GameOver, Gravity, Shift, SoftDrop};
 use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::models::score_board::ScoreBoardModel;
 use crate::tetris_core::services::collision::CollisionService;
@@ -20,12 +18,12 @@ use crate::tetris_core::services::spin::SpinService;
 use bevy::prelude::*;
 
 /// タイマーが満了した回数だけ、操作中のミノを1マスずつ落とす。落とせなければ、残りは処理しない。
-/// `CuiSoftDrop` が真の間は、タイマーを `sdf` 倍の速さで進め、落ちたセルごとに得点を足す。`sdf` が 0 なら、先に着地まで落とす。
+/// `SoftDrop` が真の間は、タイマーを `sdf` 倍の速さで進め、落ちたセルごとに得点を足す。`sdf` が 0 なら、先に着地まで落とす。
 /// 落としたあとに接地していれば、実時間でロックダウンを進める(`tick_lock_down`)。固定は `lock_system` が行う。
 pub fn gravity_system(
     time: Res<Time>,
     handling: Res<HandlingConfig>,
-    player: Single<(&Board, &mut ScoreBoard, &mut CuiGravity, &CuiSoftDrop), Without<CuiGameOver>>,
+    player: Single<(&Board, &mut ScoreBoard, &mut Gravity, &SoftDrop), Without<GameOver>>,
     mut minos: Query<&mut Mino>,
 ) {
     let (board, mut score_board, mut gravity, soft_drop) = player.into_inner();
@@ -84,7 +82,7 @@ pub fn gravity_system(
 pub fn lock_system(
     mut commands: Commands,
     handling: Res<HandlingConfig>,
-    player: Single<(Entity, &mut Board, &mut ScoreBoard, &mut CuiShift), Without<CuiGameOver>>,
+    player: Single<(Entity, &mut Board, &mut ScoreBoard, &mut Shift), Without<GameOver>>,
     mut minos: Query<(Entity, &mut Mino)>,
 ) {
     let (player, mut board, mut score_board, mut shift) = player.into_inner();
@@ -103,7 +101,7 @@ pub fn lock_system(
         return;
     };
     if BevyGameOverService::check_lock_out(&mino, &locked) {
-        commands.entity(player).insert(CuiGameOver);
+        commands.entity(player).insert(GameOver);
     }
     let (cleared, scored) = BevyPlacementService::clear(locked, *score_board, spin);
     board.set_if_neq(cleared);
@@ -143,10 +141,10 @@ pub fn refill_system(mut commands: Commands, minos: Query<&Mino>) {
     }
 }
 
-/// 操作中のミノを置けなければ、`CuiGameOver` を付ける。
+/// 操作中のミノを置けなければ、`GameOver` を付ける。
 pub fn game_over_system(
     mut commands: Commands,
-    player: Single<(Entity, &Board), Without<CuiGameOver>>,
+    player: Single<(Entity, &Board), Without<GameOver>>,
     minos: Query<&Mino>,
 ) {
     let (entity, board) = *player;
@@ -155,6 +153,6 @@ pub fn game_over_system(
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
         && BevyGameOverService::check_block_out(mino, board)
     {
-        commands.entity(entity).insert(CuiGameOver);
+        commands.entity(entity).insert(GameOver);
     }
 }

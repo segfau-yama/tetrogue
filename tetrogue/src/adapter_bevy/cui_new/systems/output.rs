@@ -1,7 +1,7 @@
 use crate::adapter_bevy::core::models::board::Board;
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoState};
 use crate::adapter_bevy::cui_new::config::BoardConfig;
-use crate::adapter_bevy::cui_new::models::{CuiGameOver, Display};
+use crate::adapter_bevy::cui_new::models::{Display, GameOver};
 use bevy::prelude::*;
 use std::collections::BTreeMap;
 use std::io::{Write, stdout};
@@ -80,7 +80,7 @@ pub(in crate::adapter_bevy::cui_new) fn changed(last: &mut Option<String>, text:
 pub fn output_system(
     mut last: Local<Option<String>>,
     config: Res<BoardConfig>,
-    game: Single<(&Board, Has<CuiGameOver>)>,
+    game: Single<(&Board, Has<GameOver>)>,
     minos: Query<(&Mino, &Display)>,
 ) -> Result {
     let (board, game_over) = *game;
