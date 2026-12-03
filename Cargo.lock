@@ -4689,6 +4689,8 @@ name = "tetrogue"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "num-complex",
+ "rand 0.9.4",
  "tetris_core",
 ]
 

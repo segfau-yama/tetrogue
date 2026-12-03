@@ -624,3 +624,23 @@ tetrogue/             新しいゲーム本体。依存: tetris_core、bevy
 - サブエージェント `architecture-reviewer`(`.claude/agents/architecture-reviewer.md`)が、段階ごとの差分をレビューする。
 - 監視の基準は、この文書の3章と9章。複雑化していれば、破壊的変更でも提案する。
 - 監視役は提案だけを行い、実装しない。採用するかはユーザーが決める。
+
+### 段階2の実装(`game/core`: 古典ルール)
+
+`tetrogue/src/game/core/` に、`tetris_core` の trait を古典ルールで実装した(models と services だけ。system・Plugin・設定は段階3)。`classic` には依存しない。
+
+```text
+game/core/
+  models/    mino.rs(Mino, MinoKind, MinoState, Direction, Index), board.rs(Board), score_board.rs(ScoreBoard)
+  services/  collision.rs(CollisionRule), placement.rs(PlacementRule), spin.rs(SpinRule), game_over.rs(GameOverRule)
+             rotation/normal.rs(NormalRotation), spawn/random.rs(RandomSpawn)
+```
+
+- **古典ルール:** 回転は Normal(壁蹴りなし)。HoldService は作らない(段階5のレリックで追加する)。スピンは Mini を区別しない。ミノの順番は完全ランダム(`supply` が種類を重複ありで引く)。Next は表示しないが、`fill_next`・`next` で内部の待ち行列を保つ。ロックダウンなし(出現時に回数 0・猶予 0 なので、接地すれば `PlacementService::lock` で固定される)。ライン消去は全部埋まった行だけ。
+- **データで持つ値:**
+  - ロックダウン: `MinoState::Move { count, timer, lock_time, last_rotation }`。`lock_time` は `reset_lock_down` が `timer` に戻す猶予の長さ。出現時の値は `Mino::new` の引数(`MinoState`)で決める。`RandomSpawn::next` は古典ルールなので 0 を入れる。カードやレリックでの値の変更は、段階3以降の system が `Mino::new` で作り直して行う。
+  - 盤面: 幅・行数・隠し行は `Board` のデータ。出現位置は `MinoKind::spawn_index(&Board)`(列は幅の中央、行は隠し行の最下段)。
+  - スコア: `ScoreBoard::default()` が戦闘開始時の初期値。得点表、レベルごとのライン数、ソフトドロップ・ハードドロップの点は定数のまま(ガイドライン準拠)。
+- **定数のまま残す値:** 得点表、`GARBAGE`(せり上がりのセルの値)、`NEXT_LEN` と `SUPPLY_LEN`(`spawn/random.rs`)、ミノの形。
+- **出現位置の注意:** `SpawnService::supply` と `next` は盤面を受け取れない。`RandomSpawn::next` は、next 状態のミノが持つ `index` をそのまま出現位置にする。`supply` が返すミノの位置は仮(原点)なので、段階3の system が `MinoKind::spawn_index` で置き直してから `next` を呼ぶ。
+- **テスト:** `tetrogue/tests/game/`(入口は `main.rs`、`Cargo.toml` の `[[test]]` で1つの統合テスト `tetrogue` にまとめる)。`src/game/` と同じフォルダ構成(`core/models/`、`core/services/`、`rotation/`、`spawn/`)で、ヘルパーは `tests/game/fixtures.rs` に置く。models と services は `World` を使わずに書く。

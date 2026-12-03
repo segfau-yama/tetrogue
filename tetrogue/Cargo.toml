@@ -2,7 +2,14 @@
 name = "tetrogue"
 version.workspace = true
 edition.workspace = true
+autotests = false
+
+[[test]]
+name = "tetrogue"
+path = "tests/game/main.rs"
 
 [dependencies]
 tetris_core.workspace = true
 bevy.workspace = true
+num-complex.workspace = true
+rand.workspace = true

@@ -1,0 +1,158 @@
+use std::time::Duration;
+use tetris_core::models::score_board::ScoreBoardModel;
+use tetrogue::game::core::models::score_board::ScoreBoard;
+
+/// 直前の消去を記録した得点板(得点 0、レベル 1、コンボなし)。
+fn recorded(lines: u32, spin: bool, perfect_clear: bool) -> ScoreBoard {
+    ScoreBoard::new(0, 0, 0, false, lines, spin, perfect_clear)
+}
+
+#[test]
+fn 初期値はすべて_0_でレベル_1() {
+    let initial = ScoreBoard::default();
+    assert_eq!(initial.score(), 0);
+    assert_eq!(initial.lines(), 0);
+    assert_eq!(initial.combo(), 0);
+    assert!(!initial.back_to_back());
+    assert_eq!(initial.last_lines(), 0);
+    assert!(!initial.spin());
+    assert!(!initial.perfect_clear());
+    assert_eq!(initial.level(), 1);
+    assert_eq!(initial, ScoreBoard::new(0, 0, 0, false, 0, false, false));
+}
+
+#[test]
+fn 戦闘ごとのリセットは初期値で置き換えて行う() {
+    let played = <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(
+        5000, 30, 4, true, 4, false, false,
+    ));
+    assert_ne!(played, ScoreBoard::default());
+    let reset = ScoreBoard::default();
+    assert_eq!(reset.score(), 0);
+    assert_eq!(reset.level(), 1);
+}
+
+#[test]
+fn new_とアクセサ() {
+    let sb = ScoreBoard::new(10, 20, 3, true, 2, true, true);
+    assert_eq!(sb.score(), 10);
+    assert_eq!(sb.lines(), 20);
+    assert_eq!(sb.combo(), 3);
+    assert!(sb.back_to_back());
+    assert_eq!(sb.last_lines(), 2);
+    assert!(sb.spin());
+    assert!(sb.perfect_clear());
+    assert_eq!(sb.level(), 3);
+}
+
+#[test]
+fn レベルは消去ライン数から求める() {
+    let level = |lines| ScoreBoard::new(0, lines, 0, false, 0, false, false).level();
+    assert_eq!(level(0), 1);
+    assert_eq!(level(9), 1);
+    assert_eq!(level(10), 2);
+    assert_eq!(level(95), 10);
+}
+
+#[test]
+fn ライン消去の点数() {
+    let score = |lines| <ScoreBoard as ScoreBoardModel>::add_clear(recorded(lines, false, false));
+    assert_eq!(score(0).score(), 0);
+    assert_eq!(score(1).score(), 100);
+    assert_eq!(score(2).score(), 300);
+    assert_eq!(score(3).score(), 500);
+    assert_eq!(score(4).score(), 800);
+    assert_eq!(score(4).lines(), 4);
+}
+
+#[test]
+fn 消去の点数はレベルをかける() {
+    let sb = ScoreBoard::new(0, 10, 0, false, 1, false, false);
+    assert_eq!(<ScoreBoard as ScoreBoardModel>::add_clear(sb).score(), 200);
+}
+
+#[test]
+fn コンボは続けた消去で加点し_消去なしで戻る() {
+    let second = <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(
+        0, 0, 1, false, 1, false, false,
+    ));
+    assert_eq!(second.combo(), 2);
+    assert_eq!(second.score(), 150);
+    let reset = <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(
+        0, 0, 3, false, 0, false, false,
+    ));
+    assert_eq!(reset.combo(), 0);
+}
+
+#[test]
+fn スピンの点数() {
+    let spin = <ScoreBoard as ScoreBoardModel>::add_clear(recorded(1, true, false));
+    assert_eq!(spin.score(), 800);
+    let no_clear = <ScoreBoard as ScoreBoardModel>::add_clear(recorded(0, true, false));
+    assert_eq!(no_clear.score(), 400);
+}
+
+#[test]
+fn back_to_back_は4ラインとスピンで続き_1_5倍になる() {
+    let first = <ScoreBoard as ScoreBoardModel>::add_clear(recorded(4, false, false));
+    assert!(first.back_to_back());
+    assert_eq!(first.score(), 800);
+    let second =
+        <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(0, 4, 1, true, 4, false, false));
+    assert_eq!(second.score(), 1200 + 50);
+    let broken =
+        <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(0, 4, 0, true, 1, false, false));
+    assert!(!broken.back_to_back());
+    let kept =
+        <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(0, 4, 0, true, 0, false, false));
+    assert!(kept.back_to_back());
+}
+
+#[test]
+fn パーフェクトクリアの加点() {
+    let single = <ScoreBoard as ScoreBoardModel>::add_clear(recorded(1, false, true));
+    assert_eq!(single.score(), 100 + 800);
+    let quad_b2b =
+        <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(0, 0, 0, true, 4, false, true));
+    assert_eq!(quad_b2b.score(), 1200 + 3200);
+}
+
+#[test]
+fn ソフトドロップとハードドロップの点数() {
+    let sb = ScoreBoard::default();
+    assert_eq!(
+        <ScoreBoard as ScoreBoardModel>::add_soft_drop(sb).score(),
+        1
+    );
+    assert_eq!(
+        <ScoreBoard as ScoreBoardModel>::add_hard_drop(sb, 7).score(),
+        14
+    );
+    assert_eq!(<ScoreBoard as ScoreBoardModel>::add_hard_drop(sb, 0), sb);
+}
+
+#[test]
+fn 加算は上限で止まる() {
+    let max = ScoreBoard::new(u64::MAX, 0, 0, false, 0, false, false);
+    assert_eq!(
+        <ScoreBoard as ScoreBoardModel>::add_soft_drop(max).score(),
+        u64::MAX
+    );
+    assert_eq!(
+        <ScoreBoard as ScoreBoardModel>::add_hard_drop(max, 10).score(),
+        u64::MAX
+    );
+}
+
+#[test]
+fn 落下間隔はレベルが上がると短くなり_上限で止まる() {
+    let interval = |lines| {
+        <ScoreBoard as ScoreBoardModel>::fall_interval(&ScoreBoard::new(
+            0, lines, 0, false, 0, false, false,
+        ))
+    };
+    assert_eq!(interval(0), Duration::from_secs(1));
+    assert!(interval(10) < interval(0));
+    assert!(interval(190) < interval(100));
+    assert_eq!(interval(190), interval(1000));
+}
