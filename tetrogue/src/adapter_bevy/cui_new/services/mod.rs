@@ -12,7 +12,6 @@ mod spin;
 mod turn;
 
 pub use cui_services::CuiServices;
-pub use gravity::fall;
+pub use gravity::{fall, is_grounded};
 pub use minos::{join, split};
-pub use rotation::{CuiRotationService, RotationRuleService};
 pub use turn::{Turn, finish_turn};

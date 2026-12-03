@@ -4,7 +4,6 @@ use super::systems::{
     hold_pressed, hold_system, output_system, quit_input_system, refill_system, rotate_system,
     setup_system, shift_system, soft_drop_system,
 };
-use crate::adapter_bevy::core::services::{BevyNormalRotationService, BevySuperRotationService};
 use bevy::prelude::*;
 use bevy::winit::{UpdateMode, WinitSettings};
 use std::time::Duration;
@@ -46,11 +45,7 @@ impl Plugin for CuiPlugin {
                     shift_system,
                     hold_system.run_if(hold_pressed),
                     // ホールドを押した更新では、ほかの操作をしない。
-                    (
-                        rotate_system::<BevyNormalRotationService>,
-                        rotate_system::<BevySuperRotationService>,
-                        hard_drop_system.run_if(hard_drop_pressed),
-                    )
+                    (rotate_system, hard_drop_system.run_if(hard_drop_pressed))
                         .chain()
                         .run_if(hold_not_pressed),
                 )

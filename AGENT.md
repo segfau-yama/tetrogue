@@ -47,8 +47,8 @@ tetrogue/src/
    ├─ cui_new/
    │  ├─ plugin.rs        CuiPlugin(設定の登録と、`CuiSet` による system の実行順)
    │  ├─ config/          board.toml, control.toml, handling.toml と、その読み込み
-   │  ├─ models/          CuiMino, CuiBoard, CuiShift, CuiRotationRule など
-   │  ├─ services/        CuiServices(トレイトの実装)、CuiRotationService、finish_turn、join / split
+   │  ├─ models/          CuiMino, CuiBoard, CuiShift など
+   │  ├─ services/        CuiServices(トレイトの実装。回転は常に SRS)、finish_turn、join / split、fall
    │  ├─ systems/
    │  │  ├─ input.rs      キー入力(左右の自動移動を含む)
    │  │  ├─ processor.rs  ゲームの進行(ソフトドロップを含む)
@@ -244,27 +244,24 @@ Next と Hold は、専用の型を持たない。`Vec<Mino>` を、状態で分
 
 | 型 | 内容 | 文字での表示 |
 | --- | --- | --- |
-| `CuiMino` | `Mino`(move 状態)を包む Component。`MinoModel` を実装する。`#[require]` で、空の `CuiHold`、初期状態の `CuiScoreBoard`・`CuiShift`・`CuiSoftDrop` も付く | なし(盤面に重ねて表示する) |
-| `CuiBoard` | `Board` を包む Component。`BoardModel` を実装する | 隠し行を除いた盤面 |
+| `CuiMino` | `Mino`(move 状態)を包む Component。`MinoModel` を実装する(ロックダウンの状態 `count`・`timer` は、この `Mino` が持つ)。`#[require]` で、空の `CuiHold`、初期状態の `CuiScoreBoard`・`CuiShift`・`CuiSoftDrop` も付く | なし(盤面に重ねて表示する) |
+| `CuiBoard` | `Board`(幅 10、見える 20 行、隠し 20 行の 10×40)を包む Component。`BoardModel` を実装する | 隠し行(`hidden_rows()`)を除いた盤面 |
 | `CuiNext` | next 状態のミノの `Vec<Mino>` を包む Component。先頭が次に出る | `preview` で、先頭から指定した数を `I O T` のように表示 |
-| `CuiHold` | hold 状態のミノの `Vec<Mino>`(0個か1個)を包む Component。ホールドできるかは、ミノの `locked` が持つ | 種類の1文字。空なら `-` |
+| `CuiHold` | hold 状態のミノの `Vec<Mino>`(0個か1個)を包む Component。ホールドできるかは、ミノの状態 `Hold { locked }` が持つ | 種類の1文字。空なら `-` |
 | `CuiScoreBoard` | `ScoreBoard` を包む Component。`ScoreBoardModel` を実装する。固定・ハードドロップ・ソフトドロップの得点を貯めるだけで、画面には出さない。`fall_interval` は使わない(落下の間隔は `gravity_seconds`) | なし |
 | `CuiGravity` | 自動落下のタイマー(Component) | なし |
 | `CuiShift` | 左右の自動移動(DAS・ARR・DCD)の状態(Component)。Bevy に依存せず、経過時間と `ShiftKeys`(左右キーの状態)から「動かす回数」を返す。`cut` で DCD を始める | なし |
-| `CuiLockDown` | 接地後の猶予(Extended Placement)の状態(Component)。Bevy に依存せず、ロックタイマー、残りの回数、最も低い行を持つ。`moved`(移動・回転)、`fell`(落下)、`tick`(時間の経過と固定の判定)、`renew`(次のミノ)で状態を変える | なし |
 | `CuiSoftDrop` | ソフトドロップのキーが押されているか(Component。`bool` を包む。初期値は false) | なし |
-| `CuiRotationRule` | 有効な回転のルール(Component)。`Normal`(壁蹴りなし)か `Super`(SRS)。どちらか1つだけが有効で、値を書き換えて切り替える。初期値は `board.toml` の `rotation_rule` で決める | なし |
 | `CuiGameOver` | ゲームオーバーを表すマーカー(Component) | なし |
-| `CuiMinoKind` / `CuiCell` | `MinoKind` / `Cell` を包む表示用の型 | 種類の1文字 / 空のマスは `.`、せり上がりのブロックは `#` |
+| `CuiMinoKind` / `CuiCell` | `MinoKind` を包む表示用の型 / 盤面のセル(`Complex<i32>` の実部。0 は `Empty`、`GARBAGE` は `Garbage`、それ以外は `MinoKind::from_id` で `Mino(kind)`)から変換する表示用の enum | 種類の1文字 / 空のマスは `.`、せり上がりのブロックは `#` |
 
 ### services
 
 - `CuiServices` は、`CollisionService`・`PlacementService`・`SpinService`・`GameOverService`・`SpawnService`・`HoldService` を Cui の型で実装する。処理は core の `BevyCollisionService`・`BevyPlacementService`・`BevySpinService`・`BevyGameOverService`・`BevySpawnService`・`BevyHoldService` に任せ、ルールを実装し直さない。`CuiMino`・`CuiBoard`・`CuiScoreBoard` も同じように、core の型に処理を任せる。
 - `SpawnService` と `HoldService` は、操作中のミノ・Next・Hold が1つの `Vec<Mino>` になっているので、`CuiServices` の `Minos` も `Vec<Mino>` にしている。Component との間は、`join`(`CuiMino`・`CuiNext`・`CuiHold` → 配列)と `split`(配列 → move・next・hold を状態で分ける。順番は保つ)で行う。
-- `CuiRotationService<S>` は、`RotationRuleService` を実装する core の型 `S` の `rotate_cw` / `rotate_ccw` / `rotate_half` を、Cui の型で使えるようにする。通常の回転(`BevyNormalRotationService`)は `RotationService` を実装しないので、`RotationRuleService` が3つの回転を揃える。
-- `RotationRuleService` は、core の回転の型と `CuiRotationRule` の値(`RULE`)を対応させる。`BevyNormalRotationService` は `Normal`、`BevySuperRotationService` は `Super`。
-- `finish_turn` は、`固定の流れ`(第4節)を続けて行い、`Turn`(盤面・得点板・ホールド・Next・次のミノ・ロックアウトしたか)を返す。順番は、`check_spin`、`lock_down` でロックダウンを確定、`lock`、`check_lock_out`、`clear`、`unlock_hold`、`fill_next`、`next`。自動落下での固定とハードドロップの両方で使う。出したミノが置けるか(`check_block_out`)は、`game_over_system` が確かめる。
-- `fall` は、自動落下の計算(先に着地まで落とす、タイマーの回数だけ落とす、接地後の猶予を進める、固定するかの判定)を行う。Bevy に依存しない。`gravity_system` が呼ぶ。
+- 回転は、`CuiServices` の `RotationService` の実装が、常に `BevySuperRotationService`(SRS)に任せる。回転のルールを切り替える仕組みも、設定もない(`BevyNormalRotationService` は使わない)。引数は、回転前のミノと盤面の順で、回転できなければ、受け取ったミノをそのまま返す。
+- `finish_turn` は、`固定の流れ`(第4節)を続けて行い、`Turn`(盤面・得点板・ホールド・Next・次のミノ・ロックアウトしたか)を返す。順番は、`check_spin`、`lock`(ロックダウンが確定していなければ `None` で、何も変えずにミノをそのまま返す)、`check_lock_out`、`clear`、`unlock_hold`、`fill_next`、`next`。確定済み(`count` が 0)のミノだけを渡す。ハードドロップは `hard_drop` が確定させたミノを、自動落下は `tick_lock_down` で確定したミノを渡す。出したミノが置けるか(`check_block_out`)は、`game_over_system` が確かめる。
+- `fall` は、自動落下の計算(先に着地まで落とす、タイマーの回数だけ落とす、接地していれば `tick_lock_down` でロックダウンを進める、`lock` が `Some` かで固定するかを判定)を行う。Bevy に依存しない。`gravity_system` が呼ぶ。`is_grounded` は、接地(1マス落とした位置が置けない)の判定で、`shift_system`・`rotate_system`・`fall` が使う。
 
 ### systems
 
@@ -272,22 +269,22 @@ system は `systems/` に置き、models や services を呼び出す。ルー�
 
 | system | 置き場所 | 動作 |
 | --- | --- | --- |
-| `setup_system` | `setup.rs` | 起動時に、1つの Entity に `CuiBoard`、`CuiMino`、`CuiNext`(`fill_next` で1巡分を補充して、1個を `next` で出す)、`CuiGravity`、`CuiLockDown`、`CuiRotationRule`(設定の値)を付ける。`CuiHold`、`CuiScoreBoard`、`CuiShift`、`CuiSoftDrop` は、`CuiMino` の `#[require]` で初期値のまま付く |
+| `setup_system` | `setup.rs` | 起動時に、1つの Entity に `CuiBoard`、`CuiMino`、`CuiNext`(`fill_next` で1巡分を補充して、1個を `next` で出す)、`CuiGravity` を付ける。`CuiHold`、`CuiScoreBoard`、`CuiShift`、`CuiSoftDrop` は、`CuiMino` の `#[require]` で初期値のまま付く |
 | `quit_input_system` | `input.rs` | 終了キーでアプリを終了する。ゲームオーバー後も使える |
-| `shift_system` | `input.rs` | 左右キーに応じて、ミノを左右に動かす(DAS・ARR・DCD)。ミノを動かす前にホールドキーが押されていれば、動かさない。ミノは1マスずつ `check_collide` を確かめて動かす。ミノが動いたときは、`CuiLockDown::moved` を呼ぶ |
+| `shift_system` | `input.rs` | 左右キーに応じて、ミノを左右に動かす(DAS・ARR・DCD)。ミノを動かす前にホールドキーが押されていれば、動かさない。ミノは1マスずつ `check_collide` を確かめて動かす。動く前に接地していて、ミノが動いたときは、`reset_lock_down` を呼ぶ |
 | `hold_system` | `input.rs` | 実行条件 `hold_pressed`(ホールドキーがこの更新で押された)のときだけ、`join` した配列に `CuiServices::hold` を呼ぶ。ホールドが行われたとき(配列が変わったとき)だけ、`next` で次のミノを出して(ホールドが空だったとき)`split` し、書き戻して `CuiShift::cut` を呼ぶ |
-| `rotate_system<S>` | `input.rs` | `CuiRotationRule` が `S::RULE` の Entity だけを、`CuiRotationService<S>` で回す。反時計回り、時計回り、180度回転の順に、押された操作だけを行う。置けるかは確かめない。ミノが変わったときは、`CuiLockDown::moved` を呼ぶ |
+| `rotate_system` | `input.rs` | `CuiServices` の `RotationService`(SRS)で回す。反時計回り、時計回り、180度回転の順に、押された操作だけを行う。置けるかは `RotationService` が確かめる。回る前に接地していて、ミノが変わったときは、`reset_lock_down` を呼ぶ |
 | `hard_drop_system` | `input.rs` | 実行条件 `hard_drop_pressed`(ハードドロップキーがこの更新で押された)のときだけ、`CuiServices::hard_drop`(落ちたセルごとに2点)で落として `finish_turn` を呼び、`CuiShift::cut` を呼ぶ |
 | `soft_drop_system` | `input.rs` | ソフトドロップのキーが押されているかを、`CuiSoftDrop` に書く |
-| `gravity_system` | `processor.rs` | 一定時間ごとに落とす。`CuiSoftDrop` が真の間は、間隔が短くなる。落とせなければ、その更新の残りは落とさない。落としたあとに接地していれば、実時間でロックタイマーを進め、満了したら `finish_turn` を呼び、`CuiShift::cut` を呼ぶ(書き戻しは、`hold_system`・`hard_drop_system` と同じ `turn.rs` の関数。`CuiLockDown` も新しく始める)。`CuiSoftDrop` が真の間に落ちたセルごとに、`add_soft_drop` で1点を足す |
+| `gravity_system` | `processor.rs` | 一定時間ごとに落とす。`CuiSoftDrop` が真の間は、間隔が短くなる。落とせなければ、その更新の残りは落とさない。落としたあとに接地していれば、実時間で `tick_lock_down` を呼び、`lock` が `Some`(タイマーが満了したか、`count` が 0)なら `finish_turn` を呼び、`CuiShift::cut` を呼ぶ(書き戻しは、`hold_system`・`hard_drop_system` と同じ `turn.rs` の関数)。接地していなければ、タイマーを進めず、固定もしない。`CuiSoftDrop` が真の間に落ちたセルごとに、`add_soft_drop` で1点を足す |
 | `game_over_system` | `processor.rs` | 操作中のミノが `check_block_out` なら(ブロックアウト)、`CuiGameOver` を付ける。それ以降は、入力も自動落下も止まる。ロックアウト(`finish_turn` が `locked_out` を返したとき)は、固定した system が `turn.rs` の関数で `CuiGameOver` を付ける |
 | `refill_system` | `processor.rs` | Next が `NEXT_LEN`(7)個未満なら、`fill_next` で1巡分を補充する |
-| `output_system` | `output.rs` | 表示する内容が変わったときだけ、画面全体を表示し直す。表示する文字列は `screen` で作る |
+| `output_system` | `output.rs` | 表示する内容が変わったときだけ、画面全体を表示し直す。表示する文字列は `screen` で作る。接地中は、ロックダウンのタイマーで `CuiMino` が毎フレーム変わるので、前に出力した文字列と同じなら出力し直さない(`changed`) |
 
 `quit_input_system` 以外は、`CuiPlugin` で次の順に実行する。
 
 ```text
-game_over → shift → hold → [rotate<Normal> → rotate<Super> → hard_drop] → game_over → soft_drop → gravity → game_over → refill → output
+game_over → shift → hold → [rotate → hard_drop] → game_over → soft_drop → gravity → game_over → refill → output
 ```
 
 `[...]` は、順番を保った1つのグループで、`hold_not_pressed`(ホールドキーがこの更新で押されていない)を実行条件にする。`hold` は `hold_pressed`、`hard_drop` は `hard_drop_pressed` も実行条件にする(`hard_drop` は `hold_not_pressed` と両方を満たしたときだけ実行する)。条件を満たさない system は飛ばし、順番は変わらない。
@@ -297,7 +294,7 @@ game_over → shift → hold → [rotate<Normal> → rotate<Super> → hard_drop
 | `CuiSet` | system |
 | --- | --- |
 | `SpawnCheck` | `game_over` |
-| `Operate` | `shift → hold → [rotate<Normal> → rotate<Super> → hard_drop]` |
+| `Operate` | `shift → hold → [rotate → hard_drop]` |
 | `OperateCheck` | `game_over` |
 | `Fall` | `soft_drop → gravity` |
 | `FallCheck` | `game_over` |
@@ -313,7 +310,7 @@ game_over → shift → hold → [rotate<Normal> → rotate<Super> → hard_drop
 - ホールドキーを押したフレームでは、ほかの操作をしない。
 - 左右移動以外(回転、ホールド、ハードドロップ)は、キーを押した瞬間に1回だけ行う。長押しでは繰り返さない。
 - `hold_system`、`rotate_system`、`hard_drop_system` の順に処理する。`hold_system` には `hold_pressed`、ハードドロップには `hard_drop_pressed` を付ける。回転とハードドロップには `hold_not_pressed` も付けるので、ホールドを押したフレームは、ホールドだけを行う。
-- 回転は、`CuiRotationRule` が `S::RULE` の Entity を、`CuiRotationService<S>` で回す。`rotate_system` は、置けるかの確認をしない。
+- 回転は、常に SRS で行う。置けるかは `RotationService` が確かめ、回転できなければミノは変わらない。
 - ハードドロップは、回転した後のミノを落として固定する。
 - 次のミノが出たとき(ホールド、ハードドロップ、自動落下での固定)に、`CuiShift::cut` を呼ぶ。
 
@@ -332,35 +329,36 @@ game_over → shift → hold → [rotate<Normal> → rotate<Super> → hard_drop
 `soft_drop_system` がキーの状態を `CuiSoftDrop` に書き、`gravity_system` がそれを読んで落とす。キーを押した瞬間の1マスの移動はない。
 
 - `sdf` は、`CuiSoftDrop` が真の間(キーを押している間)の落下の速さの倍率。落下の間隔は `gravity_seconds / sdf` になる。
-- `sdf = 0` のときは、押している間は着地するまで一気に落ちる(固定はしない)。固定は、ロックタイマーが満了したときに行う。
-- 1回の更新で複数マス落ちることがある。落とせなくなったら、その更新の残りの落下は処理しない。固定は、ロックタイマーが満了したときに行う(下の「ロックダウン」)。
-- ロックタイマーは実時間で進むので、`sdf` を大きくしても、接地後の猶予は変わらない。
+- `sdf = 0` のときは、押している間は着地するまで一気に落ちる(固定はしない)。固定は、ロックダウンのタイマーが満了したときに行う。
+- 1回の更新で複数マス落ちることがある。落とせなくなったら、その更新の残りの落下は処理しない。固定は、ロックダウンのタイマーが満了したときに行う(下の「ロックダウン」)。
+- ロックダウンのタイマーは実時間で進むので、`sdf` を大きくしても、接地後の猶予は変わらない。
 
 #### ロックダウン
 
-接地後の猶予は、Tetris Guideline の Extended Placement で、`CuiLockDown` が状態を持つ。
+ロックダウンの規則と状態は、core の `Mino`(`MinoState::Move { count, timer, .. }`)が持つ(第4節の `MinoModel`)。cui_new には、独自の状態も設定もない。adapter が、接地の判定と、`MinoModel` の呼び出しを行う。
 
-- 接地(1マス下げた位置が置けない)すると、ロックタイマーが始まる。`lock_delay_ms` が過ぎたら固定する。
-- 接地中に、プレイヤーの移動・回転が成功して、動いたあとも接地していれば、タイマーを 0 に戻し、残りの回数を1減らす。残りが 0 なら戻さない(`lock_reset_limit` が上限)。
-- 動いたあとに接地していなければ、タイマーを止める(回数は減らさない)。接地していなかったミノが動いて接地したときは、タイマーを 0 から始める(回数は減らさない)。
-- ミノが、これまでに到達した最も低い行より下に落ちたとき(重力・ソフトドロップ)は、残りの回数を上限に戻す。回転の壁蹴りで上がっても、最も低い行は変わらない。
-- ハードドロップは、猶予なしで固定する。
-- 接地の判定と猶予の時間・回数は `CuiLockDown` が持つ。`Mino::count`(やり直しの残り回数)は使わず、固定するときに `finish_turn` が `lock_down` で 0 にして、`lock` できるようにする。
-- 次のミノが出たとき(ホールドも含む)は、`renew` で新しく始める。
+- 接地の判定は、`is_grounded`(`check_collide(&fall(mino), &board)`)。
+- `gravity_system`(`fall`)が、落としたあとに接地していれば、毎フレーム `tick_lock_down(mino, time.delta())` を呼ぶ。タイマー(0.5 秒)が 0 になると `count` が 0 になり、`lock` が `Some` を返すので、`finish_turn` で固定する。固定するかは `lock` の `Some` / `None` で決める。接地していなければ、`tick_lock_down` も `lock` も呼ばない(`count` が 0 でも、空中のミノは固定しない)。
+- `shift_system`・`rotate_system` は、動く前に接地していて、移動・回転が成功したときに、`reset_lock_down`(`count` を 1 減らし、タイマーを 0.5 秒に戻す)を呼ぶ。動く前に空中だったときと、置けなくて動けなかったときは、呼ばない。`count` は 16 から始まるので、15回やり直しても固定されず、16回目のやり直しで 0 になり、その更新の `gravity_system` で固定される。
+- ミノが、これまでより低い行に落ちても、`count` は戻らない(core にその規則はない)。
+- ハードドロップは、`hard_drop` が `lock_down` で `count` を 0 にしたミノを返すので、すぐに固定される。
+- 次のミノが出たとき(ホールドも含む)は、core が `count` と `timer` を初期値(16、0.5 秒)で出す。
+- 接地の時間と回数は、core の固定値(`LOCK_DOWN_TIME`、`LOCK_DOWN_COUNT`)で、設定では変えられない。
 - `cui_old` には猶予がない。
 
 ### 設定
 
 `board.toml`、`control.toml`、`handling.toml` の内容は、ビルド時に埋め込む。変更したら再ビルドする。`control.toml` のキーは、`bevy::input::keyboard::KeyCode` の名前で書く。
 
-`board.toml`(`BoardConfig`)の `rotation_rule` は、回転のルールの初期値で、`Normal`(壁蹴りなし)か `Super`(SRS)を書く。初期値は `Normal`。`setup_system` が、この値を `CuiRotationRule` として Entity に付ける。
-
-`board.toml` の接地後の猶予の項目。
+`board.toml`(`BoardConfig`)の項目。盤面は、core の出現位置(行 19)に合わせて、隠し行を 20 行にする(見える 20 行と合わせて 10×40)。回転は、設定ではなく、常に SRS。
 
 | 項目 | 初期値 | 内容 |
 | --- | --- | --- |
-| `lock_delay_ms` | 500 | 接地してから固定するまでの時間(ミリ秒、60000以下)。0 なら猶予なし |
-| `lock_reset_limit` | 15 | 接地中に、移動や回転でタイマーを戻せる回数。0 なら戻せない |
+| `width` | 10 | 盤面の幅(4以上) |
+| `visible_rows` | 20 | 表示する行数 |
+| `hidden_rows` | 20 | 表示しない行数 |
+| `next_visible_count` | 5 | 表示する Next の数(7以下) |
+| `gravity_seconds` | 1.0 | 1マス落ちるまでの秒数 |
 
 `handling.toml`(`HandlingConfig`)の項目。時間の単位はミリ秒。
 
@@ -395,7 +393,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 - core のテストは `tetrogue/tests/adapter_bevy/core/` に置く。`src/adapter_bevy/core/` と同じフォルダ構成にする(例: `src/.../models/mino.rs` → `tests/adapter_bevy/core/models/mino.rs`)。入口は `tests/adapter_bevy/main.rs` で、cargo が1つの統合テストとして実行する。新しいファイルは、そのフォルダの `mod.rs` に追加する。複数のファイルで使うヘルパーだけを `tests/adapter_bevy/fixtures.rs` に置く。
 - テストは、公開されたもの(`tetrogue::tetris_core`、`tetrogue::adapter_bevy`)だけで書く。そのために、クレートは `src/lib.rs` を持ち、`tetris_core` と `adapter_bevy` を公開する。`main.rs` は `tetrogue::...` を使う。
 - core のテストの内訳: models(mino、board、score_board)、services(collision、placement、rotation(通常と SRS の両方)、spawn、hold、spin、game_over)。
-- `cui_new/tests/`、`gui/tests/`、`cui_old/tests/` は、各 adapter の `mod.rs` の `#[cfg(test)] mod tests;` から読み込むので、`src/` に置いたままにする。`cui_new/tests/` には、config、models、services、input(shift・quit・soft_drop)、lock_down、hold、rotate、hard_drop、processor、output、setup、shift、plugin(プラグイン全体の流れと実行条件)のテストを書く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
+- `cui_new/tests/`、`gui/tests/`、`cui_old/tests/` は、各 adapter の `mod.rs` の `#[cfg(test)] mod tests;` から読み込むので、`src/` に置いたままにする。`cui_new/tests/` には、config、models、services、input(shift・quit・soft_drop)、hold、rotate、hard_drop、processor、output、setup、shift、plugin(プラグイン全体の流れと実行条件)のテストを書く。ロックダウンのテストは、`input`(接地中の移動で `reset_lock_down`)、`rotate`(接地中の回転で `reset_lock_down`)、`processor`(接地中の `tick_lock_down` と、`lock` での固定)、`plugin`(15回のやり直しと16回目の固定、タイマー満了での固定)に置く。複数のテストファイルで使うヘルパーだけを `fixtures.rs` に置く。
 - `cui_old/tests/` は、編集せずに残す。`cargo test` で実行される。`cui_old/legacy/` は、旧 core と旧トレイトの写しで、新しい core の設計に追従しない。
 - models と services は、Bevy の `World` を使わずにテストする。
 - system は、ウィンドウを開かず、`World` と `Schedule` でテストする。
@@ -405,7 +403,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 以下は、まだ実装していない要件。実装するときに設計し、この文書に追記する。
 
 - **GUI:** core の型を包み、CUI と同じようにゲームの状態を変更せずに表示する。
-- **services の委譲を減らす(GUI を作るときに再検討する):** `CuiServices` の `placement.rs`・`spawn.rs`・`hold.rs` は、`BevyPlacementService`・`BevySpawnService`・`BevyHoldService` への委譲だけを書いていて、GUI にも同じ委譲が必要になる。回転の委譲は、`CuiRotationService<S>` の1つで済む。GUI が同じ委譲になるか、別の型や処理が必要かを確かめてから決める。
+- **services の委譲を減らす(GUI を作るときに再検討する):** `CuiServices` の `placement.rs`・`spawn.rs`・`hold.rs` は、`BevyPlacementService`・`BevySpawnService`・`BevyHoldService` への委譲だけを書いていて、GUI にも同じ委譲が必要になる。回転の委譲(`CuiServices` の `RotationService`)も、同じ形になる。GUI が同じ委譲になるか、別の型や処理が必要かを確かめてから決める。
   - サブトレイトのデフォルトメソッドでは、`tetris_core` のトレイトの必須メソッドを実装できない。
   - 実現できる方法は、型の対応だけを宣言するトレイト(例: `BevyTypes`)を作り、`impl<T: BevyTypes + …> HoldService for T` の一括実装(blanket impl)に共通実装を置くこと。包む型ごとに `Borrow` と `From`(core の型への変換)が必要になる。コンパイルとテストが通ることは確認済み。
   - 一括実装にすると、同じトレイトを個別の型に直接実装できなくなる。

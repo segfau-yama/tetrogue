@@ -1,11 +1,12 @@
 use super::hold::CuiHold;
-use super::shift::CuiShift;
 use super::score_board::CuiScoreBoard;
+use super::shift::CuiShift;
 use super::soft_drop::CuiSoftDrop;
 use crate::adapter_bevy::core::models::mino::{Mino, MinoKind};
 use crate::tetris_core::models::mino::MinoModel;
 use bevy::prelude::{Component, Deref};
 use std::fmt;
+use std::time::Duration;
 
 /// 文字で表示できるミノの種類。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,5 +72,9 @@ impl MinoModel for CuiMino {
 
     fn reset_lock_down(mino: CuiMino) -> CuiMino {
         Self(Mino::reset_lock_down(mino.0))
+    }
+
+    fn tick_lock_down(mino: CuiMino, delta: Duration) -> CuiMino {
+        Self(Mino::tick_lock_down(mino.0, delta))
     }
 }

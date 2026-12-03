@@ -16,7 +16,7 @@ pub(in crate::adapter_bevy::cui_new) fn screen(
     next_visible_count: usize,
     game_over: bool,
 ) -> String {
-    let frame = format!("+{}+", "-".repeat(board.0.width * 2 + 1));
+    let frame = format!("+{}+", "-".repeat(board.width() * 2 + 1));
     // 固定できるように、ロックダウンを確定させたミノを重ねる。
     let rows = CuiServices::lock(&CuiMino::lock_down(*mino), board.clone())
         .unwrap_or_else(|| board.clone())
@@ -31,8 +31,19 @@ pub(in crate::adapter_bevy::cui_new) fn screen(
     )
 }
 
+/// `text` が、前に出力した画面 `last` と違うときだけ、`last` を `text` に更新して真を返す。
+/// 接地中は、ロックダウンのタイマーで `CuiMino` が毎フレーム変わるが、画面は変わらないので、出力し直さない。
+pub(in crate::adapter_bevy::cui_new) fn changed(last: &mut Option<String>, text: &str) -> bool {
+    if last.as_deref() == Some(text) {
+        return false;
+    }
+    *last = Some(text.to_owned());
+    true
+}
+
 /// 表示する内容が変わったときだけ、ターミナルに画面を出力する。
 pub fn output_system(
+    mut last: Local<Option<String>>,
     config: Res<BoardConfig>,
     game: Single<
         (&CuiBoard, &CuiMino, &CuiNext, &CuiHold, Has<CuiGameOver>),
@@ -54,6 +65,9 @@ pub fn output_system(
         config.next_visible_count,
         game_over,
     );
+    if !changed(&mut last, &text) {
+        return Ok(());
+    }
     stdout()
         .lock()
         .write_all(format!("\x1b[2J\x1b[H{text}").as_bytes())?;

@@ -1,7 +1,6 @@
 use super::CuiServices;
 use super::minos::{join, split};
 use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiHold, CuiMino, CuiNext, CuiScoreBoard};
-use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::services::game_over::GameOverService;
 use crate::tetris_core::services::hold::HoldService;
 use crate::tetris_core::services::placement::PlacementService;
@@ -22,7 +21,8 @@ pub struct Turn {
 
 /// 操作中のミノを固定し、次のミノを出すまでを続けて行う。
 /// 順番は、スピンの判定、固定、ロックアウトの判定、ライン消去、ホールドの解除、Next の補充、次のミノの出現。
-/// 固定は、ロックダウンを確定させた(`lock_down`)ミノで行う。
+/// 固定は `PlacementService::lock` に任せ、ロックダウンが確定していない(回数が 0 でない)ミノは固定しない。そのときは何も変えない。
+/// ハードドロップのミノは、`hard_drop` が確定させて返す。重力のミノは、`tick_lock_down` で時間が満了すると確定する。
 /// `mino` が置ける位置にあるときだけ呼ぶ。出したミノが置けるか(ブロックアウト)は確かめない。
 pub fn finish_turn(
     board: CuiBoard,
@@ -32,8 +32,7 @@ pub fn finish_turn(
     mino: &CuiMino,
 ) -> Turn {
     let spin = CuiServices::check_spin(mino, &board);
-    let confirmed = CuiMino::lock_down(*mino);
-    let Some(locked) = CuiServices::lock(&confirmed, board.clone()) else {
+    let Some(locked) = CuiServices::lock(mino, board.clone()) else {
         return Turn {
             board,
             score_board,
@@ -43,7 +42,7 @@ pub fn finish_turn(
             locked_out: false,
         };
     };
-    let locked_out = CuiServices::check_lock_out(&confirmed, &locked);
+    let locked_out = CuiServices::check_lock_out(mino, &locked);
     let (board, score_board) = CuiServices::clear(locked, score_board, spin);
     let minos = CuiServices::next(CuiServices::fill_next(CuiServices::unlock_hold(join(
         None, &next, &hold,
@@ -55,7 +54,7 @@ pub fn finish_turn(
         hold,
         next,
         // 次のミノがなければ、固定したミノを残し、`game_over_system` に任せる。
-        mino: spawned.unwrap_or(confirmed),
+        mino: spawned.unwrap_or(*mino),
         locked_out,
     }
 }

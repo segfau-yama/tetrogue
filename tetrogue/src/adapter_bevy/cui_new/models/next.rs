@@ -18,7 +18,7 @@ impl CuiNext {
         self.0
             .iter()
             .take(count)
-            .map(|mino| CuiMinoKind(mino.kind).to_string())
+            .map(|mino| CuiMinoKind(mino.kind()).to_string())
             .collect::<Vec<_>>()
             .join(" ")
     }

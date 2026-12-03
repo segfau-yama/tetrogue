@@ -1,7 +1,7 @@
+use super::fixtures::{facing, mino_at};
 use super::fixtures::{held, next};
-use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::complex::Complex;
-use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
+use crate::adapter_bevy::core::models::board::{Board, GARBAGE};
+use crate::adapter_bevy::core::models::mino::{Direction, Mino, MinoKind};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::cui_new::models::{
     CuiBoard, CuiCell, CuiHold, CuiMino, CuiMinoKind, CuiNext, CuiScoreBoard,
@@ -9,12 +9,11 @@ use crate::adapter_bevy::cui_new::models::{
 use crate::tetris_core::models::board::BoardModel;
 use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::models::score_board::ScoreBoardModel;
+use num_complex::Complex;
+use std::time::Duration;
 
 fn mino() -> Mino {
-    Mino {
-        direction: Direction::East,
-        ..Mino::new(MinoKind::T, Index { i: 3, j: 4 })
-    }
+    facing(MinoKind::T, 3, 4, Direction::East)
 }
 
 #[test]
@@ -25,15 +24,30 @@ fn mino_kind_is_one_letter() {
 
 #[test]
 fn cell_is_dot_or_kind_letter() {
-    assert_eq!(CuiCell(Cell::Empty).to_string(), ".");
-    assert_eq!(CuiCell(Cell::Mino(MinoKind::S)).to_string(), "S");
-    assert_eq!(CuiCell(Cell::Garbage).to_string(), "#");
+    assert_eq!(CuiCell::Empty.to_string(), ".");
+    assert_eq!(CuiCell::Mino(MinoKind::S).to_string(), "S");
+    assert_eq!(CuiCell::Garbage.to_string(), "#");
+}
+
+#[test]
+fn cell_is_converted_from_board_cell() {
+    assert_eq!(CuiCell::from(Complex::new(0, 0)), CuiCell::Empty);
+    assert_eq!(CuiCell::from(Complex::new(GARBAGE, 0)), CuiCell::Garbage);
+    for kind in MinoKind::ALL {
+        assert_eq!(
+            CuiCell::from(Complex::new(kind.id(), 0)),
+            CuiCell::Mino(kind)
+        );
+    }
 }
 
 #[test]
 fn mino_operations_match_core() {
     let m = mino();
-    assert_eq!(CuiMino::left_shift(CuiMino(m)), CuiMino(Mino::left_shift(m)));
+    assert_eq!(
+        CuiMino::left_shift(CuiMino(m)),
+        CuiMino(Mino::left_shift(m))
+    );
     assert_eq!(
         CuiMino::right_shift(CuiMino(m)),
         CuiMino(Mino::right_shift(m))
@@ -50,20 +64,25 @@ fn mino_operations_match_core() {
         CuiMino::reset_lock_down(CuiMino(m)),
         CuiMino(Mino::reset_lock_down(m))
     );
+    let delta = Duration::from_millis(100);
+    assert_eq!(
+        CuiMino::tick_lock_down(CuiMino(m), delta),
+        CuiMino(Mino::tick_lock_down(m, delta))
+    );
+}
+
+fn rows(rows: &[&[Complex<i32>]]) -> Vec<Vec<Complex<i32>>> {
+    rows.iter().map(|line| line.to_vec()).collect()
+}
+
+fn real(id: i32) -> Complex<i32> {
+    Complex::new(id, 0)
 }
 
 #[test]
 fn board_display_skips_hidden_rows() {
-    let board = Board {
-        cells: vec![
-            vec![cell(Cell::Mino(MinoKind::I)); 3],
-            vec![cell(Cell::Empty), cell(Cell::Empty), cell(Cell::Mino(MinoKind::T))],
-            vec![cell(Cell::Mino(MinoKind::L)), cell(Cell::Garbage), cell(Cell::Empty)],
-        ],
-        width: 3,
-        hidden_rows: 1,
-        ..Board::new(3, 2, 1)
-    };
+    let (e, i, t, l) = (real(0), real(1), real(3), real(7));
+    let board = Board::from_rows(rows(&[&[i, i, i], &[e, e, t], &[l, real(GARBAGE), e]]), 1);
     assert_eq!(CuiBoard(board).to_string(), ". . T\nL # .");
 }
 
@@ -75,15 +94,7 @@ fn board_display_without_hidden_rows() {
 
 #[test]
 fn board_operations_match_core() {
-    let board = Board {
-        cells: vec![
-            vec![cell(Cell::Empty), cell(Cell::Mino(MinoKind::O))],
-            vec![cell(Cell::Mino(MinoKind::I)); 2],
-        ],
-        width: 2,
-        hidden_rows: 0,
-        ..Board::new(2, 2, 0)
-    };
+    let board = Board::from_rows(rows(&[&[real(0), real(2)], &[real(1), real(1)]]), 0);
     assert_eq!(
         CuiBoard::clear_line(CuiBoard(board.clone())),
         CuiBoard(Board::clear_line(board.clone()))
@@ -96,18 +107,21 @@ fn board_operations_match_core() {
         CuiBoard::check_perfect_clear(&CuiBoard(board.clone())),
         Board::check_perfect_clear(&board)
     );
-    // せり上がりは乱数で穴の位置が決まるので、行数と上端を超えたかだけを比べる。
+    // せり上がりは乱数で穴の位置が決まるので、行数と、最下段のブロックの数だけを比べる。
     let raised = CuiBoard::add_line(CuiBoard(board.clone()));
-    assert_eq!(raised.0.cells.len(), board.cells.len());
-    assert_eq!(raised.0.overflowed, Board::add_line(board).overflowed);
+    assert_eq!(raised.rows().len(), board.rows().len());
+    assert_eq!(
+        raised.rows()[1]
+            .iter()
+            .filter(|cell| cell.re == GARBAGE)
+            .count(),
+        1
+    );
 }
 
 #[test]
 fn score_board_operations_match_core() {
-    let score_board = ScoreBoard {
-        last_lines: 2,
-        ..ScoreBoard::default()
-    };
+    let score_board = ScoreBoard::new(0, 0, 0, false, 2, false, false);
     let cui = CuiScoreBoard(score_board);
     assert_eq!(
         CuiScoreBoard::add_clear(cui),
@@ -155,20 +169,17 @@ fn wrappers_convert_from_and_deref_to_core_types() {
     let wrapped = CuiBoard::from(board.clone());
     assert_eq!(wrapped.0, board);
     // 参照は、core の型の参照としてそのまま渡せる。
-    let width = |board: &Board| board.width;
+    let width = |board: &Board| board.width();
     assert_eq!(width(&wrapped), 4);
 
     let wrapped = CuiMino::from(mino());
     assert_eq!(wrapped.0, mino());
-    let kind = |mino: &Mino| mino.kind;
+    assert_eq!(wrapped.index(), mino_at(MinoKind::T, 3, 4).index());
+    let kind = |mino: &Mino| mino.kind();
     assert_eq!(kind(&wrapped), MinoKind::T);
 
     let queue = next(&[MinoKind::I]);
     assert_eq!(CuiNext::from(queue.clone()).0, queue);
     let hold = vec![held(MinoKind::L, false)];
     assert_eq!(CuiHold::from(hold.clone()).0, hold);
-}
-
-fn cell(cell: Cell) -> Complex {
-    Complex::from(cell)
 }

@@ -1,18 +1,19 @@
 use super::fixtures::{
-    changes, lock_down, mino_after, next_frame, press, release, run, set_lock_down, setup, shift,
-    state, t_at,
+    BOTTOM, changes, lock_down, mino_after, next_frame, press, release, run, setup, shift, state,
+    t_at, with_block, with_lock_down,
 };
-use crate::adapter_bevy::core::models::board::Cell;
-use crate::adapter_bevy::core::models::complex::Complex;
-use crate::adapter_bevy::core::models::mino::MinoKind;
+use crate::adapter_bevy::core::models::mino::{
+    Index, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind,
+};
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
-use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiLockDown, CuiShift, CuiSoftDrop};
+use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiShift, CuiSoftDrop};
 use crate::adapter_bevy::cui_new::systems::*;
 use bevy::app::AppExit;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
+use std::time::Duration;
 
 #[test]
 fn shift_moves_one_cell_on_press() {
@@ -193,63 +194,70 @@ fn soft_drop_system_does_not_change_when_unchanged() {
     assert!(!world.resource::<SoftDropChanged>().0);
 }
 
-/// 接地してタイマーが始まった状態の `CuiLockDown`(最も低い行 `row`、上限 15)。
-fn started(row: i32) -> CuiLockDown {
-    CuiLockDown::new(row, 15).moved(true)
+/// 接地中で、カウントダウンが進んだ状態の、最下段の1つ上の行の T。
+fn grounded_t(i: i32, j: i32) -> Mino {
+    with_lock_down(t_at(i, j), 10, Duration::from_millis(200))
 }
 
 #[test]
-fn shift_on_ground_updates_lock_down() {
-    let (mut world, mut schedule) = setup(t_at(20, 3), vec![], false);
-    set_lock_down(&mut world, started(21));
+fn shift_on_ground_resets_lock_down() {
+    let (mut world, mut schedule) = setup(grounded_t(BOTTOM - 1, 3), vec![], false);
     press(&mut world, &[KeyCode::KeyD]);
     schedule.run(&mut world);
-    assert_eq!(state(&mut world).1.0, t_at(20, 4));
-    // タイマーが戻り、残りが1つ減る。
-    assert_eq!(lock_down(&mut world), started(21).moved(true));
+    assert_eq!(state(&mut world).1.index(), t_at(BOTTOM - 1, 4).index());
+    // タイマーが戻り、回数が 1 減る。
+    assert_eq!(lock_down(&mut world), (9, LOCK_DOWN_TIME));
 }
 
 #[test]
-fn shift_leaving_ground_stops_lock_timer() {
+fn shift_leaving_ground_resets_lock_down() {
     // 最下段の左端の1マスだけを埋める。T は、その上で接地している。
-    let (mut world, mut schedule) = setup(t_at(19, 0), vec![], false);
+    let (mut world, mut schedule) = setup(grounded_t(BOTTOM - 2, 0), vec![], false);
+    let board = world.query::<&CuiBoard>().single(&world).unwrap().0.clone();
     world
         .query::<&mut CuiBoard>()
         .single_mut(&mut world)
         .unwrap()
-        .0
-        .cells[21][0] = Complex::from(Cell::Mino(MinoKind::Z));
-    set_lock_down(&mut world, started(20));
+        .0 = with_block(&board, Index { i: BOTTOM, j: 0 }, MinoKind::Z);
     press(&mut world, &[KeyCode::KeyD]);
     schedule.run(&mut world);
-    // 右に動くと、下が空いて接地しなくなる。回数は減らない。
-    assert_eq!(state(&mut world).1.0, t_at(19, 1));
-    assert_eq!(lock_down(&mut world), CuiLockDown::new(20, 15));
+    // 右に動くと、下が空いて接地しなくなる。接地中の移動だったので、やり直しを1回使う。
+    assert_eq!(state(&mut world).1.index(), t_at(BOTTOM - 2, 1).index());
+    assert_eq!(lock_down(&mut world), (9, LOCK_DOWN_TIME));
 }
 
 #[test]
-fn shift_in_air_does_not_start_lock_timer() {
-    let (mut world, mut schedule) = setup(t_at(5, 3), vec![], false);
-    let before = lock_down(&mut world);
+fn shift_in_air_does_not_change_lock_down() {
+    let in_air = with_lock_down(t_at(5, 3), 10, Duration::from_millis(200));
+    let (mut world, mut schedule) = setup(in_air, vec![], false);
     press(&mut world, &[KeyCode::KeyD]);
     schedule.run(&mut world);
-    assert_eq!(state(&mut world).1.0, t_at(5, 4));
-    assert_eq!(lock_down(&mut world), before);
-    // 接地中のタイマーは、空中に動くと止まる(回数は減らない)。
-    set_lock_down(&mut world, started(6));
-    next_frame(&mut world);
-    release(&mut world, &[KeyCode::KeyD]);
-    press(&mut world, &[KeyCode::KeyD]);
+    assert_eq!(state(&mut world).1.index(), t_at(5, 4).index());
+    assert_eq!(lock_down(&mut world), (10, Duration::from_millis(200)));
+}
+
+#[test]
+fn shift_onto_ground_does_not_reset_lock_down() {
+    // 左端の1マスだけ段になっている。空中の T が右から、段の上に動いて接地する。
+    let (mut world, mut schedule) = setup(t_at(BOTTOM - 2, 4), vec![], false);
+    let board = world.query::<&CuiBoard>().single(&world).unwrap().0.clone();
+    world
+        .query::<&mut CuiBoard>()
+        .single_mut(&mut world)
+        .unwrap()
+        .0 = with_block(&board, Index { i: BOTTOM, j: 2 }, MinoKind::Z);
+    press(&mut world, &[KeyCode::KeyA]);
     schedule.run(&mut world);
-    assert_eq!(lock_down(&mut world), before);
+    assert_eq!(state(&mut world).1.index(), t_at(BOTTOM - 2, 3).index());
+    // 動く前は空中だったので、やり直しを使わない。
+    assert_eq!(lock_down(&mut world), (LOCK_DOWN_COUNT, LOCK_DOWN_TIME));
 }
 
 #[test]
 fn shift_blocked_does_not_change_lock_down() {
-    let (mut world, mut schedule) = setup(t_at(20, 0), vec![], false);
-    set_lock_down(&mut world, started(21));
+    let (mut world, mut schedule) = setup(grounded_t(BOTTOM - 1, 0), vec![], false);
     press(&mut world, &[KeyCode::KeyA]);
     schedule.run(&mut world);
-    assert_eq!(state(&mut world).1.0, t_at(20, 0));
-    assert_eq!(lock_down(&mut world), started(21));
+    assert_eq!(state(&mut world).1.index(), t_at(BOTTOM - 1, 0).index());
+    assert_eq!(lock_down(&mut world), (10, Duration::from_millis(200)));
 }

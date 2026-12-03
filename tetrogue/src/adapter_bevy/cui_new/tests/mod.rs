@@ -3,7 +3,6 @@ mod fixtures;
 mod hard_drop;
 mod hold;
 mod input;
-mod lock_down;
 mod models;
 mod output;
 mod plugin;

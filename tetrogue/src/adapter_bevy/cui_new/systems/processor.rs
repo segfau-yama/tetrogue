@@ -1,10 +1,10 @@
 use super::turn::{TurnQuery, apply_turn};
 use crate::adapter_bevy::core::services::NEXT_LEN;
-use crate::adapter_bevy::cui_new::config::{BoardConfig, HandlingConfig};
+use crate::adapter_bevy::cui_new::config::HandlingConfig;
+use crate::adapter_bevy::cui_new::models::CuiScoreBoard;
 use crate::adapter_bevy::cui_new::models::{
     CuiBoard, CuiGameOver, CuiGravity, CuiMino, CuiNext, CuiSoftDrop,
 };
-use crate::adapter_bevy::cui_new::models::CuiScoreBoard;
 use crate::adapter_bevy::cui_new::services::{CuiServices, fall, finish_turn};
 use crate::tetris_core::models::score_board::ScoreBoardModel;
 use crate::tetris_core::services::game_over::GameOverService;
@@ -13,12 +13,11 @@ use bevy::prelude::*;
 
 /// タイマーが満了した回数だけ、操作中のミノを1マスずつ落とす。落とせなければ、残りは処理しない。
 /// `CuiSoftDrop` が真の間は、タイマーを `sdf` 倍の速さで進め、落ちたセルごとに得点を足す。`sdf` が 0 なら、先に着地まで落とす。
-/// 落としたあとに接地していれば、実時間でロックタイマーを進め、満了したら `finish_turn` を呼ぶ。
+/// 落としたあとに接地していれば、実時間でロックダウンを進め(`tick_lock_down`)、固定できる(`lock` が `Some`)なら `finish_turn` を呼ぶ。
 pub fn gravity_system(
     mut commands: Commands,
     time: Res<Time>,
     handling: Res<HandlingConfig>,
-    config: Res<BoardConfig>,
     mut query: Query<(TurnQuery, &mut CuiGravity, &CuiSoftDrop), Without<CuiGameOver>>,
 ) {
     for (mut turn, mut gravity, soft_drop) in &mut query {
@@ -30,17 +29,9 @@ pub fn gravity_system(
             time.delta()
         };
         let times = gravity.0.tick(delta).times_finished_this_tick();
-        let (new_mino, new_lock_down, locked) = fall(
-            &turn.board,
-            *turn.mino,
-            *turn.lock_down,
-            infinite,
-            times,
-            time.delta(),
-            config.lock_delay(),
-        );
+        let (new_mino, locked) = fall(&turn.board, *turn.mino, infinite, times, time.delta());
         let cells = if soft_drop {
-            (new_mino.index.i - turn.mino.index.i).max(0)
+            (new_mino.index().i - turn.mino.index().i).max(0)
         } else {
             0
         };
@@ -59,7 +50,6 @@ pub fn gravity_system(
         } else {
             turn.score_board.set_if_neq(score_board);
             turn.mino.set_if_neq(new_mino);
-            turn.lock_down.set_if_neq(new_lock_down);
         }
     }
 }

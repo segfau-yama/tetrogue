@@ -17,7 +17,7 @@ impl From<Vec<Mino>> for CuiHold {
 impl fmt::Display for CuiHold {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0.first() {
-            Some(mino) => write!(f, "{}", CuiMinoKind(mino.kind)),
+            Some(mino) => write!(f, "{}", CuiMinoKind(mino.kind())),
             None => write!(f, "-"),
         }
     }

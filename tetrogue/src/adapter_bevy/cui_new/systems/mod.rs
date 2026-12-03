@@ -11,6 +11,6 @@ pub use input::{
 };
 pub use output::output_system;
 #[cfg(test)]
-pub(in crate::adapter_bevy::cui_new) use output::screen;
+pub(in crate::adapter_bevy::cui_new) use output::{changed, screen};
 pub use processor::{game_over_system, gravity_system, refill_system};
 pub use setup::setup_system;

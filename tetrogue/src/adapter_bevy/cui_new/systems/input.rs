@@ -1,16 +1,16 @@
 use super::turn::{TurnQuery, apply_turn};
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
 use crate::adapter_bevy::cui_new::models::{
-    CuiBoard, CuiGameOver, CuiLockDown, CuiMino, CuiRotationRule, CuiShift, CuiSoftDrop,
-    ShiftKeys, ShiftMove, Side,
+    CuiBoard, CuiGameOver, CuiMino, CuiShift, CuiSoftDrop, ShiftKeys, ShiftMove, Side,
 };
 use crate::adapter_bevy::cui_new::services::{
-    CuiRotationService, CuiServices, RotationRuleService, Turn, finish_turn, join, split,
+    CuiServices, Turn, finish_turn, is_grounded, join, split,
 };
 use crate::tetris_core::models::mino::MinoModel;
 use crate::tetris_core::services::collision::CollisionService;
 use crate::tetris_core::services::hold::HoldService;
 use crate::tetris_core::services::placement::PlacementService;
+use crate::tetris_core::services::rotation::RotationService;
 use crate::tetris_core::services::spawn::SpawnService;
 use bevy::app::AppExit;
 use bevy::input::ButtonInput;
@@ -59,39 +59,35 @@ pub fn hold_system(
     }
 }
 
-/// 押された回転の操作を、反時計回り、時計回り、180度回転の順に行う。
-/// Entity の `CuiRotationRule` が `S::RULE` のものだけを処理する。置けるかは確かめない。
-pub fn rotate_system<S: RotationRuleService + 'static>(
+/// 押された回転の操作を、反時計回り、時計回り、180度回転の順に行う。回転は常に SRS で、置けるかは `RotationService` が確かめる。
+/// 接地中に回転できたら、ロックダウンをやり直す(`reset_lock_down`)。
+pub fn rotate_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
-    mut query: Query<
-        (&CuiBoard, &mut CuiMino, &mut CuiLockDown, &CuiRotationRule),
-        Without<CuiGameOver>,
-    >,
+    mut query: Query<(&CuiBoard, &mut CuiMino), Without<CuiGameOver>>,
 ) {
-    let operations: [(&[KeyCode], fn(&CuiBoard, CuiMino) -> CuiMino); 3] = [
-        (&control.rotate_ccw, CuiRotationService::<S>::rotate_ccw),
-        (&control.rotate_cw, CuiRotationService::<S>::rotate_cw),
-        (&control.rotate_half, CuiRotationService::<S>::rotate_half),
+    let operations: [(&[KeyCode], fn(CuiMino, &CuiBoard) -> CuiMino); 3] = [
+        (&control.rotate_ccw, CuiServices::rotate_ccw),
+        (&control.rotate_cw, CuiServices::rotate_cw),
+        (&control.rotate_half, CuiServices::rotate_half),
     ];
-    for (board, mut mino, mut lock_down, rule) in &mut query {
-        if *rule != S::RULE {
-            continue;
-        }
+    for (board, mut mino) in &mut query {
         let rotated = operations
             .into_iter()
             .fold(*mino, |current, (codes, operate)| {
                 if keys.any_just_pressed(codes.iter().copied()) {
-                    operate(board, current)
+                    operate(current, board)
                 } else {
                     current
                 }
             });
-        // ミノが変わったときだけ、接地後の猶予を更新する。
+        // ミノが変わったときだけ、接地中だったならロックダウンをやり直す。
         if rotated != *mino {
-            let grounded = CuiServices::check_collide(&CuiMino::soft_drop(rotated), board);
-            let new_lock_down = lock_down.moved(grounded);
-            lock_down.set_if_neq(new_lock_down);
+            let rotated = if is_grounded(board, *mino) {
+                CuiMino::reset_lock_down(rotated)
+            } else {
+                rotated
+            };
             mino.set_if_neq(rotated);
         }
     }
@@ -148,10 +144,7 @@ pub fn shift_system(
     control: Res<ControlConfig>,
     handling: Res<HandlingConfig>,
     time: Res<Time>,
-    mut query: Query<
-        (&CuiBoard, &mut CuiMino, &mut CuiShift, &mut CuiLockDown),
-        Without<CuiGameOver>,
-    >,
+    mut query: Query<(&CuiBoard, &mut CuiMino, &mut CuiShift), Without<CuiGameOver>>,
 ) {
     let held = |codes: &[KeyCode]| keys.any_pressed(codes.iter().copied());
     let pressed = |codes: &[KeyCode]| keys.any_just_pressed(codes.iter().copied());
@@ -162,7 +155,7 @@ pub fn shift_system(
         right_pressed: pressed(&control.shift_right),
     };
     let hold_pressed = pressed(&control.hold);
-    for (board, mut mino, mut shift, mut lock_down) in &mut query {
+    for (board, mut mino, mut shift) in &mut query {
         let (new_shift, shift_move) = shift.tick(shift_keys, &handling, time.delta());
         shift.set_if_neq(new_shift);
         let Some(ShiftMove { side, count }) = shift_move.filter(|_| !hold_pressed) else {
@@ -183,11 +176,13 @@ pub fn shift_system(
                 }
             })
             .unwrap_or_else(|stopped| stopped);
-        // ミノが動いたときだけ、接地後の猶予を更新する。
+        // ミノが動いたときだけ、接地中だったならロックダウンをやり直す(`reset_lock_down`)。
         if moved != *mino {
-            let grounded = CuiServices::check_collide(&CuiMino::soft_drop(moved), board);
-            let new_lock_down = lock_down.moved(grounded);
-            lock_down.set_if_neq(new_lock_down);
+            let moved = if is_grounded(board, *mino) {
+                CuiMino::reset_lock_down(moved)
+            } else {
+                moved
+            };
             mino.set_if_neq(moved);
         }
     }

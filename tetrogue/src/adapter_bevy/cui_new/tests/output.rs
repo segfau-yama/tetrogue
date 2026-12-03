@@ -1,16 +1,18 @@
-use super::fixtures::{held, next as next_minos};
-use crate::adapter_bevy::core::models::board::{Board, Cell};
-use crate::adapter_bevy::core::models::complex::Complex;
-use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
+use super::fixtures::{held, mino_at, next as next_minos};
+use crate::adapter_bevy::core::models::board::Board;
+use crate::adapter_bevy::core::models::mino::MinoKind;
 use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiHold, CuiMino, CuiNext};
-use crate::adapter_bevy::cui_new::systems::screen;
+use crate::adapter_bevy::cui_new::systems::{changed, screen};
+use crate::tetris_core::models::mino::MinoModel;
+use num_complex::Complex;
+use std::time::Duration;
 
 fn board(width: usize, visible_rows: usize, hidden_rows: usize) -> CuiBoard {
     CuiBoard(Board::new(width, visible_rows, hidden_rows))
 }
 
 fn mino(kind: MinoKind, i: i32, j: i32) -> CuiMino {
-    CuiMino(Mino::new(kind, Index { i, j }))
+    CuiMino(mino_at(kind, i, j))
 }
 
 fn next(kinds: &[MinoKind]) -> CuiNext {
@@ -52,16 +54,16 @@ fn screen_shows_hold_and_limits_next() {
 
 #[test]
 fn screen_overlays_mino_on_locked_blocks() {
-    let locked = CuiBoard(Board {
-        cells: vec![
+    let locked = CuiBoard(Board::from_rows(
+        vec![
             vec![Complex::ZERO; 4],
-            vec![Complex::from(Cell::Mino(MinoKind::I)); 3]
+            vec![Complex::new(MinoKind::I.id(), 0); 3]
                 .into_iter()
                 .chain([Complex::ZERO])
                 .collect(),
         ],
-        ..Board::new(4, 2, 0)
-    });
+        0,
+    ));
     let text = screen(
         &locked,
         &mino(MinoKind::O, 0, 0),
@@ -104,4 +106,23 @@ fn screen_shows_game_over_only_when_over() {
     let playing = screen(&args.0, &args.1, &args.2, &args.3, 3, false);
     assert!(over.ends_with("+---------+\nGAME OVER\n"));
     assert!(!playing.contains("GAME OVER"));
+}
+
+#[test]
+fn screen_is_output_only_when_the_text_changes() {
+    let mut last = None;
+    assert!(changed(&mut last, "a"));
+    // 同じ画面は、出力し直さない(接地中の、ロックダウンのタイマーだけの変化)。
+    assert!(!changed(&mut last, "a"));
+    assert!(changed(&mut last, "b"));
+    assert!(!changed(&mut last, "b"));
+}
+
+#[test]
+fn screen_does_not_depend_on_lock_down_timer() {
+    let fresh = mino(MinoKind::T, 0, 0);
+    let ticked = CuiMino::tick_lock_down(fresh, Duration::from_millis(300));
+    assert_ne!(fresh, ticked);
+    let text = |mino: &CuiMino| screen(&board(4, 2, 0), mino, &next(&[]), &hold(None), 3, false);
+    assert_eq!(text(&fresh), text(&ticked));
 }

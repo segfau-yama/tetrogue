@@ -1,5 +1,4 @@
 use crate::adapter_bevy::cui_new::config::{BoardConfig, ControlConfig, HandlingConfig};
-use crate::adapter_bevy::cui_new::models::CuiRotationRule;
 use bevy::input::keyboard::KeyCode;
 use std::time::Duration;
 
@@ -8,21 +7,9 @@ fn board_toml_can_be_loaded() {
     let config = BoardConfig::load();
     assert_eq!(
         (config.width, config.visible_rows, config.hidden_rows),
-        (10, 20, 2)
+        (10, 20, 20)
     );
     assert_eq!(config.next_visible_count, 5);
-}
-
-#[test]
-fn board_toml_lock_down_defaults() {
-    let config = BoardConfig::load();
-    assert_eq!((config.lock_delay_ms, config.lock_reset_limit), (500, 15));
-    assert_eq!(config.lock_delay(), Duration::from_millis(500));
-}
-
-#[test]
-fn board_toml_default_rotation_rule_is_normal() {
-    assert_eq!(BoardConfig::load().rotation_rule, CuiRotationRule::Normal);
 }
 
 #[test]

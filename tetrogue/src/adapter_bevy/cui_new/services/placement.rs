@@ -25,11 +25,7 @@ impl PlacementService for CuiServices {
         BevyPlacementService::lock(mino, board.0).map(CuiBoard::from)
     }
 
-    fn clear(
-        board: CuiBoard,
-        score_board: CuiScoreBoard,
-        spin: bool,
-    ) -> (CuiBoard, CuiScoreBoard) {
+    fn clear(board: CuiBoard, score_board: CuiScoreBoard, spin: bool) -> (CuiBoard, CuiScoreBoard) {
         let (board, score_board) = BevyPlacementService::clear(board.0, score_board.0, spin);
         (board.into(), score_board.into())
     }

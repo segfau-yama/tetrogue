@@ -1,12 +1,11 @@
 //! プラグイン全体を、手で進めた時間とキーで動かす。
-use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::complex::Complex;
-use crate::adapter_bevy::core::models::mino::{Direction, Index, Mino, MinoKind};
+use super::fixtures::{BOTTOM, board, facing, lock_down_of, mino_at, with_lock_down};
+use crate::adapter_bevy::core::models::mino::{
+    Direction, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind, MinoState,
+};
 use crate::adapter_bevy::cui_new::CuiPlugin;
 use crate::adapter_bevy::cui_new::config::{ControlConfig, HandlingConfig};
-use crate::adapter_bevy::cui_new::models::{
-    CuiBoard, CuiGameOver, CuiHold, CuiLockDown, CuiMino, CuiNext,
-};
+use crate::adapter_bevy::cui_new::models::{CuiBoard, CuiGameOver, CuiHold, CuiMino, CuiNext};
 use crate::adapter_bevy::cui_new::services::CuiServices;
 use crate::adapter_bevy::cui_new::systems::{hard_drop_pressed, hold_not_pressed, hold_pressed};
 use crate::tetris_core::services::collision::CollisionService;
@@ -43,7 +42,7 @@ fn frame(app: &mut App, ms: u64, pressed: &[KeyCode], released: &[KeyCode]) {
 fn put_t(app: &mut App) {
     let world = app.world_mut();
     let mut mino = world.query::<&mut CuiMino>().single_mut(world).unwrap();
-    mino.0 = Mino::new(MinoKind::T, Index { i: 2, j: 3 });
+    mino.0 = mino_at(MinoKind::T, 2, 3);
 }
 
 fn mino(app: &mut App) -> Mino {
@@ -58,7 +57,13 @@ fn mino(app: &mut App) -> Mino {
 fn put_grounded_t(app: &mut App) {
     let world = app.world_mut();
     let mut mino = world.query::<&mut CuiMino>().single_mut(world).unwrap();
-    mino.0 = Mino::new(MinoKind::T, Index { i: 20, j: 3 });
+    mino.0 = mino_at(MinoKind::T, BOTTOM - 1, 3);
+}
+
+/// 操作中のミノの、ロックダウンの `(回数, タイマー)`。
+fn lock_down(app: &mut App) -> (u32, Duration) {
+    let (count, timer, _) = lock_down_of(&mino(app));
+    (count, timer)
 }
 
 /// 盤面にミノが固定されているか。
@@ -66,11 +71,10 @@ fn is_locked(app: &mut App) -> bool {
     let world = app.world_mut();
     let board = world.query::<&CuiBoard>().single(world).unwrap();
     board
-        .0
-        .cells
+        .rows()
         .iter()
         .flatten()
-        .any(|&cell| cell != Complex::ZERO)
+        .any(|&cell| cell != num_complex::Complex::ZERO)
 }
 
 /// 左右のどちらかに1マス動かす更新と、キーを離す更新の1組(合わせて400ms)。
@@ -81,7 +85,7 @@ fn shift_once(app: &mut App, key: KeyCode) {
 
 fn pos(app: &mut App) -> (i32, i32) {
     let mino = mino(app);
-    (mino.index.i, mino.index.j)
+    (mino.index().i, mino.index().j)
 }
 
 #[test]
@@ -142,11 +146,10 @@ fn soft_drop_is_faster_and_infinite_does_not_lock() {
     assert!(!CuiServices::check_collide(mino, board));
     assert!(
         board
-            .0
-            .cells
+            .rows()
             .iter()
             .flatten()
-            .all(|&cell| cell == Complex::ZERO)
+            .all(|&cell| cell == num_complex::Complex::ZERO)
     );
     // 着地してから500msが過ぎると、固定される。
     frame(&mut app, 200, &[], &[]);
@@ -239,7 +242,7 @@ fn random_play_never_panics_and_keeps_invariants() {
 fn hold_pressed_frame_only_holds() {
     let mut app = app();
     put_t(&mut app);
-    let empty = Board::new(10, 20, 2);
+    let empty = board();
     // ホールドと、回転、ハードドロップを同じ更新で押す。
     frame(
         &mut app,
@@ -253,10 +256,13 @@ fn hold_pressed_frame_only_holds() {
         .single(world)
         .unwrap();
     assert_eq!(hold.0.len(), 1);
-    assert_eq!((hold.0[0].kind, hold.0[0].locked), (MinoKind::T, true));
+    assert_eq!(
+        (hold.0[0].kind(), hold.0[0].state()),
+        (MinoKind::T, MinoState::Hold { locked: true })
+    );
     // ハードドロップは行われず、新しいミノは回っていない。
     assert_eq!(board.0, empty);
-    assert_eq!(mino.0.direction, Direction::North);
+    assert_eq!(mino.0.direction(), Direction::North);
     // キーを離した次の更新では、ハードドロップができる。
     frame(
         &mut app,
@@ -309,23 +315,37 @@ fn hold_and_hard_drop_pressed_are_true_only_on_the_frame_the_key_is_pressed() {
 }
 
 #[test]
-fn lock_waits_for_delay_after_landing() {
+fn lock_waits_for_timer_after_landing() {
     let mut app = app();
     put_grounded_t(&mut app);
-    // 接地した更新でタイマーが始まる。
+    // 接地している間は、毎回のフレームでタイマーが進む。
     frame(&mut app, 16, &[], &[]);
     frame(&mut app, 240, &[], &[]);
     frame(&mut app, 240, &[], &[]);
     assert!(!is_locked(&mut app));
-    // 合計499msでは、まだ固定されない。
-    frame(&mut app, 19, &[], &[]);
+    // 合計 496ms では、まだ固定されない。
+    assert_eq!(
+        lock_down(&mut app),
+        (LOCK_DOWN_COUNT, Duration::from_millis(4))
+    );
+    frame(&mut app, 3, &[], &[]);
     assert!(!is_locked(&mut app));
     frame(&mut app, 1, &[], &[]);
     assert!(is_locked(&mut app));
 }
 
 #[test]
-fn shifting_on_ground_extends_lock_until_resets_run_out() {
+fn lock_down_does_not_tick_in_the_air() {
+    let mut app = app();
+    put_t(&mut app);
+    for _ in 0..10 {
+        frame(&mut app, 16, &[], &[]);
+    }
+    assert_eq!(lock_down(&mut app), (LOCK_DOWN_COUNT, LOCK_DOWN_TIME));
+}
+
+#[test]
+fn shifting_on_ground_extends_lock_until_the_sixteenth_reset() {
     let mut app = app();
     put_grounded_t(&mut app);
     frame(&mut app, 16, &[], &[]);
@@ -338,41 +358,57 @@ fn shifting_on_ground_extends_lock_until_resets_run_out() {
         };
         shift_once(&mut app, key);
         assert!(!is_locked(&mut app), "{count} 回目");
+        // やり直しの回数が減っていく。
+        assert_eq!(lock_down(&mut app).0, LOCK_DOWN_COUNT - 1 - count);
     }
-    // 回数を使い切ったので、16回目の移動ではタイマーが戻らず、次の満了で固定される。
+    // 回数が残り 1 回(あと1回で 0)。16回目の移動で回数が 0 になり、その更新で固定される。
+    assert_eq!(lock_down(&mut app).0, 1);
     frame(&mut app, 200, &[KeyCode::KeyA], &[]);
     assert!(is_locked(&mut app));
 }
 
 #[test]
-fn falling_to_new_lowest_row_restores_resets() {
+fn rotating_on_ground_extends_lock_until_the_sixteenth_reset() {
     let mut app = app();
-    put_grounded_t(&mut app);
+    // 東向きの T は、最下段で接地している(縦に3マス)。回転すると、接地したまま向きが変わる。
+    {
+        let world = app.world_mut();
+        let mut mino = world.query::<&mut CuiMino>().single_mut(world).unwrap();
+        mino.0 = facing(MinoKind::T, BOTTOM - 2, 3, Direction::East);
+    }
     frame(&mut app, 16, &[], &[]);
     for count in 0..15 {
         let key = if count % 2 == 0 {
-            KeyCode::KeyA
+            KeyCode::KeyK
         } else {
-            KeyCode::KeyD
+            KeyCode::KeyJ
         };
-        shift_once(&mut app, key);
+        frame(&mut app, 200, &[key], &[]);
+        frame(&mut app, 200, &[], &[key]);
+        assert!(!is_locked(&mut app), "{count} 回目");
+        assert_eq!(lock_down(&mut app).0, LOCK_DOWN_COUNT - 1 - count);
     }
-    assert!(!is_locked(&mut app));
-    // 空中に戻して、重力で落とす。最も低い行は、まだ最下段ではない。
-    let world = app.world_mut();
-    let mut mino = world.query::<&mut CuiMino>().single_mut(world).unwrap();
-    mino.0 = Mino::new(MinoKind::T, Index { i: 18, j: 3 });
-    while pos(&mut app).0 < 20 {
+    frame(&mut app, 16, &[KeyCode::KeyK], &[]);
+    assert!(is_locked(&mut app));
+}
+
+#[test]
+fn falling_to_a_lower_row_does_not_restore_resets() {
+    // 回数が残り 1 のミノを空中から落として着地させても、回数は戻らない(core の規則)。
+    let mut app = app();
+    {
+        let world = app.world_mut();
+        let mut mino = world.query::<&mut CuiMino>().single_mut(world).unwrap();
+        mino.0 = with_lock_down(mino_at(MinoKind::T, BOTTOM - 4, 3), 1, LOCK_DOWN_TIME);
+    }
+    while pos(&mut app).0 < BOTTOM - 1 {
         frame(&mut app, 100, &[], &[]);
     }
-    // 新しい最下段に着地した更新では、回数が上限に戻り、タイマーが始まる。
-    let lock_down = *app
-        .world_mut()
-        .query::<&CuiLockDown>()
-        .single(app.world())
-        .unwrap();
-    assert_eq!(lock_down, CuiLockDown::new(21, 15).moved(true));
     assert!(!is_locked(&mut app));
+    assert_eq!(
+        lock_down(&mut app),
+        (1, LOCK_DOWN_TIME - Duration::from_millis(100))
+    );
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use crate::adapter_bevy::cui_new::config::HandlingConfig;
 use crate::adapter_bevy::cui_new::models::{
-    CuiBoard, CuiGameOver, CuiHold, CuiLockDown, CuiMino, CuiNext, CuiScoreBoard, CuiShift,
+    CuiBoard, CuiGameOver, CuiHold, CuiMino, CuiNext, CuiScoreBoard, CuiShift,
 };
 use crate::adapter_bevy::cui_new::services::Turn;
 use bevy::ecs::query::QueryData;
@@ -17,10 +17,9 @@ pub struct TurnQuery {
     pub next: &'static mut CuiNext,
     pub hold: &'static mut CuiHold,
     pub shift: &'static mut CuiShift,
-    pub lock_down: &'static mut CuiLockDown,
 }
 
-/// ミノが出たあとの状態を書き戻し、左右の自動移動を止める(DCD)。接地後の猶予は新しく始める。
+/// ミノが出たあとの状態を書き戻し、左右の自動移動を止める(DCD)。
 /// ロックアウトしたときは、`CuiGameOver` を付ける。
 pub(super) fn apply_turn(
     turn: &mut TurnQueryItem<'_, '_>,
@@ -32,9 +31,7 @@ pub(super) fn apply_turn(
     turn.score_board.set_if_neq(new_turn.score_board);
     turn.hold.set_if_neq(new_turn.hold);
     turn.next.set_if_neq(new_turn.next);
-    let renewed = turn.lock_down.renew(new_turn.mino.lowest_row());
     turn.mino.set_if_neq(new_turn.mino);
-    turn.lock_down.set_if_neq(renewed);
     let cut = turn.shift.cut(handling);
     turn.shift.set_if_neq(cut);
     if new_turn.locked_out {

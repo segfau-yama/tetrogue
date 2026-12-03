@@ -1,10 +1,14 @@
-use super::fixtures::{board, board_with_bottom_six, bottom_i, config, held, next, spawned};
+use super::fixtures::{
+    BOTTOM, board, board_with_bottom_six, bottom_i, config, held, lock_down_of, mino_at, next,
+    spawned, with_lock_down,
+};
 use crate::adapter_bevy::core::models::board::Board;
-use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
-use crate::adapter_bevy::cui_new::config::{BoardConfig, HandlingConfig};
+use crate::adapter_bevy::core::models::mino::{
+    Index, LOCK_DOWN_COUNT, LOCK_DOWN_TIME, Mino, MinoKind,
+};
+use crate::adapter_bevy::cui_new::config::HandlingConfig;
 use crate::adapter_bevy::cui_new::models::{
-    CuiBoard, CuiGameOver, CuiGravity, CuiHold, CuiLockDown, CuiMino, CuiNext, CuiShift,
-    CuiSoftDrop, ShiftKeys,
+    CuiBoard, CuiGameOver, CuiGravity, CuiHold, CuiMino, CuiNext, CuiShift, CuiSoftDrop, ShiftKeys,
 };
 use crate::adapter_bevy::cui_new::systems::{game_over_system, gravity_system, refill_system};
 use bevy::ecs::system::ScheduleSystem;
@@ -72,7 +76,6 @@ impl Game {
                 CuiGravity(Timer::from_seconds(1.0, TimerMode::Repeating)),
                 CuiShift::default(),
                 CuiSoftDrop::default(),
-                CuiLockDown::new(CuiMino(mino).lowest_row(), 15),
             ))
             .id()
     }
@@ -127,19 +130,19 @@ fn gravity_system_waits_for_timer_then_drops_one_row() {
         }
     );
     assert_eq!(
-        game.mino(entity).index,
+        game.mino(entity).index(),
         Index {
-            i: 2,
-            ..start.index
+            i: start.index().i + 1,
+            ..start.index()
         }
     );
     // 1回の更新で、満了した回数だけ落とす。
     game.run(2500);
     assert_eq!(
-        game.mino(entity).index,
+        game.mino(entity).index(),
         Index {
-            i: 4,
-            ..start.index
+            i: start.index().i + 3,
+            ..start.index()
         }
     );
 }
@@ -156,7 +159,7 @@ fn soft_drop_speeds_up_gravity_by_sdf() {
     game.set_soft_drop(entity, true);
     // 50ms の20倍で1秒進み、1マス落ちる。
     game.run(0);
-    assert_eq!(game.mino(entity).index.i, start.index.i);
+    assert_eq!(game.mino(entity).index().i, start.index().i);
     assert_eq!(
         *game.run(50),
         Changes {
@@ -164,10 +167,10 @@ fn soft_drop_speeds_up_gravity_by_sdf() {
             ..Changes::default()
         }
     );
-    assert_eq!(game.mino(entity).index.i, start.index.i + 1);
+    assert_eq!(game.mino(entity).index().i, start.index().i + 1);
     // 1回の更新で複数マス落ちる。
     game.run(150);
-    assert_eq!(game.mino(entity).index.i, start.index.i + 4);
+    assert_eq!(game.mino(entity).index().i, start.index().i + 4);
 }
 
 #[test]
@@ -185,11 +188,20 @@ fn soft_drop_locks_and_skips_rest_of_tick() {
     game.world.entity_mut(entity).insert(started);
     game.run(0);
     game.set_soft_drop(entity, true);
-    // 3回満了するが、落とせないので、残りは処理しない。猶予の間は固定しない。
+    // 3回満了するが、落とせないので、残りは処理しない。カウントダウンの間は固定しない。
     assert_eq!(game.run(150).next, 0);
-    assert_eq!(game.mino(entity), bottom_i());
-    // 接地してから500ms(実時間)で固定される。
-    assert_eq!(game.run(500).next, 1);
+    assert_eq!(game.mino(entity).index(), bottom_i().index());
+    // 接地中の実時間(150ms)だけ、タイマーが減る。
+    assert_eq!(
+        lock_down_of(&game.mino(entity)),
+        (
+            LOCK_DOWN_COUNT,
+            LOCK_DOWN_TIME - Duration::from_millis(150),
+            None
+        )
+    );
+    // 接地してから合計 500ms(実時間)で、タイマーが 0 になって固定される。
+    assert_eq!(game.run(350).next, 1);
     assert_eq!(game.mino(entity), spawned(MinoKind::T));
     // 残りの O が先頭になり、1巡分が補充されている。
     let queue = &game.world.get::<CuiNext>(entity).unwrap().0;
@@ -205,12 +217,7 @@ fn soft_drop_locks_and_skips_rest_of_tick() {
 fn infinite_soft_drop_lands_without_locking() {
     let mut game = Game::new(gravity_system);
     game.set_handling(0.0, 0);
-    let entity = game.spawn(
-        board(),
-        spawned(MinoKind::T),
-        next(&[MinoKind::O]),
-        vec![],
-    );
+    let entity = game.spawn(board(), spawned(MinoKind::T), next(&[MinoKind::O]), vec![]);
     game.run(0);
     game.set_soft_drop(entity, true);
     // 着地するまで落ちるが、固定はしない。
@@ -221,10 +228,16 @@ fn infinite_soft_drop_lands_without_locking() {
             ..Changes::default()
         }
     );
-    assert_eq!(game.mino(entity).index.i, 20);
+    assert_eq!(game.mino(entity).index().i, BOTTOM - 1);
     assert_eq!(game.world.get::<CuiBoard>(entity).unwrap().0, board());
-    // ロックタイマーは実時間で進み、満了したときに固定される。
-    assert_eq!(*game.run(499), Changes::default());
+    // ロックダウンのタイマーは実時間で進み、0 になったときに固定される。
+    assert_eq!(
+        *game.run(499),
+        Changes {
+            mino: 1,
+            ..Changes::default()
+        }
+    );
     let changes = game.run(1);
     assert_eq!((changes.board, changes.next), (1, 1));
     assert_eq!(game.mino(entity), spawned(MinoKind::O));
@@ -241,8 +254,14 @@ fn gravity_system_finishes_turn_when_grounded() {
         hold,
     );
     game.run(0);
-    // 最初の更新で接地してタイマーが始まり、固定は猶予が過ぎたとき。
-    assert_eq!(*game.run(499), Changes::default());
+    // 接地している間は毎回タイマーが進み(ミノだけが変わる)、固定はタイマーが 0 になったとき。
+    assert_eq!(
+        *game.run(499),
+        Changes {
+            mino: 1,
+            ..Changes::default()
+        }
+    );
     let changes = game.run(1);
     assert_eq!(
         *changes,
@@ -290,96 +309,90 @@ fn gravity_system_cuts_shift_when_locking() {
     assert_eq!(shift, started.cut(&handling));
 }
 
-/// 残りの回数を使い切った、接地中の `CuiLockDown`。
-fn spent_lock_down(row: i32) -> CuiLockDown {
-    (0..=15).fold(CuiLockDown::new(row, 15), |lock, _| lock.moved(true))
-}
-
 #[test]
-fn falling_below_lowest_row_restores_resets() {
+fn gravity_system_ticks_lock_down_only_while_grounded() {
     let mut game = Game::new(gravity_system);
-    let start = spawned(MinoKind::T);
-    let entity = game.spawn(board(), start, next(&[MinoKind::O]), vec![]);
-    // 最も低い行が、いまの行と同じ。1マス落ちると、それより下になる。
-    game.world
-        .entity_mut(entity)
-        .insert(spent_lock_down(start.index.i + 1));
-    game.run(0);
-    game.run(1000);
-    assert_eq!(
-        *game.world.get::<CuiLockDown>(entity).unwrap(),
-        CuiLockDown::new(start.index.i + 2, 15)
-    );
-}
-
-#[test]
-fn infinite_soft_drop_restores_resets_for_the_landing_row() {
-    let mut game = Game::new(gravity_system);
-    game.set_handling(0.0, 0);
-    let start = spawned(MinoKind::T);
-    let entity = game.spawn(board(), start, next(&[MinoKind::O]), vec![]);
-    game.world
-        .entity_mut(entity)
-        .insert(spent_lock_down(start.index.i + 1));
-    game.set_soft_drop(entity, true);
-    game.run(0);
-    // 先に着地まで落ちた行(最下段)で、残りの回数が戻り、タイマーが始まる。
-    assert_eq!(
-        *game.world.get::<CuiLockDown>(entity).unwrap(),
-        CuiLockDown::new(21, 15).moved(true)
-    );
-}
-
-#[test]
-fn falling_to_or_above_lowest_row_keeps_resets() {
-    let mut game = Game::new(gravity_system);
-    let start = spawned(MinoKind::T);
-    let entity = game.spawn(board(), start, next(&[MinoKind::O]), vec![]);
-    let spent = spent_lock_down(start.index.i + 5);
-    game.world.entity_mut(entity).insert(spent);
-    game.run(0);
-    game.run(1000);
-    assert_eq!(game.mino(entity).index.i, start.index.i + 1);
-    // 接地していないのでタイマーだけが止まり、残りの回数は戻らない。
-    assert_eq!(
-        *game.world.get::<CuiLockDown>(entity).unwrap(),
-        spent.tick(false, Duration::ZERO, Duration::ZERO).0
-    );
-}
-
-#[test]
-fn gravity_system_locks_at_once_without_delay() {
-    let mut game = Game::new(gravity_system);
-    game.world.insert_resource(BoardConfig {
-        lock_delay_ms: 0,
-        ..config()
-    });
-    game.spawn(
+    let in_air = game.spawn(board(), spawned(MinoKind::T), next(&[MinoKind::O]), vec![]);
+    let grounded = game.spawn(
         board_with_bottom_six(),
         bottom_i(),
         next(&[MinoKind::T, MinoKind::O]),
         vec![],
     );
-    // 接地した最初の更新で固定される。
+    game.run(0);
+    game.run(100);
+    // 空中のミノは、タイマーが進まない。接地しているミノだけが進む。
+    assert_eq!(
+        lock_down_of(&game.mino(in_air)),
+        (LOCK_DOWN_COUNT, LOCK_DOWN_TIME, None)
+    );
+    assert_eq!(
+        lock_down_of(&game.mino(grounded)),
+        (
+            LOCK_DOWN_COUNT,
+            LOCK_DOWN_TIME - Duration::from_millis(100),
+            None
+        )
+    );
+}
+
+#[test]
+fn gravity_system_locks_at_once_when_lock_down_is_confirmed() {
+    // 回数が 0(やり直しを使い切った)で接地しているミノは、時間が進まなくても、最初の更新で固定される。
+    let mut game = Game::new(gravity_system);
+    let confirmed = with_lock_down(bottom_i(), 0, LOCK_DOWN_TIME);
+    game.spawn(
+        board_with_bottom_six(),
+        confirmed,
+        next(&[MinoKind::T, MinoKind::O]),
+        vec![],
+    );
     assert_eq!(game.run(0).next, 1);
 }
 
 #[test]
-fn gravity_system_renews_lock_down_after_locking() {
+fn gravity_system_does_not_lock_confirmed_mino_in_the_air() {
+    // 回数が 0 でも、空中のミノは固定しない(接地するまで落ちる)。
     let mut game = Game::new(gravity_system);
-    let entity = game.spawn(
+    let confirmed = with_lock_down(mino_at(MinoKind::T, 5, 3), 0, LOCK_DOWN_TIME);
+    let entity = game.spawn(board(), confirmed, next(&[MinoKind::O]), vec![]);
+    game.run(0);
+    let changes = game.run(1000);
+    assert_eq!((changes.board, changes.next), (0, 0));
+    assert_eq!(game.mino(entity).index().i, 6);
+}
+
+#[test]
+fn gravity_system_locks_when_timer_runs_out_even_with_resets_left() {
+    let mut game = Game::new(gravity_system);
+    let nearly = with_lock_down(bottom_i(), 9, Duration::from_millis(10));
+    game.spawn(
         board_with_bottom_six(),
-        bottom_i(),
+        nearly,
         next(&[MinoKind::T, MinoKind::O]),
         vec![],
     );
     game.run(0);
-    game.run(500);
-    // 固定のあとは、新しいミノの状態で新しく始まる。
-    assert_eq!(
-        *game.world.get::<CuiLockDown>(entity).unwrap(),
-        CuiLockDown::new(spawned(MinoKind::T).index.i + 1, 15)
+    assert_eq!(game.run(9).next, 0);
+    assert_eq!(game.run(1).next, 1);
+}
+
+#[test]
+fn gravity_system_starts_new_lock_down_after_locking() {
+    let mut game = Game::new(gravity_system);
+    let entity = game.spawn(
+        board_with_bottom_six(),
+        with_lock_down(bottom_i(), 0, LOCK_DOWN_TIME),
+        next(&[MinoKind::T, MinoKind::O]),
+        vec![],
     );
+    game.run(0);
+    // 固定のあとは、新しいミノが、回数 16・タイマー 0.5 秒で始まる。
+    assert_eq!(
+        lock_down_of(&game.mino(entity)),
+        (LOCK_DOWN_COUNT, LOCK_DOWN_TIME, None)
+    );
+    assert_eq!(game.mino(entity), spawned(MinoKind::T));
 }
 
 #[test]
@@ -405,7 +418,7 @@ fn game_over_system_marks_only_invalid_mino_and_stops_gravity() {
     let queue = next(&[MinoKind::O]);
     let blocked = game.spawn(
         board_with_bottom_six(),
-        Mino::new(MinoKind::I, Index { i: 20, j: 3 }),
+        mino_at(MinoKind::I, BOTTOM - 1, 3),
         queue.clone(),
         vec![],
     );
@@ -417,5 +430,8 @@ fn game_over_system_marks_only_invalid_mino_and_stops_gravity() {
     let before = game.mino(blocked);
     game.run(1000);
     assert_eq!(game.mino(blocked), before);
-    assert_eq!(game.mino(playing).index.i, 2);
+    assert_eq!(
+        game.mino(playing).index().i,
+        spawned(MinoKind::T).index().i + 1
+    );
 }

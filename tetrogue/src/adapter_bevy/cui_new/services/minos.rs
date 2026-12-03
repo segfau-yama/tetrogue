@@ -13,16 +13,19 @@ pub fn join(mino: Option<&CuiMino>, next: &CuiNext, hold: &CuiHold) -> Vec<Mino>
 
 /// `join` の逆。配列を状態(move / next / hold)で分ける。順番は保つ。
 pub fn split(minos: Vec<Mino>) -> (Option<CuiMino>, CuiNext, CuiHold) {
-    let of = |state: MinoState| -> Vec<Mino> {
+    let of = |is_state: fn(&MinoState) -> bool| -> Vec<Mino> {
         minos
             .iter()
             .copied()
-            .filter(|mino| mino.state == state)
+            .filter(|mino| is_state(&mino.state()))
             .collect()
     };
     (
-        of(MinoState::Move).first().copied().map(CuiMino),
-        CuiNext(of(MinoState::Next)),
-        CuiHold(of(MinoState::Hold)),
+        of(|state| matches!(state, MinoState::Move { .. }))
+            .first()
+            .copied()
+            .map(CuiMino),
+        CuiNext(of(|state| matches!(state, MinoState::Next { .. }))),
+        CuiHold(of(|state| matches!(state, MinoState::Hold { .. }))),
     )
 }

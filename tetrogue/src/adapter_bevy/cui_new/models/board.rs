@@ -1,20 +1,41 @@
 use super::mino::CuiMinoKind;
-use crate::adapter_bevy::core::models::board::{Board, Cell};
+use crate::adapter_bevy::core::models::board::{Board, GARBAGE};
+use crate::adapter_bevy::core::models::mino::MinoKind;
 use crate::tetris_core::models::board::BoardModel;
 use bevy::prelude::{Component, Deref};
+use num_complex::Complex;
 use std::fmt;
 
 /// 文字で表示できる盤面の1マス。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CuiCell(pub Cell);
+pub enum CuiCell {
+    /// 空きマス。
+    Empty,
+    /// 固定済みのミノ。
+    Mino(MinoKind),
+    /// せり上がりのブロック。
+    Garbage,
+}
+
+/// 盤面のセルの実部(0 は空き、`GARBAGE` はせり上がり、それ以外は `MinoKind::id`)から変換する。
+/// 知らない値は、せり上がりと同じに扱う。
+impl From<Complex<i32>> for CuiCell {
+    fn from(cell: Complex<i32>) -> Self {
+        match cell.re {
+            0 => CuiCell::Empty,
+            GARBAGE => CuiCell::Garbage,
+            id => MinoKind::from_id(id).map_or(CuiCell::Garbage, CuiCell::Mino),
+        }
+    }
+}
 
 /// 空のマスは `.`、固定済みのミノは種類を表す1文字、せり上がりのブロックは `#` で表示する。
 impl fmt::Display for CuiCell {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
-            Cell::Empty => write!(f, "."),
-            Cell::Mino(kind) => write!(f, "{}", CuiMinoKind(kind)),
-            Cell::Garbage => write!(f, "#"),
+        match self {
+            CuiCell::Empty => write!(f, "."),
+            CuiCell::Mino(kind) => write!(f, "{}", CuiMinoKind(*kind)),
+            CuiCell::Garbage => write!(f, "#"),
         }
     }
 }
@@ -33,14 +54,11 @@ impl From<Board> for CuiBoard {
 /// 枠は付けない。
 impl fmt::Display for CuiBoard {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let text = self
-            .0
-            .cells
+        let text = self.0.rows()[self.0.hidden_rows().min(self.0.rows().len())..]
             .iter()
-            .skip(self.0.hidden_rows)
             .map(|line| {
                 line.iter()
-                    .map(|&cell| CuiCell(cell.into()).to_string())
+                    .map(|&cell| CuiCell::from(cell).to_string())
                     .collect::<Vec<_>>()
                     .join(" ")
             })

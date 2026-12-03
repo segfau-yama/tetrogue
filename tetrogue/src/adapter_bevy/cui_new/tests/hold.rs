@@ -1,5 +1,6 @@
-use super::fixtures::{changes, dcd_handling, held, next, press, setup, shift, spawned, state, t_at};
-use crate::adapter_bevy::core::models::board::Board;
+use super::fixtures::{
+    board, changes, dcd_handling, held, next, press, setup, shift, spawned, state, t_at,
+};
 use crate::adapter_bevy::core::models::mino::MinoKind;
 use crate::adapter_bevy::cui_new::models::CuiShift;
 use crate::adapter_bevy::cui_new::systems::*;
@@ -19,7 +20,7 @@ fn hold_ignores_other_operations() {
     // 操作中だった T は出現位置に戻って、使用済みのホールドになる。
     assert_eq!(hold.0, [held(MinoKind::T, true)]);
     // ハードドロップは行われず、盤面は空のまま。
-    assert_eq!(board.0, Board::new(10, 20, 2));
+    assert_eq!(board.0, self::board());
 }
 
 #[test]

@@ -1,8 +1,6 @@
 use crate::adapter_bevy::core::models::mino::MinoKind;
-use crate::adapter_bevy::cui_new::models::CuiRotationRule;
 use bevy::prelude::Resource;
 use serde::Deserialize;
-use std::time::Duration;
 
 /// 盤面と進行の設定。
 #[derive(Resource, Clone, Debug, Deserialize)]
@@ -13,9 +11,6 @@ pub struct BoardConfig {
     pub hidden_rows: usize,
     pub next_visible_count: usize,
     pub gravity_seconds: f32,
-    pub rotation_rule: CuiRotationRule,
-    pub lock_delay_ms: u32,
-    pub lock_reset_limit: u8,
 }
 
 impl BoardConfig {
@@ -34,14 +29,6 @@ impl BoardConfig {
             config.gravity_seconds.is_finite() && config.gravity_seconds > 0.0,
             "gravity_seconds は0より大きくする"
         );
-        assert!(
-            config.lock_delay_ms <= 60000,
-            "lock_delay_ms は60000以下にする"
-        );
         config
-    }
-
-    pub fn lock_delay(&self) -> Duration {
-        Duration::from_millis(self.lock_delay_ms.into())
     }
 }
