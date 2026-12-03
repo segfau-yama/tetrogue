@@ -1,0 +1,108 @@
+use std::time::Duration;
+use tetrogue::game::mino::component::{LockDown, Shift, ShiftKeys, ShiftMove, Side};
+use tetrogue::game::shared::config::HandlingConfig;
+
+fn handling(arr_ms: u32, dcd_ms: u32) -> HandlingConfig {
+    HandlingConfig {
+        das_ms: 100,
+        arr_ms,
+        dcd_ms,
+        sdf: 20.0,
+    }
+}
+
+fn right(pressed: bool) -> ShiftKeys {
+    ShiftKeys {
+        right_held: true,
+        right_pressed: pressed,
+        ..ShiftKeys::default()
+    }
+}
+
+#[test]
+fn lock_down_の初期値は古典ルール() {
+    assert_eq!(
+        LockDown::default(),
+        LockDown {
+            count: 0,
+            time: Duration::ZERO
+        }
+    );
+}
+
+#[test]
+fn 押した更新で1マス動く() {
+    let (_, shift_move) = Shift::default().tick(right(true), &handling(30, 0), Duration::ZERO);
+    assert_eq!(
+        shift_move,
+        Some(ShiftMove {
+            side: Side::Right,
+            count: 1
+        })
+    );
+}
+
+#[test]
+fn das_を過ぎるまでは動かない() {
+    let h = handling(30, 0);
+    let (shift, _) = Shift::default().tick(right(true), &h, Duration::ZERO);
+    let (_, shift_move) = shift.tick(right(false), &h, Duration::from_millis(50));
+    assert_eq!(shift_move, None);
+}
+
+#[test]
+fn das_のあとは_arr_の間隔で動く() {
+    let h = handling(30, 0);
+    let (shift, _) = Shift::default().tick(right(true), &h, Duration::ZERO);
+    let (shift, _) = shift.tick(right(false), &h, Duration::from_millis(100));
+    let (_, shift_move) = shift.tick(right(false), &h, Duration::from_millis(60));
+    assert_eq!(
+        shift_move,
+        Some(ShiftMove {
+            side: Side::Right,
+            count: 2
+        })
+    );
+}
+
+#[test]
+fn arr_が_0_なら壁まで動かす() {
+    let h = handling(0, 0);
+    let (shift, _) = Shift::default().tick(right(true), &h, Duration::ZERO);
+    let (_, shift_move) = shift.tick(right(false), &h, Duration::from_millis(100));
+    assert_eq!(
+        shift_move,
+        Some(ShiftMove {
+            side: Side::Right,
+            count: usize::MAX
+        })
+    );
+}
+
+#[test]
+fn キーを離すと止まる() {
+    let h = handling(30, 0);
+    let (shift, _) = Shift::default().tick(right(true), &h, Duration::ZERO);
+    let (shift, shift_move) = shift.tick(ShiftKeys::default(), &h, Duration::from_millis(500));
+    assert_eq!(shift_move, None);
+    assert_eq!(shift, Shift::default());
+}
+
+#[test]
+fn cut_は_dcd_の間だけ自動移動を止める() {
+    let h = handling(30, 200);
+    let (shift, _) = Shift::default().tick(right(true), &h, Duration::ZERO);
+    let (shift, _) = shift.tick(right(false), &h, Duration::from_millis(100));
+    let cut = shift.cut(&h);
+    let (_, shift_move) = cut.tick(right(false), &h, Duration::from_millis(100));
+    assert_eq!(shift_move, None);
+    let (_, shift_move) = cut.tick(right(false), &h, Duration::from_millis(250));
+    assert!(shift_move.is_some());
+}
+
+#[test]
+fn cut_は_dcd_が_0_なら何もしない() {
+    let h = handling(30, 0);
+    let (shift, _) = Shift::default().tick(right(true), &h, Duration::ZERO);
+    assert_eq!(shift.cut(&h), shift);
+}

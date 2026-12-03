@@ -1,0 +1,275 @@
+use crate::fixtures::{
+    BOTTOM, app, block, board_of, edited, floating_t, frame, grounded_t, is_defeated, locked, mino,
+    mino_with_lock, moving, next_count, put, score_of, set_board, wait,
+};
+use bevy::input::keyboard::KeyCode;
+use num_complex::Complex;
+use tetris_core::models::mino::MinoModel;
+use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+
+fn state_of(mino: &Mino) -> (u32, u64, u64) {
+    match mino.state() {
+        MinoState::Move {
+            count,
+            timer,
+            lock_time,
+            ..
+        } => (
+            count,
+            timer.as_millis() as u64,
+            lock_time.as_millis() as u64,
+        ),
+        state => panic!("move 状態ではない: {state:?}"),
+    }
+}
+
+#[test]
+fn 左右キーで1マス動く() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    assert_eq!(moving(&mut app).index(), Index { i: 2, j: 2 });
+    frame(&mut app, 16, &[], &[KeyCode::KeyA]);
+    frame(&mut app, 16, &[KeyCode::KeyD], &[]);
+    assert_eq!(moving(&mut app).index(), Index { i: 2, j: 3 });
+}
+
+#[test]
+fn 壁の手前で止まる() {
+    let mut app = app();
+    put(&mut app, mino(MinoKind::T, 2, 0, Direction::North));
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    assert_eq!(moving(&mut app).index(), Index { i: 2, j: 0 });
+}
+
+#[test]
+fn 押し続けると_das_のあと自動で動く() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    (0..20).for_each(|_| frame(&mut app, 16, &[], &[]));
+    // 離していないので、DAS と ARR で壁まで動く。
+    assert_eq!(moving(&mut app).index().j, 0);
+}
+
+#[test]
+fn キーで回転する() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[KeyCode::KeyK], &[]);
+    assert_eq!(moving(&mut app).direction(), Direction::East);
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[KeyCode::KeyK]);
+    assert_eq!(moving(&mut app).direction(), Direction::North);
+    frame(&mut app, 16, &[KeyCode::KeyL], &[KeyCode::KeyJ]);
+    assert_eq!(moving(&mut app).direction(), Direction::South);
+}
+
+#[test]
+fn 壁で回転に失敗するとミノは変わらない() {
+    let mut app = app();
+    // 縦の I が左の壁に接している。回すと壁の外にはみ出す(壁蹴りはしない)。
+    let i = mino(MinoKind::I, 2, -2, Direction::East);
+    put(&mut app, i);
+    frame(&mut app, 16, &[KeyCode::KeyK], &[]);
+    assert_eq!(moving(&mut app), i);
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[KeyCode::KeyK]);
+    assert_eq!(moving(&mut app), i);
+}
+
+#[test]
+fn 重力で時間が経つと1マス落ちる() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    wait(&mut app, 500);
+    assert_eq!(moving(&mut app).index().i, 2);
+    wait(&mut app, 600);
+    assert_eq!(moving(&mut app).index().i, 3);
+}
+
+#[test]
+fn ソフトドロップは速く落とし_1マスにつき1点() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 100, &[KeyCode::KeyS], &[]);
+    // sdf 20 倍で 2 秒ぶん進むので、2マス落ちる。
+    assert_eq!(moving(&mut app).index().i, 4);
+    assert_eq!(score_of(&mut app).score(), 2);
+}
+
+#[test]
+fn ハードドロップは着地して固定し_落下したセルぶん加点する() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[KeyCode::KeyW], &[]);
+    let board = board_of(&mut app);
+    let id = Complex::new(MinoKind::T.id(), 0);
+    assert_eq!(board.rows()[BOTTOM as usize][3..6], [id, id, id]);
+    assert_eq!(board.rows()[BOTTOM as usize - 1][4], id);
+    // 36 マス落ちて 2 点ずつ。
+    assert_eq!(score_of(&mut app).score(), 72);
+    // 次のミノが出ている。
+    assert_eq!(moving(&mut app).index().i, 19);
+}
+
+#[test]
+fn ロックダウンなしでは接地した瞬間に固定される() {
+    let mut app = app();
+    put(&mut app, grounded_t());
+    frame(&mut app, 16, &[], &[]);
+    let board = board_of(&mut app);
+    assert_eq!(
+        board.rows()[BOTTOM as usize][3],
+        Complex::new(MinoKind::T.id(), 0)
+    );
+    assert_eq!(locked(&mut app).len(), 1);
+}
+
+#[test]
+fn 空中のミノは回数が_0_でも固定しない() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(moving(&mut app), floating_t());
+    assert!(locked(&mut app).is_empty());
+    assert!(
+        board_of(&mut app)
+            .rows()
+            .iter()
+            .all(|line| line.iter().all(|&c| c == Complex::ZERO))
+    );
+}
+
+#[test]
+fn ロックダウンの猶予があれば_猶予が尽きるまで固定されない() {
+    let mut app = app();
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::T, BOTTOM - 1, 3, Direction::North, 3, 500, 500),
+    );
+    wait(&mut app, 100);
+    assert!(locked(&mut app).is_empty());
+    assert_eq!(state_of(&moving(&mut app)), (3, 400, 500));
+    wait(&mut app, 300);
+    assert!(locked(&mut app).is_empty());
+    // 猶予が尽きた更新で固定される。
+    wait(&mut app, 200);
+    assert_eq!(locked(&mut app).len(), 1);
+}
+
+#[test]
+fn 接地中の移動と回転は猶予をやり直す() {
+    let mut app = app();
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::O, BOTTOM - 1, 3, Direction::North, 3, 500, 500),
+    );
+    wait(&mut app, 300);
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    assert_eq!(state_of(&moving(&mut app)), (2, 484, 500));
+    frame(&mut app, 16, &[KeyCode::KeyK], &[KeyCode::KeyA]);
+    assert_eq!(state_of(&moving(&mut app)).0, 1);
+    assert!(locked(&mut app).is_empty());
+}
+
+#[test]
+fn やり直しを使い切ると固定される() {
+    let mut app = app();
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::O, BOTTOM - 1, 3, Direction::North, 2, 500, 500),
+    );
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    assert!(locked(&mut app).is_empty());
+    frame(&mut app, 16, &[], &[KeyCode::KeyA]);
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    assert_eq!(locked(&mut app).len(), 1);
+}
+
+#[test]
+fn 空中の移動は猶予をやり直さない() {
+    let mut app = app();
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::T, 2, 3, Direction::North, 3, 500, 500),
+    );
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    assert_eq!(state_of(&moving(&mut app)), (3, 500, 500));
+}
+
+#[test]
+fn ライン消去は点数と_locked_に出る() {
+    let mut app = app();
+    // 最下段の右4マスだけ空け、横の I で埋める。
+    set_board(
+        &mut app,
+        edited(&crate::fixtures::empty_board(), |i, j, cell| {
+            // 最下段の左6マスと、パーフェクトクリアにならないための1マス。
+            if (i == BOTTOM && j < 6) || (i == BOTTOM - 5 && j == 0) {
+                block()
+            } else {
+                cell
+            }
+        }),
+    );
+    put(&mut app, mino(MinoKind::I, 2, 6, Direction::North));
+    frame(&mut app, 16, &[KeyCode::KeyW], &[]);
+    let board = board_of(&mut app);
+    assert!(
+        board.rows()[BOTTOM as usize]
+            .iter()
+            .all(|&c| c == Complex::ZERO)
+    );
+    let messages = locked(&mut app);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].rows, vec![BOTTOM as usize]);
+    assert_eq!(messages[0].result.lines, 1);
+    assert_eq!(messages[0].result.points, 100);
+    assert_eq!(messages[0].mino.kind(), MinoKind::I);
+    assert_eq!(messages[0].cells.len(), 4);
+    let score = score_of(&mut app);
+    assert_eq!(score.lines(), 1);
+    // ハードドロップ 36 マス(72 点)と、1 ライン(100 点)。
+    assert_eq!(score.score(), 172);
+}
+
+#[test]
+fn 隠し行だけで固定するとロックアウト() {
+    let mut app = app();
+    // 行 2 から下を、右端を空けて埋める(行は揃わない)。上の 2 行は空き。
+    set_board(
+        &mut app,
+        edited(&crate::fixtures::empty_board(), |i, j, cell| {
+            if i >= 2 && j < 9 { block() } else { cell }
+        }),
+    );
+    put(&mut app, mino(MinoKind::O, 0, 3, Direction::North));
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(locked(&mut app).len(), 1);
+    assert!(is_defeated(&mut app));
+}
+
+#[test]
+fn 敗北すると操作を受け付けない() {
+    let mut app = app();
+    set_board(
+        &mut app,
+        edited(&crate::fixtures::empty_board(), |i, j, cell| {
+            if i >= 2 && j < 9 { block() } else { cell }
+        }),
+    );
+    put(&mut app, mino(MinoKind::O, 0, 3, Direction::North));
+    frame(&mut app, 16, &[], &[]);
+    assert!(is_defeated(&mut app));
+    let before = board_of(&mut app);
+    let count = next_count(&mut app);
+    frame(&mut app, 16, &[KeyCode::KeyW], &[]);
+    assert_eq!(board_of(&mut app), before);
+    assert_eq!(next_count(&mut app), count);
+}
+
+#[test]
+fn ミノの_fall_は盤面を見ない() {
+    // 固定の system が接地を先に確かめるのは、`lock` が接地を見ないため。
+    let t = Mino::fall(floating_t());
+    assert_eq!(t.index().i, 3);
+}

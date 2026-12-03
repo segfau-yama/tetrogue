@@ -1,0 +1,9 @@
+# 値は bevy::input::keyboard::KeyCode の名前
+shift_left = ["KeyA"]
+shift_right = ["KeyD"]
+soft_drop = ["KeyS"]
+hard_drop = ["KeyW", "Space"]
+rotate_ccw = ["KeyJ"]
+rotate_cw = ["KeyK"]
+rotate_half = ["KeyL"]
+quit = ["Escape"]

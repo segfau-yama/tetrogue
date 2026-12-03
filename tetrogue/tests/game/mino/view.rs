@@ -1,0 +1,180 @@
+use crate::fixtures::{
+    app, block, edited, empty_board, floating_t, frame, mino, mino_with_lock, moving, put,
+    remove_moving, set_board, wait,
+};
+use bevy::input::keyboard::KeyCode;
+use bevy::prelude::*;
+use tetris_core::services::placement::PlacementService;
+use tetrogue::game::core::models::board::Board;
+use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
+use tetrogue::game::core::services::placement::Placement;
+use tetrogue::game::mino::component::{Display, Ghost, Look};
+use tetrogue::game::shared::layout::{Z_ACTIVE, Z_GHOST, cell_center};
+
+#[test]
+fn すべてのミノに見た目と4マスの子が付く() {
+    let mut app = app();
+    let world = app.world_mut();
+    let minos = world
+        .query::<(&Mino, Option<&Display>, Option<&Children>)>()
+        .iter(world)
+        .map(|(mino, display, children)| (mino.kind(), display.copied(), children.map(|c| c.len())))
+        .collect::<Vec<_>>();
+    assert!(!minos.is_empty());
+    for (kind, display, children) in minos {
+        assert_eq!(display, Some(Display::from(kind)));
+        assert_eq!(children, Some(4));
+    }
+}
+
+#[test]
+fn 操作中のミノは盤面の位置に置かれ_ゴーストより手前() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[], &[]);
+    let board = {
+        let world = app.world_mut();
+        world.query::<&Board>().single(world).unwrap().clone()
+    };
+    let m = moving(&mut app);
+    let world = app.world_mut();
+    let (transform, visibility) = world
+        .query::<(&Mino, &Transform, &Visibility)>()
+        .iter(world)
+        .find(|(mino, _, _)| matches!(mino.state(), MinoState::Move { .. }))
+        .map(|(_, t, v)| (*t, *v))
+        .unwrap();
+    assert_eq!(
+        transform.translation,
+        cell_center(&board, m.index()).extend(Z_ACTIVE)
+    );
+    assert_eq!(visibility, Visibility::Inherited);
+    const { assert!(Z_ACTIVE > Z_GHOST) };
+}
+
+#[test]
+fn ミノが動くと位置が更新される() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[], &[]);
+    let before = position(&mut app);
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    let after = position(&mut app);
+    assert_eq!(before.x - after.x, tetrogue::game::shared::layout::CELL);
+    assert_eq!(before.y, after.y);
+}
+
+fn position(app: &mut App) -> Vec3 {
+    let world = app.world_mut();
+    world
+        .query::<(&Mino, &Transform)>()
+        .iter(world)
+        .find(|(mino, _)| matches!(mino.state(), MinoState::Move { .. }))
+        .map(|(_, t)| t.translation)
+        .unwrap()
+}
+
+#[test]
+fn 隠し行のマスは描かない() {
+    let mut app = app();
+    // 出現位置の T は、上の段(行 19)が隠し行、下の段(行 20)が見える行。
+    let world = app.world_mut();
+    let (mino, children) = world
+        .query::<(&Mino, &Children)>()
+        .iter(world)
+        .find(|(mino, _)| matches!(mino.state(), MinoState::Move { .. }))
+        .map(|(m, c)| (*m, c.to_vec()))
+        .unwrap();
+    let hidden = children
+        .iter()
+        .zip(mino.cells())
+        .map(|(child, cell)| {
+            (
+                cell.i < 20,
+                *world.get::<Visibility>(*child).unwrap() == Visibility::Hidden,
+            )
+        })
+        .collect::<Vec<_>>();
+    assert!(hidden.iter().any(|(is_hidden_row, _)| *is_hidden_row));
+    assert!(
+        hidden
+            .iter()
+            .all(|(is_hidden_row, hidden)| is_hidden_row == hidden)
+    );
+}
+
+#[test]
+fn ロックダウンのタイマーだけの変化では更新しない() {
+    let mut look = Look::default();
+    let key = mino(MinoKind::T, 5, 3, Direction::North);
+    assert!(look.update((key, 0)));
+    assert!(!look.update((key, 0)));
+    // 位置が変わる、または Next の表示数が変わると更新する。
+    assert!(look.update((mino(MinoKind::T, 6, 3, Direction::North), 0)));
+    assert!(look.update((mino(MinoKind::T, 6, 3, Direction::North), 3)));
+}
+
+#[test]
+fn ゴーストは着地位置に薄い色で出る() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[], &[]);
+    let (board, m) = {
+        let m = moving(&mut app);
+        let world = app.world_mut();
+        (world.query::<&Board>().single(world).unwrap().clone(), m)
+    };
+    let landed = Placement::ghost(m, &board);
+    let world = app.world_mut();
+    let (children, visibility) = world
+        .query_filtered::<(&Children, &Visibility), With<Ghost>>()
+        .single(world)
+        .map(|(c, v)| (c.to_vec(), *v))
+        .unwrap();
+    assert_eq!(visibility, Visibility::Inherited);
+    let translations = children
+        .iter()
+        .map(|child| world.get::<Transform>(*child).unwrap().translation)
+        .collect::<Vec<_>>();
+    for (translation, cell) in translations.iter().zip(landed.cells()) {
+        assert_eq!(*translation, cell_center(&board, cell).extend(Z_GHOST));
+    }
+    let color = world.get::<Sprite>(children[0]).unwrap().color;
+    assert!(color.alpha() < 0.5);
+}
+
+#[test]
+fn 敗北するとゴーストは隠れる() {
+    let mut app = app();
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if (19..=20).contains(&i) && (3..=5).contains(&j) {
+                block()
+            } else {
+                cell
+            }
+        }),
+    );
+    remove_moving(&mut app);
+    wait(&mut app, 100);
+    let world = app.world_mut();
+    let visibility = *world
+        .query_filtered::<&Visibility, With<Ghost>>()
+        .single(world)
+        .unwrap();
+    assert_eq!(visibility, Visibility::Hidden);
+}
+
+#[test]
+fn ロックダウンの猶予が進んでも_ミノの位置は変わらない() {
+    let mut app = app();
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::O, 30, 3, Direction::North, 3, 500, 500),
+    );
+    frame(&mut app, 16, &[], &[]);
+    let before = position(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(position(&mut app), before);
+}

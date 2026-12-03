@@ -1,2 +1,7 @@
-//! 仮の main。段階3で、game の Plugin を起動するようにする。
-fn main() {}
+//! tetrogue の起動。
+use bevy::prelude::*;
+use tetrogue::game;
+
+fn main() -> AppExit {
+    App::new().add_plugins((DefaultPlugins, game::Plugin)).run()
+}

@@ -1,0 +1,86 @@
+use bevy::input::keyboard::KeyCode;
+use bevy::prelude::Resource;
+use serde::Deserialize;
+use std::time::Duration;
+
+/// 盤面の初期値と重力。値は、プレイヤーの Entity を作るときに、`Board` などのデータになる。
+#[derive(Resource, Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardConfig {
+    pub width: usize,
+    pub visible_rows: usize,
+    pub hidden_rows: usize,
+    pub gravity_seconds: f32,
+}
+
+impl BoardConfig {
+    /// `board.toml` を読み込む。内容が正しくなければ panic する(盤面の最小値は `Board::new` が確かめる)。
+    pub fn load() -> Self {
+        let config: Self = toml::from_str(include_str!("../../../config/board.toml"))
+            .expect("board.toml の形式が正しくない");
+        assert!(
+            config.gravity_seconds.is_finite() && config.gravity_seconds > 0.0,
+            "gravity_seconds は0より大きくする"
+        );
+        config
+    }
+}
+
+/// キー割り当て。1つの操作に複数のキーを割り当てられる。
+#[derive(Resource, Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ControlConfig {
+    pub shift_left: Vec<KeyCode>,
+    pub shift_right: Vec<KeyCode>,
+    pub soft_drop: Vec<KeyCode>,
+    pub hard_drop: Vec<KeyCode>,
+    pub rotate_ccw: Vec<KeyCode>,
+    pub rotate_cw: Vec<KeyCode>,
+    pub rotate_half: Vec<KeyCode>,
+    pub quit: Vec<KeyCode>,
+}
+
+impl ControlConfig {
+    /// `control.toml` を読み込む。形式が正しくなければ panic する。
+    pub fn load() -> Self {
+        toml::from_str(include_str!("../../../config/control.toml"))
+            .expect("control.toml の形式が正しくない")
+    }
+}
+
+/// 左右の自動移動(DAS・ARR・DCD)とソフトドロップ(SDF)の設定。時間の単位はミリ秒。
+#[derive(Resource, Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HandlingConfig {
+    pub das_ms: u32,
+    pub arr_ms: u32,
+    pub dcd_ms: u32,
+    pub sdf: f32,
+}
+
+impl HandlingConfig {
+    /// `handling.toml` を読み込む。形式や値が正しくなければ panic する。
+    pub fn load() -> Self {
+        let config: Self = toml::from_str(include_str!("../../../config/handling.toml"))
+            .expect("handling.toml の形式が正しくない");
+        assert!(
+            config.sdf.is_finite() && config.sdf >= 0.0,
+            "sdf は有限で0以上にする"
+        );
+        assert!(config.das_ms <= 60000, "das_ms は60000以下にする");
+        assert!(config.dcd_ms <= 60000, "dcd_ms は60000以下にする");
+        config
+    }
+
+    pub fn das(&self) -> Duration {
+        Duration::from_millis(self.das_ms.into())
+    }
+
+    pub fn arr(&self) -> Duration {
+        Duration::from_millis(self.arr_ms.into())
+    }
+
+    pub fn dcd(&self) -> Duration {
+        Duration::from_millis(self.dcd_ms.into())
+    }
+}

@@ -1,0 +1,6 @@
+# 盤面の初期値と重力。幅・行数・隠し行は、プレイヤーの Board のデータになる(後でカードやレリックで変わる)
+width = 10
+visible_rows = 20
+hidden_rows = 20
+# 1マス落ちるまでの秒数
+gravity_seconds = 1.0

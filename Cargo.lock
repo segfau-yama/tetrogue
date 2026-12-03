@@ -4691,7 +4691,9 @@ dependencies = [
  "bevy",
  "num-complex",
  "rand 0.9.4",
+ "serde",
  "tetris_core",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]

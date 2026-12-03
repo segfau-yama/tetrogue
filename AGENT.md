@@ -612,9 +612,9 @@ tetrogue/             新しいゲーム本体。依存: tetris_core、bevy
   ```
 
   - Bevy の system・Plugin・設定は、core に置かない。重力や固定などの system は、関心事のフォルダ(`mino/`、`board/` など)に置く。
-- 関心事のフォルダは、`tetrogue/src/game/` の直下に置く: `mino/`、`board/`、`next/`、`hold/`、`battle/`、`enemy/`、`card/`、`relic/`、`shop/`、`ui/`。各フォルダは `mod.rs`(Plugin)、`component.rs`、`system.rs` を持つ。
+- 関心事のフォルダは、`tetrogue/src/game/` の直下に置く: `mino/`、`board/`、`next/`、`score/`、`hold/`、`battle/`、`enemy/`、`card/`、`relic/`、`shop/`。各フォルダは `mod.rs`(宣言だけ)、`plugin.rs`(Plugin)、`component.rs`、`system.rs`、`view.rs`(描画)のうち、必要なものを持つ。`ui/` は作らず、描画は各関心事の `view.rs` に置く。
   - `next/` と `hold/` は、Component ではなく処理(補充、Hold の操作)の置き場。Next と Hold は、3章のとおり `Mino` の状態で表す。
-  - `shared/`: 本当に共通の `components/` と `systems/` だけ。
+  - `shared/`: 本当に共通のものだけ(設定、`Locked`、SystemSet、画面の配置 `layout.rs`)。
 - テストは `tetrogue/tests/` に置く。classic のテスト用ヘルパーは再利用しない。
 - `classic` には、禁止している `pub(in …)` が残っている(`cui_new`)。いまは保留で、`tetrogue` には写さない。
 - 1つのフォルダのファイルが6つ以上になったら、ユーザーに相談する。
@@ -645,3 +645,30 @@ game/core/
 - **定数のまま残す値:** 得点表、`GARBAGE`(せり上がりのセルの値)、`NEXT_LEN` と `SUPPLY_LEN`(`spawn/random.rs`)、ミノの形。`NEXT_LEN` は内部の待ち行列の長さで、画面に出す Next の数(レリックやボスで変わる別のデータ。段階3で Component にする)とは別。表示数は `NEXT_LEN` 以下にする。
 - **出現位置:** `SpawnService::next` が盤面を受け取り、`MinoKind::spawn_index(board)` で決める。`supply` が返すミノの `index` は仮(原点)で、`next` で置き直される。
 - **テスト:** `tetrogue/tests/game/`(入口は `main.rs`、`Cargo.toml` の `[[test]]` で1つの統合テスト `tetrogue` にまとめる)。`src/game/` と同じフォルダ構成(`core/models/`、`core/services/`、`rotation/`、`spawn/`)で、ヘルパーは `tests/game/fixtures.rs` に置く。models と services は `World` を使わずに書く。
+
+### 段階3の実装(古典テトリスが遊べる)
+
+`cargo run -p tetrogue` で、古典ルールのテトリスが GUI で遊べる(戦闘・敵・カード・レリックはまだない)。`main.rs` が `DefaultPlugins` と `game::Plugin` を起動する。
+
+```text
+game/
+  plugin.rs     game::Plugin(設定の Resource、Locked、Set の順序、カメラ、UiScale、各 Plugin を束ねる)
+  shared/       config.rs(BoardConfig・ControlConfig・HandlingConfig)、message.rs(Locked・LockResult)、set.rs(Set・StartupSet)、layout.rs(画面の配置)
+  board/        component.rs(Defeated・Cell・Textures・…)、system.rs(プレイヤー作成・ブロックアウト)、view.rs(盤面・敵の枠・敗北の覆い)、plugin.rs
+  mino/         component.rs(Gravity・SoftDrop・Shift・LockDown・Display・Ghost・Look)、system.rs(操作・重力・固定)、view.rs(操作中のミノ・ゴースト)、plugin.rs
+  next/         component.rs(NextVisible・NextPanel)、system.rs(補充・出現)、view.rs(NEXT の枠・Next のミノ)、plugin.rs
+  score/        component.rs(Stat・StatText)、view.rs(HUD)、plugin.rs
+config/       board.toml・control.toml・handling.toml(`include_str!` で埋め込む)
+assets/gui/   block.png(classic からコピーしたファイル。コードの依存ではない)
+```
+
+- **描画は各関心事の `view.rs`、画面の配置は `shared/layout.rs`。** 見た目の定数は使う `view.rs` の先頭に置き、複数で使う値(セルの大きさ、z の順、枠の色、設計解像度)だけを `layout.rs` に置く。`mod.rs` は宣言だけで、Plugin は各フォルダの `plugin.rs` に置く。
+- **名前:** services の `GameOver`(判定の型)と区別するため、Bevy の Component は `Defeated`(`board/component.rs`)にした。
+- **ルールの値の持ち方:** プレイヤーの Entity の Component。`Board`(幅・行数・隠し行)、`ScoreBoard`、`LockDown { count, time }`(出現するミノのロックダウン。古典ルールは 0)、`NextVisible`(画面に出す Next の数。古典ルールは 0。`NEXT_LEN` に切り詰める)。初期値は `board::system::setup_system` が決める。`spawn_system` は、`RandomSpawn::next` が出したミノの `MinoState::Move` を、`LockDown` の値で作り直す(`timer` は `time` で始める)。カードやレリックは、この Component を書き換える。
+- **固定の流れの順序(Update):** `SpawnCheck`(ブロックアウト)→ `Operate`(`shift` → `rotate` → `hard_drop`)→ `OperateCheck` → `Fall`(`soft_drop` → `gravity`)→ `Lock`(接地の確認 → スピン → 固定 → ロックアウト → ライン消去 → `Locked`)→ `Next`(`fill_next` → `next`)→ `FallCheck`(ブロックアウト)→ `Render`(描画)。ロックダウンなしは、`Lock` で接地を確かめて、回数 0 のミノを固定することで実現する。空中のミノは固定しない。
+- **Startup の順序:** `Player`(プレイヤーの Entity)→ `Assets`(画像)→ `View`(カメラ、盤面、枠、HUD、ゴースト)。描画の Entity は、プレイヤーの `Board` のデータから作る。
+- **描画:** 持続する Entity を起動時に作り、状態が変わったときだけ更新する(`Changed`、`Look`)。world は `Sprite`、HUD は Bevy UI(`ui_node` で world の座標から置く)。背景は黒。設計解像度は 1920x1080(16:9)で、左半分が自分(盤面、HOLD・NEXT の枠、LEVEL・LINES・SCORE)、右半分が敵(いまは枠だけ)。HOLD の枠は、`hold/` を作る段階5まで作らない。NEXT の枠と Next のミノは、`NextVisible` が 0 の間は非表示。
+- **z の順(大きいほど手前):** 地 1 < グリッド・枠 2 < 固定ブロック・Next のミノ 3 < ゴースト 4 < 操作中のミノ 5。HUD と敗北の覆いは UI で、最も手前。
+- **`Locked`:** 固定のたびに1つ出る(ミノ、マス、消えた行、`LockResult`)。段階4の戦闘は、`LockResult::points` をダメージとして読む。
+- **ロックダウンの値を変えるときの注意:** `count > 0` にするなら、`time` も 0 より大きくする(`count > 0` でも `timer = 0` だと、最初の `tick_lock_down` で固定される)。
+- **テスト:** `tetrogue/tests/game/` に、`src/game/` と同じ構成(`board/`、`mino/`、`next/`、`score/`、`shared/`、`plugin.rs`)で置く。`MinimalPlugins` と `game::Plugin` を、手で進める時間(`TimeUpdateStrategy`)とキー(`ButtonInput`)で動かし、ウィンドウは開かない。1回の更新の時間は 250 ミリ秒に切り詰められるので、長い時間は `fixtures::wait` で分けて進める。
