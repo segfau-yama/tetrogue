@@ -5,12 +5,10 @@ use crate::adapter_bevy::core::models::board::{Board, GARBAGE};
 use crate::adapter_bevy::core::models::mino::{Index, Mino, MinoKind};
 use crate::adapter_bevy::core::models::score_board::ScoreBoard;
 use crate::adapter_bevy::gui::components::Smooth;
-use crate::adapter_bevy::gui::style::{
-    CELL, DIM, MINI_CELL, Z_ACTIVE, cell_center, design_size, hold_slot, next_slot,
-};
 use crate::adapter_bevy::gui::systems::{
-    Cell, Display, Field, GameOverCover, ScoreText, board_system, game_over_system, mino_system,
-    score_system, setup_system, spawn_system, ui_scale_system,
+    CELL, Cell, DIM, Display, Field, GameOverCover, MINI_CELL, ScoreText, Z_ACTIVE, board_system,
+    cell_center, design_size, game_over_system, hold_slot, mino_system, next_slot, score_system,
+    setup_system, spawn_system, ui_scale_system,
 };
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;

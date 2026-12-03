@@ -1,4 +1,3 @@
-use super::style::BACKGROUND;
 use super::systems::{
     board_system, game_over_system, mino_system, score_system, setup_system, smooth_system,
     spawn_system, ui_scale_system,
@@ -12,7 +11,6 @@ pub struct Plugin;
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(core::Plugin)
-            .insert_resource(ClearColor(BACKGROUND))
             .init_resource::<UiScale>()
             .add_systems(Startup, setup_system)
             .configure_sets(

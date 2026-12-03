@@ -60,10 +60,9 @@ tetrogue/src/
    │  └─ tests/           output(Display、display_system、画面表示)、Plugin(`Display` が付くこと)
    ├─ gui/
    │  ├─ plugin.rs        Plugin(`core::Plugin` に、起動時の作成と、`Set::Sync`・`Set::Animate` の system を加える)と、`gui::Set`
-   │  ├─ style.rs         寸法、位置、色の定数と、`Index` から world 座標を求める式(盤面、HOLD・NEXT の枠、設計解像度)
    │  ├─ components/      描画の Entity に付ける、動きの汎用 Component。今は `Smooth`(目標位置)だけ
    │  ├─ systems/
-   │  │  ├─ output.rs     `Display`(見た目)、起動時の作成 `setup_system`、状態の反映(`board_system`・`spawn_system`・`mino_system`・`score_system`・`game_over_system`)、`ui_scale_system`
+   │  │  ├─ output.rs     先頭に、座標・寸法・色の定数と、`Index` から world 座標を求める式(複数のファイルで使うようになったら切り出す)。`Display`(見た目)、起動時の作成 `setup_system`、状態の反映(`board_system`・`spawn_system`・`mino_system`・`score_system`・`game_over_system`)、`ui_scale_system`
    │  │  └─ animation.rs  `smooth_system`(`Transform` の位置を `Smooth` の目標に近づける)
    │  └─ tests/           output(`Display`、起動時の Entity、セル、ミノの目標位置、得点、ゲームオーバー、`UiScale`)、animation(`Smooth` の収束)、plugin(起動直後の Entity、持続、ミノの見た目)
    └─ cui_old/            古いルールの CUI。比較用。構成は cui_new と同じ。旧 core と旧トレイトの写しを `legacy/` に持つ
@@ -450,7 +449,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 | Entity | Component | 内容 |
 | --- | --- | --- |
-| カメラ(1つ) | `Camera2d`、`Projection`(`ScalingMode::AutoMin`) | 設計解像度(`style::design_size`: 盤面、左右の枠、余白を含む)が収まるように拡縮する。ウィンドウの大きさによらず、world の座標は固定 |
+| カメラ(1つ) | `Camera2d`、`Projection`(`ScalingMode::AutoMin`) | 設計解像度(`design_size`: 盤面、左右の枠、余白を含む)が収まるように拡縮する。ウィンドウの大きさによらず、world の座標は固定 |
 | 盤面の親(1つ) | `Field` | 盤面の地(`Sprite`)とセルの親。後で、揺れをこの Entity の `Transform` で表す |
 | セル(見える行 × 幅。10×20) | `Cell`(`Index`)、`Sprite` | 起動時に1回だけ作る。隠し行のセルは作らない。`board_system` が、`Changed<Board>` のとき、変わった色だけ更新する |
 | HOLD・NEXT の枠の地(2つ) | `Sprite` | world に置く(ミノが UI に隠れないように) |
@@ -460,6 +459,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 - **ミノの位置:** 操作中・Hold・Next を、状態から決まる目標として統一する。操作中は、形の左上のマスの盤面上の位置(実寸)。Hold は HOLD の枠の中央、Next は順番(`count`)の位置に、形の中心を合わせて縮小(`MINI_CELL / CELL`)する。Next の `count` が減ると、目標が変わって自動で繰り上がる。`next_visible_count` 以降の Next と、操作中のミノの隠し行のマスは、非表示。Hold が `locked` のときは、色を暗くする(`DIM`)。Hold と Next の専用の system はない。
 - **滑り:** `smooth_system` が、`Transform` の位置を、`Smooth` の目標に、1秒あたり `RATE`(60)の速さで近づける(指数的。時定数は約 17 ミリ秒で、1マスは約 70 ミリ秒で追いつく)。目標に1以内まで近づいたら、目標に合わせる。出現した直後は、目標に直接置く。大きさ(`scale`)は、滑らせず、状態の変化で直接変える。
 - **world と UI の位置合わせ:** UI の `Node` は、設計解像度と同じ大きさ(`Val::Px`)の箱を、画面の中央に置き、その中に、world の座標を左上原点に直して並べる。`ui_scale_system` が、ウィンドウ(論理サイズ)が設計解像度の何倍かの小さい方を `UiScale` に設定する。これは `AutoMin` の拡縮と同じなので、ウィンドウの大きさが変わっても、world と UI の位置はずれない。
+- **座標・寸法・色:** `systems/output.rs` の先頭にある。複数のファイルで使うようになったら切り出す。
 - **重なり:** UI は、world のスプライトの手前に描かれる。ミノを UI の下に隠さないため、枠の地は world の `Sprite` にし、UI は見出しの帯と文字だけにする。
 - **実行順:** `core::Set::Refill` の後に、`gui::Set::Sync`(状態を Entity に反映)→ `gui::Set::Animate`(`smooth_system`)。
 
