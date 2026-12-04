@@ -1,6 +1,7 @@
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Index, Mino, MinoState};
 use crate::game::core::services::collision::Collision;
+use crate::game::core::services::logic::mino::MinoService;
 use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::spin::SpinService;
@@ -29,9 +30,9 @@ impl SpinService for Spin {
                 ..
             }
         ) && [
-            <Mino as MinoLogic>::left_shift(*mino),
-            <Mino as MinoLogic>::right_shift(*mino),
-            <Mino as MinoLogic>::soft_drop(*mino),
+            MinoService::left_shift(*mino),
+            MinoService::right_shift(*mino),
+            MinoService::soft_drop(*mino),
             raised,
         ]
         .iter()

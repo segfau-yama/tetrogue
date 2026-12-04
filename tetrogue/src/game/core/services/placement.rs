@@ -2,6 +2,7 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Index, Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::collision::Collision;
+use crate::game::core::services::logic::mino::MinoService;
 use num_complex::Complex;
 use tetris_core::logic::board::BoardLogic;
 use tetris_core::logic::mino::MinoLogic;
@@ -18,7 +19,7 @@ impl PlacementService for Placement {
     type ScoreBoard = ScoreBoard;
 
     fn ghost(mino: Mino, board: &Board) -> Mino {
-        let lowered = <Mino as MinoLogic>::fall(mino);
+        let lowered = MinoService::fall(mino);
         if Collision::check_collide(&lowered, board) {
             mino
         } else {
@@ -30,7 +31,7 @@ impl PlacementService for Placement {
         let landed = Self::ghost(mino, board);
         let cells = (landed.index().i - mino.index().i).max(0) as u32;
         (
-            <Mino as MinoLogic>::lock_down(landed),
+            MinoService::lock_down(landed),
             <ScoreBoard as ScoreBoardLogic>::add_hard_drop(score_board, cells),
         )
     }

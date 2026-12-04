@@ -78,8 +78,9 @@ fn srs_が壁蹴りで回る場面でも_通常の回転は蹴らずに失敗す
 #[test]
 fn 半回転は_4分の1回転を2回したものと同じ() {
     use tetris_core::logic::mino::MinoLogic;
+    use tetrogue::game::core::services::logic::mino::MinoService;
     let start = mino(MinoKind::L, 30, 3, Direction::West);
-    let twice = <Mino as MinoLogic>::rotate_cw(<Mino as MinoLogic>::rotate_cw(start));
+    let twice = MinoService::rotate_cw(MinoService::rotate_cw(start));
     assert_eq!(
         <NormalRotation as RotationService>::rotate_half(start, &empty_board()),
         twice

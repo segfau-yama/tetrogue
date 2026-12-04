@@ -6,6 +6,7 @@ use tetris_core::services::rotation::RotationService;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::collision::Collision;
+use tetrogue::game::core::services::logic::mino::MinoService;
 use tetrogue::game::core::services::rotation::srs::SrsRotation;
 
 fn cw(m: Mino, b: &Board) -> Mino {
@@ -186,7 +187,7 @@ fn どの回転も置けるところがなければ元のミノを返す() {
 #[test]
 fn 半回転は_4分の1回転を2回したものと同じで直前の向きを記録する() {
     let start = mino(MinoKind::L, 30, 3, Direction::West);
-    let twice = <Mino as MinoLogic>::rotate_cw(<Mino as MinoLogic>::rotate_cw(start));
+    let twice = MinoService::rotate_cw(MinoService::rotate_cw(start));
     let half = <SrsRotation as RotationService>::rotate_half(start, &empty_board());
     assert_eq!(half, twice);
     assert!(matches!(
@@ -269,11 +270,11 @@ fn check_table(kind: MinoKind, table: &[(Direction, Direction, Kicks)]) {
     for &(from, to, kicks) in table {
         let m = mino(kind, 30, 4, from);
         // 時計回りか、反時計回りか。
-        let clockwise = <Mino as MinoLogic>::rotate_cw(m).direction() == to;
+        let clockwise = MinoService::rotate_cw(m).direction() == to;
         let rotated = if clockwise {
-            <Mino as MinoLogic>::rotate_cw(m)
+            MinoService::rotate_cw(m)
         } else {
-            <Mino as MinoLogic>::rotate_ccw(m)
+            MinoService::rotate_ccw(m)
         };
         assert_eq!(rotated.direction(), to);
         let turn = |b: &Board| if clockwise { cw(m, b) } else { ccw(m, b) };
@@ -371,7 +372,7 @@ fn tst_は北から東へ回して_5番目の候補で穴に入る() {
         (37, 5),
     ]);
     let t = mino(MinoKind::T, 33, 4, Direction::North);
-    let east = <Mino as MinoLogic>::rotate_cw(t);
+    let east = MinoService::rotate_cw(t);
     for (x, y) in [(0, 0), (-1, 0), (-1, 1), (0, -2)] {
         let candidate = kicked(MinoKind::T, &east, (x, y));
         assert!(Collision::check_collide(&candidate, &b), "({x}, {y})");
@@ -397,7 +398,7 @@ fn tst_の左右反転は北から西へ回して_5番目の候補で穴に入�
         (37, 5),
     ]);
     let t = mino(MinoKind::T, 33, 4, Direction::North);
-    let west = <Mino as MinoLogic>::rotate_ccw(t);
+    let west = MinoService::rotate_ccw(t);
     for (x, y) in [(0, 0), (1, 0), (1, 1), (0, -2)] {
         let candidate = kicked(MinoKind::T, &west, (x, y));
         assert!(Collision::check_collide(&candidate, &b), "({x}, {y})");

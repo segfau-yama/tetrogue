@@ -9,6 +9,7 @@ use num_complex::Complex;
 use std::time::Duration;
 use tetris_core::logic::mino::MinoLogic;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::services::logic::mino::MinoService;
 use tetrogue::game::mino::component::{
     Controller, Ghost, Gravity, GravityInterval, LOCK_TIME, LockDownRule, RESETS_PER_STACK, Shift,
     SoftDrop, Srs,
@@ -301,7 +302,7 @@ fn 敗北すると操作を受け付けない() {
 #[test]
 fn ミノの_fall_は盤面を見ない() {
     // 固定の system が接地を先に確かめるのは、`lock` が接地を見ないため。
-    let t = Mino::fall(floating_t());
+    let t = MinoService::fall(floating_t());
     assert_eq!(t.index().i, 3);
 }
 

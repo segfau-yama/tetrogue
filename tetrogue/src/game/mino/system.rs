@@ -4,6 +4,7 @@ use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::collision::Collision;
 use crate::game::core::services::game_over::GameOver;
+use crate::game::core::services::logic::mino::MinoService;
 use crate::game::core::services::placement::Placement;
 use crate::game::core::services::spin::Spin;
 use crate::game::mino::component::{
@@ -63,8 +64,8 @@ pub fn shift_system(
         return;
     };
     let step = match side {
-        Side::Left => Mino::left_shift,
-        Side::Right => Mino::right_shift,
+        Side::Left => MinoService::left_shift,
+        Side::Right => MinoService::right_shift,
     };
     // 置けなくなったところで止める。
     let moved = (0..count)
@@ -78,8 +79,8 @@ pub fn shift_system(
         })
         .unwrap_or_else(|stopped| stopped);
     if moved != *mino {
-        let moved = if Collision::check_collide(&Mino::fall(*mino), board) {
-            Mino::reset_lock_down(moved)
+        let moved = if Collision::check_collide(&MinoService::fall(*mino), board) {
+            MinoService::reset_lock_down(moved)
         } else {
             moved
         };
@@ -127,8 +128,8 @@ pub fn rotate_system<R: RotationService<Mino = Mino, Board = Board>, Rule: Query
             }
         });
     if rotated != *mino {
-        let rotated = if Collision::check_collide(&Mino::fall(*mino), board) {
-            Mino::reset_lock_down(rotated)
+        let rotated = if Collision::check_collide(&MinoService::fall(*mino), board) {
+            MinoService::reset_lock_down(rotated)
         } else {
             rotated
         };
@@ -200,7 +201,7 @@ pub fn gravity_system(
     };
     let fallen = (0..times)
         .try_fold(start, |current, _| {
-            let dropped = Mino::fall(current);
+            let dropped = MinoService::fall(current);
             if Collision::check_collide(&dropped, board) {
                 Err(current)
             } else {
@@ -209,8 +210,8 @@ pub fn gravity_system(
         })
         .unwrap_or_else(|stopped| stopped);
     // 接地していれば、実時間でロックダウンを進める。接地していなければ、タイマーは進めない。
-    let ticked = if Collision::check_collide(&Mino::fall(fallen), board) {
-        Mino::tick_lock_down(fallen, time.delta())
+    let ticked = if Collision::check_collide(&MinoService::fall(fallen), board) {
+        MinoService::tick_lock_down(fallen, time.delta())
     } else {
         fallen
     };
@@ -249,7 +250,7 @@ pub fn lock_system(
     else {
         return;
     };
-    if !Collision::check_collide(&Mino::fall(mino), &board) {
+    if !Collision::check_collide(&MinoService::fall(mino), &board) {
         return;
     }
     let is_spin = Spin::check_spin(&mino, &board);
