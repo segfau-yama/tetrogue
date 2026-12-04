@@ -11,12 +11,14 @@ pub const MIN_WIDTH: usize = 4;
 
 /// 盤面。行 0 が上端で、上から `hidden_rows` 行は画面外。
 /// セルは実数で表す(0 が空き、0 以外は `MinoKind::id` か `GARBAGE`)。
+/// 行が消える条件も、盤面のデータで持つ: 行の 0 以外のセルの数が `clear_threshold` 以上なら、その行が消える(既定は幅。すべて埋まった行だけが消える)。
 /// フィールドは非公開。読み取りはアクセサ、変更は `BoardModel` か、`Board::from_rows` で新しい値を作る。
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Board {
     cells: Vec<Vec<Complex<i32>>>,
     width: usize,
     hidden_rows: usize,
+    clear_threshold: usize,
 }
 
 impl Board {
@@ -36,6 +38,7 @@ impl Board {
             cells: vec![vec![Complex::ZERO; width]; visible_rows + hidden_rows],
             width,
             hidden_rows,
+            clear_threshold: width,
         }
     }
 
@@ -55,6 +58,19 @@ impl Board {
             cells: rows,
             width,
             hidden_rows,
+            clear_threshold: width,
+        }
+    }
+
+    /// 行が消える、0 以外のセルの数(`clear_threshold`)を指定した盤面を返す。1 以上、幅以下でなければ `assert!` で拒否する。
+    pub fn with_clear_threshold(self, clear_threshold: usize) -> Self {
+        assert!(
+            (1..=self.width).contains(&clear_threshold),
+            "行が消える数は1以上、幅以下にする"
+        );
+        Self {
+            clear_threshold,
+            ..self
         }
     }
 
@@ -72,12 +88,20 @@ impl Board {
         self.hidden_rows
     }
 
-    /// すべてのセルが埋まっている行の番号(上から順)。
-    pub fn full_rows(&self) -> Vec<usize> {
+    /// 行が消える、0 以外のセルの数。
+    pub fn clear_threshold(&self) -> usize {
+        self.clear_threshold
+    }
+
+    /// 消える行の番号(上から順)。0 以外のセルの数が `clear_threshold` 以上の行。
+    /// 消える行の判定はここだけで行い、`clear_line`(消去)、`Placement::clear`(ライン数)、`lock_system`(`Locked::rows`)が使う。
+    pub fn clear_rows(&self) -> Vec<usize> {
         self.cells
             .iter()
             .enumerate()
-            .filter(|(_, line)| !line.contains(&Complex::ZERO))
+            .filter(|(_, line)| {
+                line.iter().filter(|&&cell| cell != Complex::ZERO).count() >= self.clear_threshold
+            })
             .map(|(row, _)| row)
             .collect()
     }
@@ -102,12 +126,14 @@ impl BoardModel for Board {
     }
 
     fn clear_line(board: Board) -> Board {
-        let (remaining, full): (Vec<_>, Vec<_>) = board
+        let rows = board.clear_rows();
+        let (cleared, remaining): (Vec<_>, Vec<_>) = board
             .cells
             .into_iter()
-            .partition(|line| line.contains(&Complex::ZERO));
-        let cells = repeat_n(vec![Complex::ZERO; board.width], full.len())
-            .chain(remaining)
+            .enumerate()
+            .partition(|(row, _)| rows.contains(row));
+        let cells = repeat_n(vec![Complex::ZERO; board.width], cleared.len())
+            .chain(remaining.into_iter().map(|(_, line)| line))
             .collect();
         Board { cells, ..board }
     }

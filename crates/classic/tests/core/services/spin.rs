@@ -59,7 +59,11 @@ fn a_rotated_mino_that_can_move_in_any_direction_is_not_a_spin() {
     ] {
         let open = [cells.clone(), shifted(di, dj)].concat();
         let board = filled_except(8, 8, &open);
-        assert_eq!(BevySpinService::check_spin(&rotated, &board), None, "{name}");
+        assert_eq!(
+            BevySpinService::check_spin(&rotated, &board),
+            None,
+            "{name}"
+        );
     }
 }
 

@@ -237,6 +237,28 @@ fn ライン消去は点数と_locked_に出る() {
 }
 
 #[test]
+fn 消える数を下げた盤面では_満たない行も消え_消えた行が_locked_に載る() {
+    let mut app = app();
+    // 最下段の左5マスと、パーフェクトクリアにならないための1マス。I で9マスになる(消える数は9)。
+    let nine = edited(&crate::fixtures::empty_board(), |i, j, cell| {
+        if (i == BOTTOM && j < 5) || (i == BOTTOM - 5 && j == 0) {
+            block()
+        } else {
+            cell
+        }
+    })
+    .with_clear_threshold(9);
+    set_board(&mut app, nine);
+    put(&mut app, mino(MinoKind::I, 2, 6, Direction::North));
+    frame(&mut app, 16, &[KeyCode::KeyW], &[]);
+    let messages = locked(&mut app);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].rows, vec![BOTTOM as usize]);
+    assert_eq!(messages[0].result.lines, 1);
+    assert_eq!(board_of(&mut app).clear_threshold(), 9);
+}
+
+#[test]
 fn 隠し行だけで固定するとロックアウト() {
     let mut app = app();
     // 行 2 から下を、右端を空けて埋める(行は揃わない)。上の 2 行は空き。

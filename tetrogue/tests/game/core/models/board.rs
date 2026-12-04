@@ -173,3 +173,64 @@ fn 最小の盤面でもミノが出現できる() {
     assert_eq!(b.width(), 4);
     assert_eq!(b.rows().len(), 2);
 }
+
+#[test]
+fn 消える数の既定は幅() {
+    assert_eq!(Board::new(10, 5, 1).clear_threshold(), 10);
+    assert_eq!(board(&["....", "...."], 1).clear_threshold(), 4);
+}
+
+#[test]
+fn 消える数が幅なら_すべて埋まった行だけが消える() {
+    let b = board(&["....", "###.", "####"], 1);
+    assert_eq!(b.clear_rows(), vec![2]);
+    let cleared = <Board as BoardModel>::clear_line(b);
+    assert_eq!(cleared.rows(), board(&["....", "....", "###."], 1).rows());
+}
+
+#[test]
+fn 消える数が幅より小さければ_その数以上埋まった行が消える() {
+    let b = board(&["....", "##..", "###.", "####"], 1).with_clear_threshold(3);
+    assert_eq!(b.clear_rows(), vec![2, 3]);
+    let cleared = <Board as BoardModel>::clear_line(b);
+    assert_eq!(
+        cleared.rows(),
+        board(&["....", "....", "....", "##.."], 1).rows()
+    );
+    assert_eq!(cleared.clear_threshold(), 3);
+}
+
+#[test]
+fn 幅より1小さい数なら_9マスの行が消える() {
+    let b = Board::from_rows(
+        vec![vec![Complex::ZERO; 10], {
+            let mut line = vec![Complex::new(1, 0); 9];
+            line.push(Complex::ZERO);
+            line
+        }],
+        1,
+    )
+    .with_clear_threshold(9);
+    assert_eq!(b.clear_rows(), vec![1]);
+    assert!(<Board as BoardModel>::check_perfect_clear(
+        &<Board as BoardModel>::clear_line(b)
+    ));
+}
+
+#[test]
+fn 消える数はせり上がりでも保たれる() {
+    let b = board(&["....", "...."], 1).with_clear_threshold(2);
+    assert_eq!(<Board as BoardModel>::add_line(b).clear_threshold(), 2);
+}
+
+#[test]
+#[should_panic]
+fn 消える数_0_は拒否する() {
+    let _ = Board::new(10, 5, 1).with_clear_threshold(0);
+}
+
+#[test]
+#[should_panic]
+fn 消える数が幅を超えれば拒否する() {
+    let _ = Board::new(10, 5, 1).with_clear_threshold(11);
+}

@@ -60,11 +60,14 @@ impl PlacementService for Placement {
                     .collect()
             })
             .collect();
-        Some(Board::from_rows(rows, board.hidden_rows()))
+        Some(
+            Board::from_rows(rows, board.hidden_rows())
+                .with_clear_threshold(board.clear_threshold()),
+        )
     }
 
     fn clear(board: Board, score_board: ScoreBoard, spin: Option<&Mino>) -> (Board, ScoreBoard) {
-        let lines = board.full_rows().len() as u32;
+        let lines = board.clear_rows().len() as u32;
         let cleared = <Board as BoardModel>::clear_line(board);
         let recorded = ScoreBoard::new(
             score_board.score(),

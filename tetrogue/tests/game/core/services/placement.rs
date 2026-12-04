@@ -1,6 +1,7 @@
 use crate::fixtures::{board, cells, mino, mino_with_lock, next_mino};
 use num_complex::Complex;
 use std::time::Duration;
+use tetris_core::models::board::BoardModel;
 use tetris_core::models::mino::MinoModel;
 use tetris_core::services::placement::PlacementService;
 use tetris_core::services::spawn::SpawnService;
@@ -148,8 +149,7 @@ fn clear_は揃った行を消して記録し_得点する() {
 #[test]
 fn clear_は幅を変えた盤面でもライン消去する() {
     let narrow = board(&["....", "####"], 1);
-    let (cleared, sb) =
-        <Placement as PlacementService>::clear(narrow, ScoreBoard::default(), None);
+    let (cleared, sb) = <Placement as PlacementService>::clear(narrow, ScoreBoard::default(), None);
     assert_eq!(cleared.rows(), board(&["....", "...."], 1).rows());
     assert_eq!(sb.last_lines(), 1);
     let wide = board(&["...............", "###############"], 1);
@@ -165,6 +165,22 @@ fn clear_は全部埋まっていない行を消さない() {
     assert_eq!(cleared, b);
     assert_eq!(sb.last_lines(), 0);
     assert_eq!(sb.score(), 0);
+}
+
+#[test]
+fn clear_は消える数に合わせてライン数を数える() {
+    let b = board(&["....", "###.", "####"], 1).with_clear_threshold(3);
+    let (cleared, sb) = <Placement as PlacementService>::clear(b, ScoreBoard::default(), None);
+    assert_eq!(sb.last_lines(), 2);
+    assert_eq!(cleared.clear_threshold(), 3);
+    assert!(<Board as BoardModel>::check_perfect_clear(&cleared));
+}
+
+#[test]
+fn lock_は消える数を引き継ぐ() {
+    let b = Board::new(10, 5, 1).with_clear_threshold(7);
+    let t = mino_with_lock(MinoKind::T, 4, 3, Direction::North, 0, 0, 0);
+    assert_eq!(lock(&t, b).unwrap().clear_threshold(), 7);
 }
 
 #[test]

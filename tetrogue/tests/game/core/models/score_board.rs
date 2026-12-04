@@ -74,21 +74,18 @@ fn 消去の点数はレベルをかける() {
 
 #[test]
 fn コンボは続けた消去で加点し_消去なしで戻る() {
-    let second = <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(
-        0, 0, 1, false, 1, None, false,
-    ));
+    let second =
+        <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(0, 0, 1, false, 1, None, false));
     assert_eq!(second.combo(), 2);
     assert_eq!(second.score(), 150);
-    let reset = <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(
-        0, 0, 3, false, 0, None, false,
-    ));
+    let reset =
+        <ScoreBoard as ScoreBoardModel>::add_clear(ScoreBoard::new(0, 0, 3, false, 0, None, false));
     assert_eq!(reset.combo(), 0);
 }
 
 #[test]
 fn スピンの点数() {
-    let spin =
-        <ScoreBoard as ScoreBoardModel>::add_clear(recorded(1, Some(MinoKind::T), false));
+    let spin = <ScoreBoard as ScoreBoardModel>::add_clear(recorded(1, Some(MinoKind::T), false));
     assert_eq!(spin.score(), 800);
     let no_clear =
         <ScoreBoard as ScoreBoardModel>::add_clear(recorded(0, Some(MinoKind::T), false));
