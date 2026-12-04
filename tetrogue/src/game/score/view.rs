@@ -2,7 +2,7 @@
 use crate::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use crate::game::score::component::{Scorer, Stat, StatText};
 use crate::game::shared::component::Player;
-use crate::game::shared::layout::{DESIGN, text_font};
+use crate::game::shared::layout::{DESIGN, Z_TEXT, text_font};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -20,8 +20,6 @@ pub const HUD_MARGIN: Vec2 = Vec2::new(20.0, 40.0);
 /// 行の高さ。下から、SCORE の数字、SCORE の見出し、LINES、LEVEL の順に積む。
 pub const SCORE_HEIGHT: f32 = 68.0;
 pub const LABEL_HEIGHT: f32 = 36.0;
-/// 文字の、親(`Scorer`)からの高さ(手前に出すため)。
-const Z_TEXT: f32 = 1.0;
 
 /// 得点板の Entity(`Scorer`)を作る。`ScoreTable` から作った新しい `ScoreBoard` と、HUD(LEVEL と LINES の行、SCORE の見出しと数字。`Text2d`)を、子に持つ。
 /// 戦闘の開始時(`EnterSet::Spawn`)に作り、戦闘が終わると消える。

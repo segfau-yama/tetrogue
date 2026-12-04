@@ -13,7 +13,7 @@ use tetrogue::game::core::models::board::{Board, GARBAGE};
 use tetrogue::game::core::models::mino::{Direction, MinoKind};
 use tetrogue::game::enemy::component::{AttackBar, EnemyStats};
 use tetrogue::game::shared::config::RelicKind;
-use tetrogue::game::shared::message::{Attacked, BattleWon};
+use tetrogue::game::shared::message::{Attacked, BattleWon, LockResult, Locked};
 use tetrogue::game::shared::schedule::AppState;
 
 const POINTS: u64 = 200;
@@ -294,6 +294,39 @@ fn 固定がないフレームでは_時間が来ていてもせり上がらな�
     frame(&mut app, 16, &[], &[]);
     assert_eq!(garbage_total(&board_of(&mut app)), 0);
     assert_eq!(queue_of(&mut app).due_lines(), 2);
+}
+
+/// ライン消去のない `Locked` を出して、時間が来た攻撃がある状態にし、`defeated` なら敗北させてから、1フレーム進める。
+fn lock_with_due_attack(defeated: bool) -> (Board, Board) {
+    let mut app = app();
+    set_queue(&mut app, AttackQueue::default().push(2, Duration::ZERO));
+    if defeated {
+        let world = app.world_mut();
+        let field = world
+            .query_filtered::<Entity, With<Board>>()
+            .single(world)
+            .unwrap();
+        world
+            .entity_mut(field)
+            .insert(Defeated::new(DefeatCause::TopOut));
+    }
+    let before = board_of(&mut app);
+    app.world_mut().write_message(Locked {
+        mino: grounded_t(),
+        cells: Vec::new(),
+        rows: Vec::new(),
+        result: LockResult::default(),
+    });
+    frame_held(&mut app, 16, &[], &[]);
+    (before, board_of(&mut app))
+}
+
+#[test]
+fn 敗北のあとは_せり上がらない() {
+    let (before, after) = lock_with_due_attack(true);
+    assert_eq!(after, before, "敗北のあとは、せり上がらない");
+    let (before, after) = lock_with_due_attack(false);
+    assert_ne!(after, before, "敗北していなければ、せり上がる");
 }
 
 #[test]

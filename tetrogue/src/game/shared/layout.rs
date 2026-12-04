@@ -47,6 +47,8 @@ pub const Z_GHOST: f32 = 4.0;
 pub const Z_ACTIVE: f32 = 5.0;
 /// 敗北の覆い。盤面のすべてより手前。
 pub const Z_COVER: f32 = 6.0;
+/// 文字の、親の Entity からの高さ(子の `Transform` の z)。親の子の図形(枠、バー、バーの中身。最大で `Z_GRID - Z_PANEL + 1.0`)より手前に出す。
+pub const Z_TEXT: f32 = 3.0;
 
 /// 盤面と枠の地の色。黒い背景の上で、範囲が分かる程度の暗い色。
 pub const PANEL_COLOR: Color = Color::srgb(0.04, 0.04, 0.06);

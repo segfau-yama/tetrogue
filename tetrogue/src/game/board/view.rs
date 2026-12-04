@@ -6,8 +6,8 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{
-    BOARD_CENTER, CELL, FRAME_COLOR, PANEL_COLOR, Z_BLOCK, Z_COVER, Z_GRID, Z_PANEL, board_size,
-    cell_center, frame_bars, text_font,
+    BOARD_CENTER, CELL, FRAME_COLOR, PANEL_COLOR, Z_BLOCK, Z_COVER, Z_GRID, Z_PANEL, Z_TEXT,
+    board_size, cell_center, frame_bars, text_font,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -91,7 +91,7 @@ pub fn field_setup_system(
                 .with_child((
                     Text2d::new("ゲームオーバー"),
                     text_font(DEFEATED_FONT),
-                    Transform::from_xyz(0.0, 0.0, 1.0),
+                    Transform::from_xyz(0.0, 0.0, Z_TEXT),
                 ));
         });
 }

@@ -8,7 +8,7 @@ use crate::game::next::component::{NextPanel, NextVisible};
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{
     CELL, FONT, FRAME_COLOR, HEADER, HEADER_COLOR, HEADER_PADDING, MINI_CELL, PANEL_COLOR,
-    SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, right_panel, text_font,
+    SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, Z_TEXT, frame_bars, right_panel, text_font,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -59,7 +59,7 @@ pub fn next_setup_system(
                     Text2d::new("NEXT"),
                     text_font(FONT),
                     Anchor::CENTER_LEFT,
-                    Transform::from_xyz(HEADER_PADDING - SIDE_PANEL / 2.0, 0.0, 1.0),
+                    Transform::from_xyz(HEADER_PADDING - SIDE_PANEL / 2.0, 0.0, Z_TEXT),
                 )],
             ));
         });

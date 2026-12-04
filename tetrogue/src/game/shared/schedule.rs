@@ -57,12 +57,7 @@ pub enum Set {
     Render,
 }
 
-/// `OnEnter(Battle)` の実行順。親の State(`Battle`)の `OnEnter` は、計算された State(`InRun`)の `OnEnter` より先に動くので、
-/// ランの最初の戦闘のプレイヤーは、`InRun` の `OnEnter` ではなく、ここ(`Run`)で作る。
-/// `Run`: プレイヤーがいなければ作る(ランの開始)。永続のレリックから、ラン中の持ち物(`Relics`)を作る。
-/// `Build`: ルールの値を、戦闘ごとに基準値から作り直して最終の値にする。いまはレリック(`relic_apply_system`)だけ。段階5cでカード、5eでデバフを、レリックのあとに足す(カード・デバフが修正する Component は、毎戦闘、修正の前に基準値から作り直されていること)。
-/// `Spawn`: 戦闘ごとの Entity を、各関心事のフォルダが、自分の分だけ作る(印、データ、見た目)。盤面の `Field`、操作の `Controller`、ゴースト、得点板の `Scorer`、`NextPanel`、`HoldPanel`、戦闘の `Bout`、敵の `Enemy`、上端の `Banner` など。
-/// 作る Entity はすべて `DespawnOnExit(Battle)` で戦闘の終わりに消える。必要な値は `Player`(ルールの値)と `Run` から読むので、`Spawn` の中の system に順番は要らない。前の戦闘の Message の掃除もここ。
+/// `OnEnter(Battle)` の実行順。`Run` → `Build` → `Spawn` の3段。各段の役割は `AGENT.md` の3.3に書く。
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EnterSet {
     Run,

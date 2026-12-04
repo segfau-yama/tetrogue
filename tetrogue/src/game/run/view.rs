@@ -4,7 +4,7 @@ use crate::game::run::component::{Banner, Relics, Run};
 use crate::game::save::component::Profile;
 use crate::game::shared::component::Player;
 use crate::game::shared::config::RelicKind;
-use crate::game::shared::layout::{DESIGN, Z_PANEL, text_font, ui_node};
+use crate::game::shared::layout::{DESIGN, Z_PANEL, Z_TEXT, text_font, ui_node};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -14,8 +14,6 @@ pub const BANNER_HEIGHT: f32 = 60.0;
 pub const BANNER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
 pub const BANNER_FONT: f32 = 34.0;
 pub const BANNER_PADDING: f32 = 40.0;
-/// 帯の文字の、帯からの高さ(手前に出すため)。
-const Z_TEXT: f32 = 1.0;
 /// 帯の下の、持っているレリックの行の高さ、文字の大きさ、色。盤面の上端(帯の下端から 40)の手前に収まる。
 pub const RELICS_HEIGHT: f32 = 36.0;
 pub const RELICS_FONT: f32 = 26.0;
@@ -103,6 +101,7 @@ pub fn banner_setup_system(
                 Transform::from_xyz(edge, 0.0, Z_TEXT),
             ));
         });
+    // 持っているレリックの行は、暫定の UI のテキスト。レリックを Entity にする段階で、`RelicBar`(`Text2d`)に置き換える。
     let shown = relics_text(&relics);
     if shown.is_empty() {
         return;

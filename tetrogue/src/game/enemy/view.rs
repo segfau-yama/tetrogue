@@ -7,7 +7,7 @@ use crate::game::run::component::Run;
 use crate::game::shared::component::Player;
 use crate::game::shared::config::EnemyConfig;
 use crate::game::shared::layout::{
-    ENEMY_PANEL, FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL, frame_bars, text_font,
+    ENEMY_PANEL, FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL, Z_TEXT, frame_bars, text_font,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -29,10 +29,9 @@ pub const FIGURE_Y: f32 = 30.0;
 pub const NAME_Y: f32 = -230.0;
 pub const HEALTH_TEXT_Y: f32 = -305.0;
 pub const HEALTH_BAR_Y: f32 = -355.0;
-/// 文字の大きさと、領域の枠からの高さ(手前に出すため)。
+/// 文字の大きさ。
 pub const FONT: f32 = 32.0;
 pub const NAME_FONT: f32 = 40.0;
-const Z_TEXT: f32 = 3.0;
 
 /// 敵の領域の見出しの名前。ボスは階も出す。
 fn name(enemy: &Enemy) -> String {
