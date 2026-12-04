@@ -92,6 +92,7 @@ fn 獲得画面に入ると_戦闘の画面の文字は消えている() {
     // 次の階の戦闘に入ると、帯が作り直される。
     tap(&mut battle, KeyCode::Enter);
     frame(&mut battle, 16, &[], &[]);
+    frame(&mut battle, 16, &[], &[]);
     assert!(has(&texts(&mut battle), "FLOOR 2"));
 }
 
@@ -127,6 +128,7 @@ fn 帯の行は_戦闘が終わると消え_次の戦闘で持ち物から作り
     assert_eq!(count::<RelicBar>(&mut app), 0);
     tap(&mut app, KeyCode::ArrowDown);
     tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(count::<RelicBar>(&mut app), 1);
 }

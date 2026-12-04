@@ -402,6 +402,7 @@ fn 知らない名前の永続のレリックは_保存しても消えない() {
     let mut app = title_app_with(Some(SaveStore::File(dir.save())));
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(owned(&mut app), [("srs".to_string(), 1)]);
     // 勝って保存させる。
@@ -460,6 +461,7 @@ fn 取るを決めると_持ち物に増えて_次の階で効く() {
         set_offer(&mut app, key);
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
+        frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle, "{key}");
         assert_eq!(owned(&mut app), [(key.to_string(), 1)], "{key}");
         // 次の階の戦闘の開始時に、持ち物からルールの値が作られる。
@@ -503,6 +505,7 @@ fn 決定の動作は_項目の印に従い_並びの位置には従わない() 
     reorder(&mut app);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert!(owned(&mut app).is_empty());
 
@@ -512,6 +515,7 @@ fn 決定の動作は_項目の印に従い_並びの位置には従わない() 
     reorder(&mut app);
     tap(&mut app, KeyCode::ArrowDown);
     tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(owned(&mut app), [("srs".to_string(), 1)]);
@@ -524,6 +528,7 @@ fn 取るを2回続けると_重ねられるレリックは数が増える() {
         win(&mut app, 100);
         set_offer(&mut app, "next");
         tap(&mut app, KeyCode::Enter);
+        frame(&mut app, 16, &[], &[]);
         frame(&mut app, 16, &[], &[]);
     }
     assert_eq!(owned(&mut app), [("next".to_string(), 2)]);
@@ -541,6 +546,7 @@ fn 取らないを決めると_持ち物もルールも変わらない() {
         &[KeyCode::ArrowDown, KeyCode::Enter],
         &[KeyCode::ArrowDown, KeyCode::Enter],
     );
+    frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert!(relics_of(&mut app).is_empty());
@@ -582,6 +588,7 @@ fn 獲得画面をまたいでも_プレイヤーの_entity_は同じ() {
     assert_eq!(player(&mut app), before);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    frame(&mut app, 16, &[], &[]);
     assert_eq!(player(&mut app), before);
 }
 
@@ -591,6 +598,7 @@ fn 獲得画面を出ると_画面の_entity_が消える() {
     win(&mut app, 100);
     assert_eq!(count::<Offer>(&mut app), 1);
     tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(count::<Offer>(&mut app), 0);
     assert_eq!(count::<Menu>(&mut app), 0);
@@ -614,7 +622,10 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
     assert_eq!(count::<Offer>(&mut app), 0);
     assert_eq!(count::<Menu>(&mut app), 0);
     assert_eq!(count::<MenuItem>(&mut app), 0);
-    // 遷移の更新(3回目): 次の階の戦闘が始まる。
+    // 遷移の更新(3回目): カードの段に入る。
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Reward);
+    // 遷移の更新(4回目): 次の階の戦闘が始まる。
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(run_of(&mut app).floor(), 2);
@@ -628,6 +639,7 @@ fn 獲得画面に入ったとき候補が空なら_画面を作らず戦闘へ�
     go(&mut app, AppState::Reward);
     assert_eq!(count::<Offer>(&mut app), 0);
     frame(&mut app, 16, &[], &[]);
+    frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
 }
 
@@ -637,11 +649,13 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     app.insert_resource(profile_with_relics(&[("srs", 1), ("next", 1)]));
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     // ラン中に、永続でないレリックを取る。
     win(&mut app, 100);
     set_offer(&mut app, "color");
     tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(relics_of(&mut app)["color"], 1);
     assert!(rules(&mut app).colored);
@@ -652,7 +666,9 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     assert_eq!(state_of(&app), AppState::RunEnd);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    frame(&mut app, 16, &[], &[]);
     tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(

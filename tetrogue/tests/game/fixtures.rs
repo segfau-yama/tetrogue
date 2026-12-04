@@ -265,6 +265,8 @@ pub fn win(app: &mut App, score: u64) {
 pub fn win_and_take(app: &mut App, score: u64) {
     win(app, score);
     tap(app, KeyCode::Enter);
+    // レリックの段からカードの段へ、カードの段から戦闘へ。
+    frame(app, 16, &[], &[]);
     frame(app, 16, &[], &[]);
 }
 
@@ -273,6 +275,7 @@ pub fn win_and_skip(app: &mut App, score: u64) {
     win(app, score);
     let keys = [KeyCode::ArrowDown, KeyCode::Enter];
     frame(app, 16, &keys, &keys);
+    frame(app, 16, &[], &[]);
     frame(app, 16, &[], &[]);
 }
 

@@ -15,11 +15,11 @@ impl Offer {
     }
 }
 
-/// 「取る」の項目の印。決定すると、提示されたレリックを取る。
+/// 「取る」の項目の印。決定すると、提示されたレリックを取ってカードの段へ進む。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Take;
 
-/// 「取らない」の項目の印。ラベルとしてだけ付ける(どの system も読まない。`Take` 以外の項目は、すべて何も取らずに次の階へ進む)。
+/// 「取らない」の項目の印。決定すると、何も取らずにカードの段へ進む(`reward_system` が `Take` と並べて見る)。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Skip;
 

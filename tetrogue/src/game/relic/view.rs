@@ -21,7 +21,7 @@ const RELICS_HEIGHT: f32 = 36.0;
 const RELICS_FONT: f32 = 26.0;
 const RELICS_COLOR: Color = Color::srgb(0.75, 0.82, 1.0);
 
-/// 獲得画面(UI)。`OnEnter(Reward)` で、提示(`Offer`)のある Entity を、画面にする。提示がなければ(候補がなく、すぐ戦闘へ進むとき)、何も作らない。出るときは Entity ごと消える。
+/// 獲得画面のレリックの段(UI)。`OnEnter(RewardStep::Relic)` で、提示(`Offer`)のある Entity を、画面にする。提示がなければ(候補がなく、すぐカードの段へ進むとき)、何も作らない。段を出るときは Entity ごと消える。
 /// 提示の定義の `Caption` から、名前と説明を出す。変化の行は、重ねられるもの(`Limit` が2以上)は「×n → ×(n+1)」、重ねられないものは「なし → あり」。
 pub fn reward_setup_system(
     mut commands: Commands,
