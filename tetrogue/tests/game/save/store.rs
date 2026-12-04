@@ -77,3 +77,24 @@ fn 古い版のファイルは_読めたら今の版にそろえる() {
     assert_eq!(profile.gold(), 3);
     assert_eq!(profile.version(), VERSION);
 }
+
+#[test]
+fn 知らない名前のレリックを含むセーブは_退避せず読めて_保存しても消えない() {
+    let dir = TempDir::new();
+    fs::create_dir_all(dir.path()).unwrap();
+    fs::write(
+        dir.save(),
+        "gold = 5\n[relics]\nsrs = 1\nfuture_relic = 3\n",
+    )
+    .unwrap();
+    let store = SaveStore::File(dir.save());
+    let (profile, used) = store.load();
+    assert_eq!(used, store);
+    assert_eq!(profile.gold(), 5);
+    assert!(!dir.path().join("save.toml.broken").exists());
+    store.write(&profile.earn(1)).expect("書ける");
+    let (again, _) = store.load();
+    assert_eq!(again.gold(), 6);
+    assert_eq!(again.relics().get("future_relic"), Some(&3));
+    assert_eq!(again.relics().get("srs"), Some(&1));
+}

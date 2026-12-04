@@ -1,8 +1,7 @@
 use bevy::input::keyboard::KeyCode;
 use std::time::Duration;
-use tetrogue::game::core::services::spawn::NEXT_LEN;
 use tetrogue::game::shared::config::{
-    BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig, RelicConfig, RelicKind,
+    BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
 };
 
 #[test]
@@ -186,109 +185,4 @@ fn メニューのキーは_戦闘の操作のキーと重ならない() {
             );
         }
     }
-}
-
-#[test]
-fn relic_config_は上限とロックダウンの係数を読む() {
-    let config = RelicConfig::load();
-    assert_eq!(config.lock_down_max, 6);
-    assert_eq!(config.next_max, 6);
-    assert_eq!(config.lock_time_ms, 500);
-    assert_eq!(config.lock_resets_per_stack, 3);
-}
-
-#[test]
-fn 重ねられる上限は_ロックダウンと_next_だけ設定で決まり_ほかは1() {
-    let config = RelicConfig::load();
-    assert_eq!(config.limit(RelicKind::LockDown), config.lock_down_max);
-    assert_eq!(config.limit(RelicKind::Next), config.next_max);
-    for kind in [
-        RelicKind::Srs,
-        RelicKind::Hold,
-        RelicKind::SevenBag,
-        RelicKind::Ghost,
-        RelicKind::Color,
-    ] {
-        assert_eq!(config.limit(kind), 1, "{kind:?}");
-    }
-    assert_eq!(RelicKind::ALL.len(), 7);
-}
-
-#[test]
-fn ロックダウンの式は_1つ目がやり直し0回で_2つ目から3回ずつ増える() {
-    let config = RelicConfig::load();
-    let ms = Duration::from_millis(500);
-    assert_eq!(config.lock_down(0), (0, Duration::ZERO));
-    assert_eq!(config.lock_down(1), (1, ms));
-    assert_eq!(config.lock_down(2), (4, ms));
-    assert_eq!(config.lock_down(3), (7, ms));
-    // 上限(6つ目)は、機会 16 回(やり直し 15 回)。
-    assert_eq!(config.lock_down(6), (16, ms));
-}
-
-#[test]
-fn relic_config_の係数を変えると_式にも上限にも反映される() {
-    let config = RelicConfig::parse(
-        "lock_down_max = 3\nnext_max = 2\nlock_time_ms = 800\nlock_resets_per_stack = 5",
-    );
-    assert_eq!(config.limit(RelicKind::LockDown), 3);
-    assert_eq!(config.limit(RelicKind::Next), 2);
-    assert_eq!(config.lock_down(3), (11, Duration::from_millis(800)));
-}
-
-#[test]
-fn relic_config_は_next_の上限が待ち行列の長さと同じでも読める() {
-    let text = format!(
-        "lock_down_max = 1\nnext_max = {NEXT_LEN}\nlock_time_ms = 1\nlock_resets_per_stack = 0"
-    );
-    let config = RelicConfig::parse(&text);
-    assert_eq!(config.lock_down(1), (1, Duration::from_millis(1)));
-}
-
-fn relic_text(max: u32, next: usize, time: u32, resets: u32) -> String {
-    format!(
-        "lock_down_max = {max}\nnext_max = {next}\nlock_time_ms = {time}\nlock_resets_per_stack = {resets}"
-    )
-}
-
-#[test]
-#[should_panic(expected = "lock_down_max")]
-fn relic_config_はロックダウンの上限0を拒否する() {
-    RelicConfig::parse(&relic_text(0, 6, 500, 3));
-}
-
-#[test]
-#[should_panic(expected = "next_max は1以上")]
-fn relic_config_は_next_の上限0を拒否する() {
-    RelicConfig::parse(&relic_text(6, 0, 500, 3));
-}
-
-#[test]
-#[should_panic(expected = "NEXT_LEN")]
-fn relic_config_は_next_の上限が待ち行列より長いのを拒否する() {
-    RelicConfig::parse(&relic_text(6, NEXT_LEN + 1, 500, 3));
-}
-
-#[test]
-#[should_panic(expected = "lock_time_ms")]
-fn relic_config_は猶予0を拒否する() {
-    RelicConfig::parse(&relic_text(6, 6, 0, 3));
-}
-
-#[test]
-#[should_panic(expected = "lock_time_ms")]
-fn relic_config_は長すぎる猶予を拒否する() {
-    RelicConfig::parse(&relic_text(6, 6, 60001, 3));
-}
-
-#[test]
-#[should_panic(expected = "u32")]
-fn relic_config_は回数の式があふれる値を拒否する() {
-    RelicConfig::parse(&relic_text(6, 6, 500, u32::MAX));
-}
-
-#[test]
-#[should_panic(expected = "relic.toml")]
-fn relic_config_は知らない項目を拒否する() {
-    RelicConfig::parse(&format!("{}\nunknown = 1", relic_text(6, 6, 500, 3)));
 }

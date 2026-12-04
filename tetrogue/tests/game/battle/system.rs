@@ -12,7 +12,6 @@ use tetrogue::game::board::component::{DefeatCause, Defeated};
 use tetrogue::game::core::models::board::{Board, GARBAGE};
 use tetrogue::game::core::models::mino::{Direction, MinoKind};
 use tetrogue::game::enemy::component::{AttackBar, EnemyStats};
-use tetrogue::game::shared::config::RelicKind;
 use tetrogue::game::shared::message::{Attacked, BattleWon, LockResult, Locked};
 use tetrogue::game::shared::schedule::AppState;
 
@@ -423,13 +422,13 @@ fn 敵の_hp_が_0_になると_レリック獲得画面を経て次の階の戦
 fn 取れるレリックがなければ_獲得画面を作らずに_次の階の戦闘に進む() {
     // 取れるものがすべて上限(判定の更新から数えて、獲得画面を経由して、3回目の更新で戦闘に入る)。
     let mut app = battle_app_with_relics(&[
-        (RelicKind::Srs, 1),
-        (RelicKind::LockDown, 6),
-        (RelicKind::Hold, 1),
-        (RelicKind::Next, 6),
-        (RelicKind::SevenBag, 1),
-        (RelicKind::Ghost, 1),
-        (RelicKind::Color, 1),
+        ("srs", 1),
+        ("lock_down", 6),
+        ("hold", 1),
+        ("next", 6),
+        ("seven_bag", 1),
+        ("ghost", 1),
+        ("color", 1),
     ]);
     let before = player(&mut app);
     kill_enemy(&mut app, 100);

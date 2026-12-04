@@ -85,9 +85,9 @@ fn 重力で落ち続けると接地して固定され_次のミノが出る() {
 
 mod states {
     use crate::fixtures::{
-        battle_app, battle_app_with, battle_app_with_relics, block_spawn, board_of, count, frame,
-        go, grounded_t, is_defeated, kill_enemy, player, queue_of, run_of, score_of, set_queue,
-        state_of, tap, texts, title_app, win_and_skip,
+        battle_app, battle_app_with, battle_app_with_relics, block_spawn, board_of, count,
+        drop_relics, frame, go, grounded_t, is_defeated, kill_enemy, player, queue_of, run_of,
+        score_of, set_queue, state_of, tap, texts, title_app, win_and_skip,
     };
     use bevy::input::keyboard::KeyCode;
     use bevy::prelude::*;
@@ -107,11 +107,9 @@ mod states {
     use tetrogue::game::next::component::NextCount;
     use tetrogue::game::next::component::NextPanel;
     use tetrogue::game::run::component::Banner;
-    use tetrogue::game::run::component::Relics;
     use tetrogue::game::score::component::Scorer;
     use tetrogue::game::shared::component::BoardSize;
     use tetrogue::game::shared::component::Player;
-    use tetrogue::game::shared::config::RelicKind;
     use tetrogue::game::shared::message::{Attacked, LockResult, Locked};
     use tetrogue::game::shared::schedule::AppState;
     use tetrogue::game::title::component::{Menu, MenuItem};
@@ -303,12 +301,9 @@ mod states {
     fn プレイヤーの_entity_は_次の階の戦闘に進んでも同じで_ルールの値は持ち物から作り直されて残る()
     {
         // ロックダウン 6 つ(機会 16、猶予 500ms)と Next 3 つ。相殺の基準は、レリックが持ち主ではない値。
-        let mut app = battle_app_with(
-            &[(RelicKind::LockDown, 6), (RelicKind::Next, 3)],
-            |player| {
-                player.insert(OffsetRate::new(321));
-            },
-        );
+        let mut app = battle_app_with(&[("lock_down", 6), ("next", 3)], |player| {
+            player.insert(OffsetRate::new(321));
+        });
         let first = player(&mut app);
         win(&mut app);
         win(&mut app);
@@ -317,7 +312,7 @@ mod states {
         assert_eq!(count::<Player>(&mut app), 1);
         let world = app.world_mut();
         let (lock, visible, rate) = world
-            .query::<(&LockDownRule, &NextCount, &OffsetRate)>()
+            .query_filtered::<(&LockDownRule, &NextCount, &OffsetRate), With<Player>>()
             .single(world)
             .unwrap();
         assert_eq!(*lock, LockDownRule::new(16, Duration::from_millis(500)));
@@ -327,7 +322,7 @@ mod states {
 
     #[test]
     fn 戦闘中に変えたレリックのルールの値は_次の戦闘の開始時に持ち物から作り直される() {
-        let mut app = battle_app_with_relics(&[(RelicKind::Next, 2)]);
+        let mut app = battle_app_with_relics(&[("next", 2)]);
         insert_on_player(
             &mut app,
             (
@@ -338,7 +333,7 @@ mod states {
         win(&mut app);
         let world = app.world_mut();
         let (lock, visible) = world
-            .query::<(&LockDownRule, &NextCount)>()
+            .query_filtered::<(&LockDownRule, &NextCount), With<Player>>()
             .single(world)
             .unwrap();
         assert_eq!(*lock, LockDownRule::default());
@@ -415,7 +410,7 @@ mod states {
         assert_ne!(player(&mut app), old);
         let world = app.world_mut();
         let (lock, visible, rate, size) = world
-            .query::<(&LockDownRule, &NextCount, &OffsetRate, &BoardSize)>()
+            .query_filtered::<(&LockDownRule, &NextCount, &OffsetRate, &BoardSize), With<Player>>()
             .single(world)
             .unwrap();
         assert_eq!(*lock, LockDownRule::default());
@@ -528,13 +523,13 @@ mod states {
     fn 二回目の戦闘でも_next_のレリックを持っていれば_next_の枠が出る() {
         let mut app = battle_app(1);
         assert_eq!(next_panels_shown(&mut app), vec![false]);
-        let mut app = battle_app_with_relics(&[(RelicKind::Next, 2)]);
+        let mut app = battle_app_with_relics(&[("next", 2)]);
         assert_eq!(next_panels_shown(&mut app), vec![true]);
         win(&mut app);
         // 作り直した枠も、作るときに表示数を読んで出る。
         assert_eq!(next_panels_shown(&mut app), vec![true]);
         // 持ち物から Next がなくなれば、次の戦闘では出ない。
-        app.insert_resource(Relics::default());
+        drop_relics(&mut app);
         win(&mut app);
         assert_eq!(next_panels_shown(&mut app), vec![false]);
     }
@@ -577,13 +572,12 @@ mod entities {
     use tetrogue::game::next::component::NextPanel;
     use tetrogue::game::run::component::Banner;
     use tetrogue::game::score::component::Scorer;
-    use tetrogue::game::shared::config::RelicKind;
     use tetrogue::game::shared::message::Attacked;
     use tetrogue::game::shared::schedule::AppState;
 
     /// Hold のレリックを持つ戦闘中のアプリ。`defeated` なら、盤面の Entity(`Defeated` はここにだけ付く)を敗北にする。
     fn hold_app(defeated: bool) -> App {
-        let mut app = battle_app_with_relics(&[(RelicKind::Hold, 1)]);
+        let mut app = battle_app_with_relics(&[("hold", 1)]);
         if defeated {
             let entity = field(&mut app);
             app.world_mut()
@@ -613,7 +607,7 @@ mod entities {
 
     #[test]
     fn 戦闘に入った直後に_hold_next_の枠と被弾予定のゲージがある() {
-        let mut app = battle_app_with_relics(&[(RelicKind::Hold, 1), (RelicKind::Next, 3)]);
+        let mut app = battle_app_with_relics(&[("hold", 1), ("next", 3)]);
         assert_eq!(count::<HoldPanel>(&mut app), 1);
         assert_eq!(count::<NextPanel>(&mut app), 1);
         assert_eq!(count::<Bout>(&mut app), 1);

@@ -16,13 +16,13 @@ use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
 use tetrogue::game::mino::component::LockDownRule;
 use tetrogue::game::next::component::NextCount;
 use tetrogue::game::relic::component::Offer;
-use tetrogue::game::run::component::{Relics, Run};
+use tetrogue::game::run::component::Run;
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
-use tetrogue::game::shared::component::{BoardSize, Player};
-use tetrogue::game::shared::config::{RelicConfig, RelicKind};
+use tetrogue::game::shared::component::{BoardSize, InstanceOf, Instances, Limit, Player, Relic};
 use tetrogue::game::shared::message::Locked;
 use tetrogue::game::shared::schedule::AppState;
+use tetrogue::game::shared::system::Grant;
 
 /// 古典ルールの操作中のミノ(ロックダウンの回数・猶予とも 0)。
 pub fn mino(kind: MinoKind, i: i32, j: i32, direction: Direction) -> Mino {
@@ -199,29 +199,59 @@ pub fn battle_app(floor: u32) -> App {
     app
 }
 
-/// レリックを持った1階の戦闘中のアプリ。`relics` は(種類、数)の一覧で、`Relics` に入れてから戦闘を作り直す(`go(Battle)`)。
-/// ルールの値は、戦闘の開始時に、`Relics` から `relic_apply_system` が作り直す。描画の Entity と待ち行列は、戦闘の開始時と最初の更新で作られる。
-pub fn battle_app_with_relics(relics: &[(RelicKind, u32)]) -> App {
+/// レリックを持った1階の戦闘中のアプリ。`relics` は(保存名、数)の一覧で、定義に `Grant` を積んでから戦闘を作り直す(`go(Battle)`)。
+/// ルールの値は、戦闘の開始時に、持っているレリックから各フォルダの system が作り直す。描画の Entity と待ち行列は、戦闘の開始時と最初の更新で作られる。
+pub fn battle_app_with_relics(relics: &[(&str, u32)]) -> App {
     battle_app_with(relics, |_| {})
 }
 
 /// `battle_app_with_relics` と同じで、レリックが持ち主でないルールの Component(`GravityInterval`、`OffsetRate`、`BoardSize`、`ScoreTable` など)を、
 /// `rules` でプレイヤーの Entity に入れてから、戦闘を作り直す。レリックの Component(`LockDownRule` など)は、作り直しで上書きされるので、`relics` で表す。
-pub fn battle_app_with(
-    relics: &[(RelicKind, u32)],
-    rules: impl FnOnce(&mut EntityWorldMut),
-) -> App {
+pub fn battle_app_with(relics: &[(&str, u32)], rules: impl FnOnce(&mut EntityWorldMut)) -> App {
     let mut app = app();
-    let owned = relics
-        .iter()
-        .fold(Relics::default(), |owned, &(kind, count)| {
-            (0..count).fold(owned, |owned, _| owned.add(kind))
-        });
-    app.insert_resource(owned);
+    grant_all(&mut app, relics);
     let player = player(&mut app);
     rules(&mut app.world_mut().entity_mut(player));
     go(&mut app, AppState::Battle);
     app
+}
+
+/// 保存名 `name` のレリックの定義の Entity。
+pub fn definition(app: &mut App, name: &str) -> Entity {
+    let world = app.world_mut();
+    world
+        .query_filtered::<(Entity, &Name), (With<Relic>, With<Limit>)>()
+        .iter(world)
+        .find(|(_, definition)| definition.as_str() == name)
+        .map(|(entity, _)| entity)
+        .unwrap_or_else(|| panic!("定義がある: {name}"))
+}
+
+/// `relics`(保存名、数)を、プレイヤーに持たせる(`Grant` を、数だけ積む)。上限は `Grant` が守る。戦闘は作り直さない。
+pub fn grant_all(app: &mut App, relics: &[(&str, u32)]) {
+    let player = player(app);
+    for &(name, count) in relics {
+        let definition = definition(app, name);
+        for _ in 0..count {
+            app.world_mut()
+                .commands()
+                .entity(definition)
+                .queue(Grant::new(player));
+        }
+    }
+    app.world_mut().flush();
+}
+
+/// 持っているレリックをすべて手放す(持っている1つの Entity を消す)。
+pub fn drop_relics(app: &mut App) {
+    let world = app.world_mut();
+    let owned = world
+        .query_filtered::<Entity, With<InstanceOf>>()
+        .iter(world)
+        .collect::<Vec<_>>();
+    owned.into_iter().for_each(|entity| {
+        world.despawn(entity);
+    });
 }
 
 /// 勝って、獲得画面に入るまで進める(敵を倒し、判定の更新と、遷移の更新)。`score` は、その戦闘のスコア。
@@ -246,47 +276,55 @@ pub fn win_and_skip(app: &mut App, score: u64) {
     frame(app, 16, &[], &[]);
 }
 
-/// 永続のレリックを持つ保存データ(5d のショップの API は足さず、toml から作る)。
-pub fn profile_with_relics(relics: &[(RelicKind, u32)]) -> Profile {
+/// 永続のレリックを持つ保存データ(5d のショップの API は足さず、toml から作る)。名前は保存名で、知らない名前でもよい。
+pub fn profile_with_relics(relics: &[(&str, u32)]) -> Profile {
     let owned = relics.iter().copied().collect::<BTreeMap<_, _>>();
     let text = format!("[relics]\n{}", toml::to_string(&owned).expect("書ける"));
     toml::from_str(&text).expect("読める")
 }
 
-/// すべてのレリックを上限まで持った持ち物(種類と数の一覧)から、`kind` だけを `count` にしたもの。
-/// 獲得画面の候補が `kind` だけ(`count` が上限未満のとき)になる。
-pub fn all_but(kind: RelicKind, count: u32) -> Vec<(RelicKind, u32)> {
-    let config = RelicConfig::load();
-    RelicKind::ALL
+/// すべてのレリックの(保存名、上限)。
+pub const LIMITS: [(&str, u32); 7] = [
+    ("srs", 1),
+    ("lock_down", 6),
+    ("hold", 1),
+    ("next", 6),
+    ("seven_bag", 1),
+    ("ghost", 1),
+    ("color", 1),
+];
+
+/// すべてのレリックを上限まで持った持ち物(保存名と数の一覧)から、`name` だけを `count` にしたもの。
+/// 獲得画面の候補が `name` だけ(`count` が上限未満のとき)になる。
+pub fn all_but(name: &str, count: u32) -> Vec<(&'static str, u32)> {
+    LIMITS
         .into_iter()
-        .map(|other| {
-            (
-                other,
-                if other == kind {
-                    count
-                } else {
-                    config.limit(other)
-                },
-            )
-        })
+        .map(|(other, limit)| (other, if other == name { count } else { limit }))
         .collect()
 }
 
-/// 獲得画面で提示されているレリック。
-pub fn offer_of(app: &mut App) -> RelicKind {
+/// 獲得画面で提示されているレリックの保存名。
+pub fn offer_of(app: &mut App) -> String {
     let world = app.world_mut();
-    world.query::<&Offer>().single(world).unwrap().kind()
+    let offer = world.query::<&Offer>().single(world).unwrap().definition();
+    world.get::<Name>(offer).unwrap().as_str().to_string()
 }
 
-/// 獲得画面の提示を、`kind` に差し替える(効果を確かめるテストだけが使う)。
-pub fn set_offer(app: &mut App, kind: RelicKind) {
+/// 獲得画面の提示を、保存名 `name` のレリックに差し替える(効果を確かめるテストだけが使う)。
+pub fn set_offer(app: &mut App, name: &str) {
+    let definition = definition(app, name);
     let world = app.world_mut();
-    *world.query::<&mut Offer>().single_mut(world).unwrap() = Offer::new(kind);
+    *world.query::<&mut Offer>().single_mut(world).unwrap() = Offer::new(definition);
 }
 
-/// ラン中の持ち物。
-pub fn relics_of(app: &App) -> Relics {
-    app.world().resource::<Relics>().clone()
+/// 持っているレリックの、保存名ごとの数。
+pub fn relics_of(app: &mut App) -> BTreeMap<String, u32> {
+    let world = app.world_mut();
+    world
+        .query_filtered::<(&Name, &Instances), With<Relic>>()
+        .iter(world)
+        .map(|(name, instances)| (name.as_str().to_string(), instances.len() as u32))
+        .collect()
 }
 
 /// `ms` ミリ秒進めて1回更新する。前の更新のキーを消してから、`pressed` を押し、`released` を離す。
@@ -409,7 +447,7 @@ pub fn score_of(app: &mut App) -> ScoreBoard {
 pub fn set_lock_down(app: &mut App, lock_down: LockDownRule) {
     let world = app.world_mut();
     *world
-        .query::<&mut LockDownRule>()
+        .query_filtered::<&mut LockDownRule, With<Player>>()
         .single_mut(world)
         .unwrap() = lock_down;
 }
@@ -440,7 +478,10 @@ pub fn next_count(app: &mut App) -> usize {
 /// 画面に出す Next の数を変える。
 pub fn set_next_count(app: &mut App, count: usize) {
     let world = app.world_mut();
-    *world.query::<&mut NextCount>().single_mut(world).unwrap() = NextCount::new(count);
+    *world
+        .query_filtered::<&mut NextCount, With<Player>>()
+        .single_mut(world)
+        .unwrap() = NextCount::new(count);
 }
 
 /// 接地した位置(最下段)の、ロックダウンなし(古典ルール)の T。
@@ -604,4 +645,38 @@ impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// `run` を実行して、これまでに出た警告以上のログを、文字にして返す。ログを受ける仕組みは、最初の呼び出しで、プロセス全体に1つだけ入れる
+/// (テストは並列で動くので、スレッドごとの受け口では、別のテストの更新と取り合って受け損ねることがある)。
+/// 別のテストのログも混ざるので、確かめるテストは、そのテストだけの名前を含めて探す。
+pub fn capture_logs(run: impl FnOnce()) -> String {
+    use std::sync::{Arc, Mutex, OnceLock};
+    struct Sink(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    static BUFFER: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
+    let buffer = BUFFER.get_or_init(|| {
+        let buffer = Arc::new(Mutex::new(Vec::new()));
+        let writer = buffer.clone();
+        let subscriber = bevy::log::tracing_subscriber::fmt()
+            .with_writer(move || Sink(writer.clone()))
+            .with_ansi(false)
+            .with_max_level(bevy::log::Level::WARN)
+            .finish();
+        // 入れられなければ(別の受け口がすでにあれば)、何も受けない。
+        let _ = bevy::log::tracing::subscriber::set_global_default(subscriber);
+        buffer
+    });
+    run();
+    let bytes = buffer.lock().unwrap().clone();
+    String::from_utf8_lossy(&bytes).into_owned()
 }

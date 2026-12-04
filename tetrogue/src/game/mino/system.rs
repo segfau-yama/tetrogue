@@ -7,9 +7,10 @@ use crate::game::core::services::game_over::GameOver;
 use crate::game::core::services::placement::Placement;
 use crate::game::core::services::spin::Spin;
 use crate::game::mino::component::{
-    Controller, Gravity, GravityInterval, LockDownRule, Shift, ShiftKeys, ShiftMove, Side, SoftDrop,
+    Controller, Ghost, Gravity, GravityInterval, LOCK_DOWN_LIMIT, LOCK_TIME, LockDown,
+    LockDownRule, RESETS_PER_STACK, Shift, ShiftKeys, ShiftMove, Side, SoftDrop, Srs,
 };
-use crate::game::shared::component::Player;
+use crate::game::shared::component::{Caption, Limit, Player, Relic};
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
 use crate::game::shared::schedule::AppState;
@@ -282,6 +283,61 @@ pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: R
         GravityInterval::new(config.gravity_seconds),
         LockDownRule::default(),
     ));
+}
+
+/// レリックの定義(SRS、ロックダウン、ゴースト)を作る(`Startup`)。アプリの間ずっと残る。`Name` はセーブに残す名前なので、変えない。
+pub fn relic_define_system(mut commands: Commands) {
+    commands.spawn((
+        Relic,
+        Srs,
+        Limit::new(1),
+        Caption::new("SRS", "SRS", "回転で壁蹴りができる"),
+        Name::new("srs"),
+    ));
+    commands.spawn((
+        Relic,
+        LockDown::new(LOCK_TIME),
+        Limit::new(LOCK_DOWN_LIMIT),
+        Caption::new(
+            "ロックダウン",
+            "LD",
+            "接地しても0.5秒は固定されない。重ねるごとに、やり直しが3回増える",
+        ),
+        Name::new("lock_down"),
+    ));
+    commands.spawn((
+        Relic,
+        Ghost,
+        Limit::new(1),
+        Caption::new("ゴースト", "GHOST", "落ちる位置が影で見える"),
+        Name::new("ghost"),
+    ));
+}
+
+/// 戦闘の開始時(`EnterSet::Build`)に、`Player` の子のロックダウン(`LockDown`)の数から、`LockDownRule` を作り直す。
+/// 0個なら古典ルール(機会 0・猶予 0)。n 個なら、機会は `1 + RESETS_PER_STACK * (n - 1)`、猶予は持っているもののうち最も長いもの。
+/// 定義(親を持たない)は数えない。
+pub fn lock_down_system(
+    mut commands: Commands,
+    player: Single<Entity, With<Player>>,
+    sources: Query<(&ChildOf, &LockDown)>,
+) {
+    let times = sources
+        .iter()
+        .filter(|(child_of, _)| child_of.parent() == *player)
+        .map(|(_, lock_down)| lock_down.time())
+        .collect::<Vec<_>>();
+    let stacks = u32::try_from(times.len()).unwrap_or(u32::MAX);
+    let rule = times
+        .into_iter()
+        .max()
+        .map_or_else(LockDownRule::default, |time| {
+            let count = RESETS_PER_STACK
+                .saturating_mul(stacks - 1)
+                .saturating_add(1);
+            LockDownRule::new(count, time)
+        });
+    commands.entity(*player).insert(rule);
 }
 
 /// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に、操作の Entity(`Controller`)を作る。戦闘が終わると消える。

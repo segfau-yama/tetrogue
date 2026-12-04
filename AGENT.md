@@ -75,21 +75,21 @@ tetrogue/             ゲーム本体。依存: tetris_core、bevy ほか
 ```text
 tetrogue/src/game/
   core/      tetris_core の trait を実装するデータ型とサービス。Bevy の system・Plugin・設定は置かない
-  shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`)
+  shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`、レリックの部品(`Relic`・`Limit`・`Caption`・`InstanceOf`)とレリックを持たせる `Grant`・能力の印を付け外しする `flag_system`)
   関心事のフォルダ: board, mino, next, hold, score, battle, enemy, run, relic, save, title(のちに card, shop, debuff)
 ```
 
 - 各フォルダは `mod.rs`・`plugin.rs`・`component.rs`・`system.rs`・`view.rs`(描画)のうち必要なものを持つ。
 - 1つのフォルダのファイルが6つ以上になったら、ユーザーに相談する(`mod.rs` は数えない)。
 - 設定(toml)は、ビルド時に埋め込む変わらない基準値(盤面、操作、敵、相殺など)だけ。機能の一覧を設定ファイルに書かない(2.2)。
-- **依存の向き:** `tetris_core` ← `core` ← 関心事のフォルダ。フォルダ同士は `shared` ← `board` ← `mino` ← `next`・`hold`、`board` ← `battle`、`enemy` ← `battle` のように下から上へ参照しない。循環は禁止。`score` は表示だけで、`core` と `shared` だけに依存する。
+- **依存の向き:** `tetris_core` ← `core` ← 関心事のフォルダ。フォルダ同士は `shared` ← `board` ← `mino` ← `next`・`hold`、`board` ← `battle`、`enemy` ← `battle` のように下から上へ参照しない。循環は禁止。`score` は表示だけで、`core` と `shared` だけに依存する。`relic` は `shared`・`run`・`save` だけに依存し、効果のフォルダ(`mino`・`next`・`hold`・`board`)の型を知らない。効果のフォルダは、`shared` だけを見て自分のレリックの定義を作り、`relic` に依存しない。
 
 ### 3.3 戦闘の開始(`OnEnter(Battle)`)
 
 `EnterSet` を `Run` → `Build` → `Spawn` の順に流す。
 
-- `Run`: `Player` がなければ作る(ランの開始)。永続のレリックから、ラン中の持ち物を作る。
-- `Build`: レリックから、ルールを `Player` に作り直す。能力(SRS、Hold など)は、持っていれば印の部品を付け、持っていなければ外す。数値(ロックダウン、Next の数)は値を入れ直す。何回流しても同じ結果になる。印も値もないのが古典ルール。
+- `Run`: `Player` がなければ作る(ランの開始)。`Player` ができると、`relic` の observer が、永続のレリック(`Profile`)を `Player` の子として持たせる(`Grant`)。
+- `Build`: レリックから、ルールを `Player` に作り直す。能力(SRS、Hold など)は、持っていれば印の部品を付け、持っていなければ外す。数値(ロックダウン、Next の数)は、`Player` の子のレリックの数から値を入れ直す。数えるのは `Player` の子だけで、定義は数えない。何回流しても同じ結果になる。印も値もないのが古典ルール。
 - `Spawn`: 各フォルダが、自分の Entity を作る(2.2)。`Player` のルールの値(盤面の大きさは `BoardSize`)と Resource を読むだけなので、`Spawn` の中に順番は要らない。前の戦闘の Message の掃除もここ。
 
 ## 4. tetrogue の仕様
@@ -127,6 +127,7 @@ tetrogue/src/game/
 - 入手経路: 戦闘に勝つたびに、獲得画面でランダムに1つ提示される(そのラン限り。取る / 取らない)。ラン終了後のショップでゴールドで買う(永続。段階5d)。
 - 上限に達したレリックは出ない。重ねられるものは、永続とラン中の合計が上限まで。取れるものがなければ、獲得画面はすぐ次の戦闘へ進む。
 - 盤面を変える変化(列の追加など)は、レリックではなくカード。
+- **レリックの作り方:** レリックの定義は Entity(`Relic`・効果・`Limit`・`Caption`・`Name`)で、効果のフォルダが `Startup` で作る。`Name` はセーブに残す名前なので変えない。持っている1つは、定義の複製(`Grant`)を `Player` の子にしたもの。持っている数は、定義の `Instances` の数。レリックを1つ足すときは、効果の Component(`Clone`)と、それを読む system と、定義を、その効果のフォルダに足す。`relic` フォルダ・設定ファイル(`relic.toml` は無い)・中央の一覧は変えない。
 
 ### 4.5 カード(ラン中のみ。段階5c)
 
@@ -137,7 +138,7 @@ tetrogue/src/game/
 
 - 敵を倒すとゴールドを得る。敗北すると、カードとラン限りのレリックは失うが、ゴールドは残る。
 - ショップはラン終了後だけ開く(段階5d)。
-- `save.toml` にゴールドの累計・最高到達階・永続のレリックを残す。勝つたびに書く。壊れたセーブは `.broken` に退避して既定値で始める(上書きで消さない)。
+- `save.toml` にゴールドの累計・最高到達階・永続のレリックを残す。勝つたびに書く。永続のレリックは、保存名(定義の `Name`)ごとの数で持つ。壊れたセーブ(toml として読めない、版が新しい)は `.broken` に退避して既定値で始める(上書きで消さない)。レリックの名前は確かめずに読み、知らない名前は、警告を出して飛ばす(退避しない)。飛ばした名前も、保存しても消えない。
 
 ### 4.7 敵
 
@@ -160,6 +161,8 @@ tetrogue/src/game/
 ## 5. Bevy の注意(はまりどころ)
 
 - 条件に合わない `Single` は、エラーにならず黙って飛ばされる(2.2)。
+- レリックの定義と持っている1つも、効果の部品(`Srs`・`Hold` など)を持つ。`Player` のルールの値を読む `Single`・`Query` は、必ず `With<Player>` を付ける。
+- レリックの定義は `Startup` のあとにできる。定義を読むのは `Battle`・`Reward` だけなので問題ないが、`Startup` より前に `Player` を作ると、永続のレリックが戻らない。テストのフィクスチャは、`Player` を作る前に1回 `app.update()` する。
 - `OnEnter(初期 State)` は `Startup` より先に動く。画面が読む Resource は、`Plugin::build` で入れるか `FromWorld` にする。
 - 親の State の `OnEnter` は、計算された State(`InRun`)の `OnEnter` より先に動く。
 - 同じ State への遷移(`Battle` → `Battle`)でも、既定では `OnExit`・`OnEnter` が走る。`InRun` は `ALLOW_SAME_STATE_TRANSITIONS = false` にしてある。

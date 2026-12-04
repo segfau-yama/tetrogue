@@ -78,7 +78,7 @@ impl Textures {
     }
 }
 
-/// ミノを種類ごとの色で描く、能力の印。`Player` にあるときだけ有効で、ないときは、すべてのミノが同じ灰色。
+/// ミノを種類ごとの色で描く、能力の印(レリックの効果。定義と持っている1つにも付く)。`Player` にあるときだけ有効で、ないときは、すべてのミノが同じ灰色。
 /// 盤面の固定済みのブロック、操作中のミノ、Next、Hold、ゴーストのすべてが読む。戦闘の開始時に決まる値で、戦闘中は変えない。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Colored;

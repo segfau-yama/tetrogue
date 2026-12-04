@@ -1,9 +1,12 @@
-//! レリック獲得画面の描画(UI)。見出し、レリックの名前・説明・数の変化、「取る」「取らない」のメニュー。選んでいる項目は、色と「>」で示す。
+//! レリック獲得画面の描画(UI)と、戦闘の画面の、持っているレリックの行(`RelicBar`)。
+//! 獲得画面は、見出し、レリックの名前・説明・数の変化、「取る」「取らない」のメニュー。選んでいる項目は、色と「>」で示す。
 //! 文字は、フォントのサブセットに入っている字だけを使う。
-use crate::game::relic::component::{Decision, Offer, RewardItem, RewardMenu};
-use crate::game::run::component::Relics;
-use crate::game::shared::config::{RelicConfig, RelicKind};
-use crate::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR, text_font};
+use crate::game::relic::component::{Offer, RelicBar, RewardItem, RewardMenu, Skip, Take};
+use crate::game::run::view::BANNER_HEIGHT;
+use crate::game::shared::component::{Caption, Instances, Limit, Relic};
+use crate::game::shared::layout::{DESIGN, NORMAL_COLOR, SELECTED_COLOR, Z_TEXT, text_font};
+use crate::game::shared::schedule::AppState;
+use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
 
 /// 見出し、名前、説明、変化、項目の文字の大きさと、行の間隔。
@@ -15,75 +18,28 @@ const GAP: f32 = 18.0;
 /// 項目の上の余白。
 const MENU_MARGIN: f32 = 40.0;
 
-/// レリックの名前。
-pub fn relic_name(kind: RelicKind) -> &'static str {
-    match kind {
-        RelicKind::Srs => "SRS",
-        RelicKind::LockDown => "ロックダウン",
-        RelicKind::Hold => "Hold",
-        RelicKind::Next => "Next 表示",
-        RelicKind::SevenBag => "7種1巡",
-        RelicKind::Ghost => "ゴースト",
-        RelicKind::Color => "ミノの色",
-    }
-}
-
-/// レリックの説明。数値は設定(`RelicConfig`)から求める。
-pub fn relic_description(kind: RelicKind, config: &RelicConfig) -> String {
-    match kind {
-        RelicKind::Srs => "回転で壁蹴りができる".to_string(),
-        RelicKind::LockDown => format!(
-            "接地しても{}秒は固定されない。重ねるごとに、やり直しが{}回増える",
-            f64::from(config.lock_time_ms) / 1000.0,
-            config.lock_resets_per_stack
-        ),
-        RelicKind::Hold => "ミノを1つ取っておける".to_string(),
-        RelicKind::Next => "次に出るミノが見える。重ねるごとに1つ増える".to_string(),
-        RelicKind::SevenBag => "ミノが7種ずつ1巡して出る".to_string(),
-        RelicKind::Ghost => "落ちる位置が影で見える".to_string(),
-        RelicKind::Color => "ミノが種類ごとの色になる".to_string(),
-    }
-}
-
-/// 取ったときの変化。`owned` は、いま持っている数。
-/// 重ねられるものは数の変化(Next は個数、ロックダウンはやり直しの回数)、ほかは「なし → あり」。
-pub fn relic_change(kind: RelicKind, owned: u32, config: &RelicConfig) -> String {
-    let resets = |stacks: u32| {
-        let (count, _) = config.lock_down(stacks);
-        match count {
-            0 => "なし".to_string(),
-            count => (count - 1).to_string(),
-        }
-    };
-    match kind {
-        RelicKind::LockDown => format!(
-            "{} やり直し {} → {} 回",
-            relic_name(kind),
-            resets(owned),
-            resets(owned + 1)
-        ),
-        RelicKind::Next => format!("{} {} → {}", relic_name(kind), owned, owned + 1),
-        _ => format!("{} なし → あり", relic_name(kind)),
-    }
-}
-
-/// 項目の表示名。
-fn label(decision: Decision) -> &'static str {
-    match decision {
-        Decision::Take => "取る",
-        Decision::Skip => "取らない",
-    }
-}
+/// 帯の下の、持っているレリックの行の高さ、文字の大きさ、色。盤面の上端(帯の下端から 40)の手前に収まる。
+pub const RELICS_HEIGHT: f32 = 36.0;
+pub const RELICS_FONT: f32 = 26.0;
+pub const RELICS_COLOR: Color = Color::srgb(0.75, 0.82, 1.0);
 
 /// 獲得画面(UI)。`OnEnter(Reward)` で、提示(`Offer`)のある Entity を、画面にする。提示がなければ(候補がなく、すぐ戦闘へ進むとき)、何も作らない。出るときは Entity ごと消える。
+/// 提示の定義の `Caption` から、名前と説明を出す。変化の行は、重ねられるもの(`Limit` が2以上)は「×n → ×(n+1)」、重ねられないものは「なし → あり」。
 pub fn reward_setup_system(
     mut commands: Commands,
     screen: Single<(Entity, &Offer)>,
-    relics: Res<Relics>,
-    config: Res<RelicConfig>,
+    definitions: Query<(&Caption, &Limit, Option<&Instances>), With<Relic>>,
 ) {
     let (entity, offer) = *screen;
-    let kind = offer.kind();
+    let (caption, limit, instances) = definitions
+        .get(offer.definition())
+        .expect("提示の定義は消えない");
+    let owned = instances.map_or(0, |instances| instances.len());
+    let change = if limit.get() > 1 {
+        format!("{} ×{} → ×{}", caption.name(), owned, owned + 1)
+    } else {
+        format!("{} なし → あり", caption.name())
+    };
     commands
         .entity(entity)
         .insert(Node {
@@ -102,31 +58,33 @@ pub fn reward_setup_system(
                 TextShadow::default(),
             ));
             screen.spawn((
-                Text::new(relic_name(kind)),
+                Text::new(caption.name()),
                 text_font(NAME_FONT),
                 TextColor(SELECTED_COLOR),
                 TextShadow::default(),
             ));
-            for line in [
-                relic_description(kind, &config),
-                relic_change(kind, relics.count(kind), &config),
-            ] {
+            for line in [caption.text().to_string(), change] {
                 screen.spawn((Text::new(line), text_font(TEXT_FONT), TextShadow::default()));
             }
-            for (index, decision) in Decision::ALL.into_iter().enumerate() {
-                screen.spawn((
-                    RewardItem(decision),
-                    Text::new(label(decision)),
-                    text_font(ITEM_FONT),
-                    TextColor(NORMAL_COLOR),
-                    TextShadow::default(),
-                    Node {
-                        margin: UiRect::top(Val::Px(if index == 0 { MENU_MARGIN } else { 0.0 })),
-                        ..default()
-                    },
-                ));
-            }
+            screen.spawn(item_bundle(RewardItem::new(0, "取る"), MENU_MARGIN, Take));
+            screen.spawn(item_bundle(RewardItem::new(1, "取らない"), 0.0, Skip));
         });
+}
+
+/// 獲得画面の項目の部品。`marker` は、何をする項目かの印(`Take`・`Skip`)。
+fn item_bundle(item: RewardItem, margin: f32, marker: impl Bundle) -> impl Bundle {
+    (
+        item,
+        marker,
+        Text::new(item.label()),
+        text_font(ITEM_FONT),
+        TextColor(NORMAL_COLOR),
+        TextShadow::default(),
+        Node {
+            margin: UiRect::top(Val::Px(margin)),
+            ..default()
+        },
+    )
 }
 
 /// 選択が変わったとき(作った直後を含む)、項目の色と「>」を更新する。
@@ -135,11 +93,11 @@ pub fn reward_view_system(
     mut items: Query<(&RewardItem, &mut Text, &mut TextColor)>,
 ) {
     for (item, mut text, mut color) in &mut items {
-        let selected = item.0 == menu.selected();
+        let selected = item.index() == menu.selected();
         let shown = if selected {
-            format!("> {}", label(item.0))
+            format!("> {}", item.label())
         } else {
-            label(item.0).to_string()
+            item.label().to_string()
         };
         if text.0 != shown {
             text.0 = shown;
@@ -150,4 +108,41 @@ pub fn reward_view_system(
             NORMAL_COLOR
         }));
     }
+}
+
+/// 戦闘の開始時(`EnterSet::Spawn`)に、持っているレリックの略号の行(`RelicBar`。`Text2d`)を、帯の下に作る。持っていなければ作らない。
+/// 持っているレリックは、定義の `Instances` で数える。`Name` の順に、略号を空白でつなぐ。重ねられるもの(`Limit` が2以上)は、`×n` を付ける。
+pub fn relic_bar_setup_system(
+    mut commands: Commands,
+    definitions: Query<(&Name, &Caption, &Limit, &Instances), With<Relic>>,
+) {
+    let mut owned = definitions
+        .iter()
+        .map(|(name, caption, limit, instances)| {
+            let label = if limit.get() > 1 {
+                format!("{}×{}", caption.short(), instances.len())
+            } else {
+                caption.short().to_string()
+            };
+            (name.as_str(), label)
+        })
+        .collect::<Vec<_>>();
+    if owned.is_empty() {
+        return;
+    }
+    owned.sort();
+    let shown = owned
+        .into_iter()
+        .map(|(_, label)| label)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let row = Vec2::new(0.0, (DESIGN.y - BANNER_HEIGHT - RELICS_HEIGHT) / 2.0);
+    commands.spawn((
+        RelicBar,
+        Text2d::new(shown),
+        text_font(RELICS_FONT),
+        TextColor(RELICS_COLOR),
+        Transform::from_translation(row.extend(Z_TEXT)),
+        DespawnOnExit(AppState::Battle),
+    ));
 }

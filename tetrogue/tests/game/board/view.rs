@@ -7,7 +7,6 @@ use num_complex::Complex;
 use tetrogue::game::board::component::{Cell, DefeatedCover, Display, Textures};
 use tetrogue::game::core::models::board::GARBAGE;
 use tetrogue::game::core::models::mino::MinoKind;
-use tetrogue::game::shared::config::RelicKind;
 
 #[test]
 fn 見える行の_セルが盤面の大きさぶん作られる() {
@@ -68,7 +67,7 @@ fn 固定したブロックは色なしでは同じ灰色() {
 
 #[test]
 fn 固定したブロックは色ありでは種類の色() {
-    let mut app = battle_app_with_relics(&[(RelicKind::Color, 1)]);
+    let mut app = battle_app_with_relics(&[("color", 1)]);
     put(&mut app, grounded_t());
     frame(&mut app, 16, &[], &[]);
     let colors = cell_colors(&mut app);

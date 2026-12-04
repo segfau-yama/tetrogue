@@ -13,7 +13,7 @@ use tetrogue::game::mino::component::{
     Controller, Ghost, Gravity, GravityInterval, LockDownRule, Shift, SoftDrop, Srs,
 };
 use tetrogue::game::shared::component::Player;
-use tetrogue::game::shared::config::{BoardConfig, RelicKind};
+use tetrogue::game::shared::config::BoardConfig;
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
     match mino.state() {
@@ -308,7 +308,10 @@ fn ミノの_fall_は盤面を見ない() {
 fn プレイヤーに古典ルールの値が付く() {
     let mut app = app();
     let world = app.world_mut();
-    let lock_down = *world.query::<&LockDownRule>().single(world).unwrap();
+    let lock_down = *world
+        .query_filtered::<&LockDownRule, With<Player>>()
+        .single(world)
+        .unwrap();
     // 操作の状態は、プレイヤーではなく、戦闘ごとの `Controller` が持つ。
     let gravity = world
         .query_filtered::<&Gravity, bevy::prelude::With<Controller>>()
@@ -345,7 +348,7 @@ fn 回転のルールは既定で_normal_で_壁蹴りしない() {
 
 #[test]
 fn 回転のルールが_srs_なら壁蹴りできる() {
-    let mut app = battle_app_with_relics(&[(RelicKind::Srs, 1)]);
+    let mut app = battle_app_with_relics(&[("srs", 1)]);
     blocked_on_left(&mut app);
     frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
     let rotated = moving(&mut app);
@@ -369,7 +372,7 @@ fn 回転のルールは_srs_の印の有無で切り替わる() {
 
 #[test]
 fn srs_の印がなければ_壁蹴りなしの回転だけが動く() {
-    let mut app = battle_app_with_relics(&[(RelicKind::Srs, 1)]);
+    let mut app = battle_app_with_relics(&[("srs", 1)]);
     let t = blocked_on_left(&mut app);
     let world = app.world_mut();
     let player = world
@@ -386,8 +389,11 @@ fn srs_の印がなければ_壁蹴りなしの回転だけが動く() {
 fn プレイヤーに回転と_ゴーストの印は付かない() {
     let mut app = app();
     let world = app.world_mut();
-    assert_eq!(world.query::<&Srs>().iter(world).count(), 0);
-    assert_eq!(world.query::<&Ghost>().iter(world).count(), 0);
+    // 定義(親を持たない)は印の部品を持つが、`Player` には付かない。
+    let mut srs = world.query_filtered::<(), (With<Player>, With<Srs>)>();
+    assert_eq!(srs.iter(world).count(), 0);
+    let mut ghost = world.query_filtered::<(), (With<Player>, With<Ghost>)>();
+    assert_eq!(ghost.iter(world).count(), 0);
 }
 
 // 最下行を更新したときの、ロックダウンのやり直し(ガイドライン)
@@ -459,7 +465,7 @@ fn 回転では最下行を更新せず_回数も猶予も変わらない() {
 
 #[test]
 fn 足場から外れて下の行に落ちると_使い切ったやり直しが戻る() {
-    let mut app = battle_app_with_relics(&[(RelicKind::LockDown, 2)]);
+    let mut app = battle_app_with_relics(&[("lock_down", 2)]);
     // 行 30 の左5マスだけの足場。T は、足場の上(行 28・29)に、4回のやり直しを持って乗る。
     set_board(
         &mut app,

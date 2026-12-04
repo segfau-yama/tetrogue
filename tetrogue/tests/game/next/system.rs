@@ -9,7 +9,7 @@ use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::spawn::NEXT_LEN;
 use tetrogue::game::mino::component::LockDownRule;
 use tetrogue::game::next::component::{NextCount, SevenBag};
-use tetrogue::game::shared::config::RelicKind;
+use tetrogue::game::shared::component::Player;
 
 fn counts(app: &mut App) -> Vec<u32> {
     let world = app.world_mut();
@@ -127,7 +127,11 @@ fn 表示数の_component_は古典ルールで_0() {
     let mut app = app();
     let world = app.world_mut();
     assert_eq!(
-        world.query::<&NextCount>().single(world).unwrap().count(),
+        world
+            .query_filtered::<&NextCount, With<Player>>()
+            .single(world)
+            .unwrap()
+            .count(),
         0
     );
 }
@@ -136,7 +140,10 @@ fn 表示数の_component_は古典ルールで_0() {
 fn プレイヤーに_next_の表示数0が付く() {
     let mut app = app();
     let world = app.world_mut();
-    let next_count = world.query::<&NextCount>().single(world).unwrap();
+    let next_count = world
+        .query_filtered::<&NextCount, With<Player>>()
+        .single(world)
+        .unwrap();
     assert_eq!(next_count.count(), 0);
 }
 
@@ -160,7 +167,13 @@ fn sequence(app: &mut App) -> Vec<MinoKind> {
 fn 供給のルールは_印がなければ完全ランダム() {
     let mut first = app();
     let world = first.world_mut();
-    assert_eq!(world.query::<&SevenBag>().iter(world).count(), 0);
+    assert_eq!(
+        world
+            .query_filtered::<(), (With<Player>, With<SevenBag>)>()
+            .iter(world)
+            .count(),
+        0
+    );
     // 完全ランダムなら、最初の7個が全種になるとは限らない(全種になる確率は 0.6% 程度なので、40回のどこかで崩れる)。
     let broken = (0..40).any(|_| {
         let mut app = app();
@@ -178,7 +191,7 @@ fn 供給のルールは_印がなければ完全ランダム() {
 #[test]
 fn 供給のルールが7種1巡なら_最初から7個ごとに全種がそろう() {
     for _ in 0..20 {
-        let mut app = battle_app_with_relics(&[(RelicKind::SevenBag, 1)]);
+        let mut app = battle_app_with_relics(&[("seven_bag", 1)]);
         frame(&mut app, 16, &[], &[]);
         let kinds = sequence(&mut app);
         assert!(kinds.len() >= 13);
@@ -194,7 +207,7 @@ fn 供給のルールが7種1巡なら_最初から7個ごとに全種がそろ�
 #[test]
 fn 七種一巡の印があれば_待ち行列の最初の7個は7種そろう() {
     for _ in 0..20 {
-        let mut app = battle_app_with_relics(&[(RelicKind::SevenBag, 1)]);
+        let mut app = battle_app_with_relics(&[("seven_bag", 1)]);
         frame(&mut app, 16, &[], &[]);
         let kinds = sequence(&mut app);
         assert!(
@@ -206,7 +219,7 @@ fn 七種一巡の印があれば_待ち行列の最初の7個は7種そろう()
 
 #[test]
 fn 七種一巡のルールは出して補充しても袋が続く() {
-    let mut app = battle_app_with_relics(&[(RelicKind::SevenBag, 1)]);
+    let mut app = battle_app_with_relics(&[("seven_bag", 1)]);
     // 固定して次のミノを出すのを、14回繰り返し、出た順を集める。
     let spawned = (0..14)
         .map(|_| {

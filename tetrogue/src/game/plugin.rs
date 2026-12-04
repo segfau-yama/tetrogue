@@ -1,6 +1,6 @@
 use super::shared::component::Player;
 use super::shared::config::{
-    BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig, RelicConfig,
+    BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
 };
 use super::shared::layout::{camera_setup_system, install_font, ui_scale_system};
 use super::shared::message::{Attacked, Locked};
@@ -32,7 +32,6 @@ impl bevy::prelude::Plugin for Plugin {
             .insert_resource(HandlingConfig::load())
             .insert_resource(EnemyConfig::load())
             .insert_resource(BattleConfig::load())
-            .insert_resource(RelicConfig::load())
             .configure_sets(
                 OnEnter(AppState::Battle),
                 EnterSet::Run.run_if(not(any_with_component::<Player>)),
