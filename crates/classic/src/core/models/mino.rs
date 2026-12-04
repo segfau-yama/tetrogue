@@ -1,6 +1,6 @@
 use bevy::prelude::Component;
 use std::time::Duration;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MinoKind {
@@ -149,7 +149,7 @@ pub const LOCK_DOWN_COUNT: u32 = LOCK_DOWN_RESETS + 1;
 pub const LOCK_DOWN_TIME: Duration = Duration::from_millis(500);
 
 /// ミノ。`index` は形状の左上の座標。
-/// フィールドは非公開。読み取りはアクセサ、変更は `MinoModel` か、`Mino::new` で新しい値を作る。
+/// フィールドは非公開。読み取りはアクセサ、変更は `MinoLogic` か、`Mino::new` で新しい値を作る。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mino {
     kind: MinoKind,
@@ -252,7 +252,7 @@ impl Mino {
     }
 }
 
-impl MinoModel for Mino {
+impl MinoLogic for Mino {
     type Mino = Mino;
 
     fn left_shift(mino: Mino) -> Mino {

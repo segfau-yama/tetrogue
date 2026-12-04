@@ -1,7 +1,7 @@
 use super::BevyCollisionService;
 use crate::core::models::board::Board;
 use crate::core::models::mino::{Direction, Index, Mino, MinoKind};
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::rotation::RotationService;
 
@@ -17,7 +17,7 @@ impl RotationService for BevySuperRotationService {
 
     fn rotate_cw(mino: Mino, board: &Board) -> Mino {
         use Direction::{East, North, South, West};
-        let rotated = <Mino as MinoModel>::rotate_cw(mino);
+        let rotated = <Mino as MinoLogic>::rotate_cw(mino);
         let kicks: &[(i32, i32)] = match (mino.kind(), mino.direction()) {
             (MinoKind::O, _) => &[(0, 0)],
             (MinoKind::I, North) => &[(0, 0), (-2, 0), (1, 0), (-2, -1), (1, 2)],
@@ -48,7 +48,7 @@ impl RotationService for BevySuperRotationService {
 
     fn rotate_ccw(mino: Mino, board: &Board) -> Mino {
         use Direction::{East, North, South, West};
-        let rotated = <Mino as MinoModel>::rotate_ccw(mino);
+        let rotated = <Mino as MinoLogic>::rotate_ccw(mino);
         let kicks: &[(i32, i32)] = match (mino.kind(), mino.direction()) {
             (MinoKind::O, _) => &[(0, 0)],
             (MinoKind::I, East) => &[(0, 0), (2, 0), (-1, 0), (2, 1), (-1, -2)],
@@ -78,7 +78,7 @@ impl RotationService for BevySuperRotationService {
     }
 
     fn rotate_half(mino: Mino, board: &Board) -> Mino {
-        let rotated = <Mino as MinoModel>::rotate_cw(<Mino as MinoModel>::rotate_cw(mino));
+        let rotated = <Mino as MinoLogic>::rotate_cw(<Mino as MinoLogic>::rotate_cw(mino));
         if BevyCollisionService::check_collide(&rotated, board) {
             mino
         } else {

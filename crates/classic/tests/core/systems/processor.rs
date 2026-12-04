@@ -14,7 +14,7 @@ use classic::core::models::mino::{
 use classic::core::models::score_board::ScoreBoard;
 use classic::core::systems::{game_over_system, gravity_system, lock_system, refill_system};
 use std::time::Duration;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 
 /// 直前の実行で Changed になった Component。ミノは、状態(move・next・hold)ごとに、1つでも Changed になったか。
 #[derive(Resource, Default, Debug, PartialEq, Eq)]

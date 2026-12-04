@@ -1,7 +1,7 @@
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind};
 use crate::game::core::services::collision::Collision;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::rotation::RotationService;
 
@@ -17,15 +17,15 @@ impl RotationService for SrsRotation {
     type Board = Board;
 
     fn rotate_cw(mino: Mino, board: &Board) -> Mino {
-        kicked(mino, <Mino as MinoModel>::rotate_cw(mino), board)
+        kicked(mino, <Mino as MinoLogic>::rotate_cw(mino), board)
     }
 
     fn rotate_ccw(mino: Mino, board: &Board) -> Mino {
-        kicked(mino, <Mino as MinoModel>::rotate_ccw(mino), board)
+        kicked(mino, <Mino as MinoLogic>::rotate_ccw(mino), board)
     }
 
     fn rotate_half(mino: Mino, board: &Board) -> Mino {
-        let rotated = <Mino as MinoModel>::rotate_cw(<Mino as MinoModel>::rotate_cw(mino));
+        let rotated = <Mino as MinoLogic>::rotate_cw(<Mino as MinoLogic>::rotate_cw(mino));
         if Collision::check_collide(&rotated, board) {
             mino
         } else {

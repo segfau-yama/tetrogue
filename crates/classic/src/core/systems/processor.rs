@@ -10,8 +10,8 @@ use crate::core::services::{
 };
 use bevy::prelude::*;
 use num_complex::Complex;
-use tetris_core::models::mino::MinoModel;
-use tetris_core::models::score_board::ScoreBoardModel;
+use tetris_core::logic::mino::MinoLogic;
+use tetris_core::logic::score_board::ScoreBoardLogic;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::game_over::GameOverService;
 use tetris_core::services::hold::HoldService;

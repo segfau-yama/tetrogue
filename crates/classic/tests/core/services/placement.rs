@@ -6,7 +6,7 @@ use classic::core::models::mino::{
 use classic::core::models::score_board::ScoreBoard;
 use classic::core::services::BevyPlacementService;
 use std::time::Duration;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::placement::PlacementService;
 
 const I: num_complex::Complex<i32> = block(1);
@@ -77,7 +77,7 @@ fn hard_drop_of_a_grounded_mino_adds_nothing_and_keeps_the_rotation() {
     );
     let (dropped, score_board) =
         BevyPlacementService::hard_drop(grounded, &Board::new(4, 4, 0), ScoreBoard::default());
-    assert_eq!(dropped, <Mino as MinoModel>::lock_down(grounded));
+    assert_eq!(dropped, <Mino as MinoLogic>::lock_down(grounded));
     assert_eq!(
         lock_down_of(&dropped),
         (0, LOCK_DOWN_TIME, Some(Direction::West))
@@ -102,7 +102,7 @@ fn lock_adds_mino_only_when_the_lock_down_is_confirmed() {
     ]);
     let waiting = mino(MinoKind::I, 1, 0);
     assert_eq!(BevyPlacementService::lock(&waiting, before.clone()), None);
-    let confirmed = <Mino as MinoModel>::lock_down(waiting);
+    let confirmed = <Mino as MinoLogic>::lock_down(waiting);
     assert_eq!(BevyPlacementService::lock(&confirmed, before), Some(after));
 }
 
@@ -130,7 +130,7 @@ fn lock_ignores_minos_that_are_not_moving() {
 #[test]
 fn lock_does_not_write_cells_outside_the_board() {
     // I の4マスが床(行 4)の外にあるときは、何も書かない。
-    let confirmed = <Mino as MinoModel>::lock_down(mino(MinoKind::I, 3, 0));
+    let confirmed = <Mino as MinoLogic>::lock_down(mino(MinoKind::I, 3, 0));
     let locked = BevyPlacementService::lock(&confirmed, Board::new(4, 4, 0));
     assert_eq!(locked, Some(Board::new(4, 4, 0)));
 }
@@ -173,14 +173,14 @@ fn clear_without_lines_resets_the_combo() {
 fn lock_is_refused_after_fifteen_resets_and_allowed_on_the_next() {
     let start = facing(MinoKind::I, 2, 0, Direction::North);
     let fifteenth =
-        (0..LOCK_DOWN_RESETS).fold(start, |mino, _| <Mino as MinoModel>::reset_lock_down(mino));
+        (0..LOCK_DOWN_RESETS).fold(start, |mino, _| <Mino as MinoLogic>::reset_lock_down(mino));
     let board = || Board::new(4, 4, 0);
     assert_eq!(lock_down_of(&fifteenth).0, 1);
     assert_eq!(BevyPlacementService::lock(&fifteenth, board()), None);
-    let sixteenth = <Mino as MinoModel>::reset_lock_down(fifteenth);
+    let sixteenth = <Mino as MinoLogic>::reset_lock_down(fifteenth);
     assert!(BevyPlacementService::lock(&sixteenth, board()).is_some());
     assert!(
-        BevyPlacementService::lock(&<Mino as MinoModel>::lock_down(fifteenth), board()).is_some()
+        BevyPlacementService::lock(&<Mino as MinoLogic>::lock_down(fifteenth), board()).is_some()
     );
 }
 
@@ -193,8 +193,8 @@ fn lock_waits_for_the_half_second_countdown() {
         (LOCK_DOWN_COUNT, LOCK_DOWN_TIME, None)
     );
     let almost =
-        <Mino as MinoModel>::tick_lock_down(start, LOCK_DOWN_TIME - Duration::from_millis(1));
+        <Mino as MinoLogic>::tick_lock_down(start, LOCK_DOWN_TIME - Duration::from_millis(1));
     assert_eq!(BevyPlacementService::lock(&almost, board()), None);
-    let expired = <Mino as MinoModel>::tick_lock_down(almost, Duration::from_millis(1));
+    let expired = <Mino as MinoLogic>::tick_lock_down(almost, Duration::from_millis(1));
     assert!(BevyPlacementService::lock(&expired, board()).is_some());
 }

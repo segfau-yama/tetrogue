@@ -11,7 +11,7 @@ use bevy::app::AppExit;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::hold::HoldService;
 use tetris_core::services::placement::PlacementService;

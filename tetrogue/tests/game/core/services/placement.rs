@@ -1,8 +1,8 @@
 use crate::fixtures::{board, cells, mino, mino_with_lock, next_mino};
 use num_complex::Complex;
 use std::time::Duration;
-use tetris_core::models::board::BoardModel;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::board::BoardLogic;
+use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::placement::PlacementService;
 use tetris_core::services::spawn::SpawnService;
 use tetrogue::game::core::models::board::Board;
@@ -95,15 +95,15 @@ fn データで猶予を与えるとロックダウンとして働く() {
     // 回数が残っている間は固定されない。
     assert!(lock(&grounded, b.clone()).is_none());
     // 猶予が尽きると固定される。
-    let expired = <Mino as MinoModel>::tick_lock_down(grounded, Duration::from_millis(500));
+    let expired = <Mino as MinoLogic>::tick_lock_down(grounded, Duration::from_millis(500));
     assert!(lock(&expired, b.clone()).is_some());
     // 猶予が残っていれば固定されない。
-    let waiting = <Mino as MinoModel>::tick_lock_down(grounded, Duration::from_millis(100));
+    let waiting = <Mino as MinoLogic>::tick_lock_down(grounded, Duration::from_millis(100));
     assert!(lock(&waiting, b.clone()).is_none());
     // やり直しを使い切ると固定される(回数 3 から、2回で 1、3回目で 0)。
-    let reset_twice = (0..2).fold(grounded, |m, _| <Mino as MinoModel>::reset_lock_down(m));
+    let reset_twice = (0..2).fold(grounded, |m, _| <Mino as MinoLogic>::reset_lock_down(m));
     assert!(lock(&reset_twice, b.clone()).is_none());
-    let reset_thrice = <Mino as MinoModel>::reset_lock_down(reset_twice);
+    let reset_thrice = <Mino as MinoLogic>::reset_lock_down(reset_twice);
     assert!(lock(&reset_thrice, b).is_some());
 }
 
@@ -173,7 +173,7 @@ fn clear_は消える数に合わせてライン数を数える() {
     let (cleared, sb) = <Placement as PlacementService>::clear(b, ScoreBoard::default(), None);
     assert_eq!(sb.last_lines(), 2);
     assert_eq!(cleared.clear_threshold(), 3);
-    assert!(<Board as BoardModel>::check_perfect_clear(&cleared));
+    assert!(<Board as BoardLogic>::check_perfect_clear(&cleared));
 }
 
 #[test]

@@ -7,7 +7,7 @@ use bevy::input::keyboard::KeyCode;
 use bevy::prelude::{Entity, With};
 use num_complex::Complex;
 use std::time::Duration;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::mino::component::{
     Controller, Ghost, Gravity, GravityInterval, LOCK_TIME, LockDownRule, RESETS_PER_STACK, Shift,

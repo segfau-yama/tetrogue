@@ -5,7 +5,7 @@ use classic::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use classic::core::services::{
     BevyCollisionService, BevyNormalRotationService, BevySuperRotationService,
 };
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::rotation::RotationService;
 
@@ -69,9 +69,9 @@ fn check_table(kind: MinoKind, table: [(Direction, Direction, Kicks); 8]) {
             let start = facing(kind, 8, 8, from);
             let clockwise = is_clockwise(from, to);
             let rotated = if clockwise {
-                <Mino as MinoModel>::rotate_cw(start)
+                <Mino as MinoLogic>::rotate_cw(start)
             } else {
-                <Mino as MinoModel>::rotate_ccw(start)
+                <Mino as MinoLogic>::rotate_ccw(start)
             };
             let landed = Mino::new(
                 kind,
@@ -105,8 +105,8 @@ fn super_rotation_tries_every_table_candidate() {
 fn both_rules_keep_a_rotation_that_already_fits_and_record_it() {
     let board = Board::new(6, 6, 0);
     let start = facing(MinoKind::T, 2, 2, North);
-    let plain_cw = <Mino as MinoModel>::rotate_cw(start);
-    let plain_ccw = <Mino as MinoModel>::rotate_ccw(start);
+    let plain_cw = <Mino as MinoLogic>::rotate_cw(start);
+    let plain_ccw = <Mino as MinoLogic>::rotate_ccw(start);
     assert_eq!(BevySuperRotationService::rotate_cw(start, &board), plain_cw);
     assert_eq!(
         BevyNormalRotationService::rotate_cw(start, &board),
@@ -207,7 +207,7 @@ fn super_rotation_half_turn_does_not_kick() {
     assert_eq!((half.direction(), half.index()), (South, free.index()));
     assert!(lock_down_of(&half).2.is_some());
     // 回転後のマスが塞がっているとき、ずらせば置けても、180度回転は壁蹴りで救わない。
-    let twice = <Mino as MinoModel>::rotate_cw(<Mino as MinoModel>::rotate_cw(free));
+    let twice = <Mino as MinoLogic>::rotate_cw(<Mino as MinoLogic>::rotate_cw(free));
     let cell = twice
         .cells()
         .into_iter()
@@ -234,7 +234,7 @@ fn super_rotation_half_turn_does_not_kick() {
 fn half_turn_is_two_quarter_turns_in_both_rules() {
     let board = Board::new(6, 6, 0);
     let start = facing(MinoKind::L, 2, 2, West);
-    let twice = <Mino as MinoModel>::rotate_cw(<Mino as MinoModel>::rotate_cw(start));
+    let twice = <Mino as MinoLogic>::rotate_cw(<Mino as MinoLogic>::rotate_cw(start));
     assert_eq!(BevyNormalRotationService::rotate_half(start, &board), twice);
     assert_eq!(BevySuperRotationService::rotate_half(start, &board), twice);
     assert_eq!(
@@ -252,7 +252,7 @@ fn half_turn_is_two_quarter_turns_in_both_rules() {
 fn rotation_services_ignore_locked_cells_only_when_they_do_not_overlap() {
     // 回転後のマスに固定ブロックが1つでもあれば、通常の回転は回らない。
     let start = facing(MinoKind::T, 2, 2, North);
-    let rotated = <Mino as MinoModel>::rotate_cw(start);
+    let rotated = <Mino as MinoLogic>::rotate_cw(start);
     let cell = rotated
         .cells()
         .into_iter()

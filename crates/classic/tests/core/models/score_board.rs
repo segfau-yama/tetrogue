@@ -1,6 +1,6 @@
 use classic::core::models::score_board::ScoreBoard;
 use std::time::Duration;
-use tetris_core::models::score_board::ScoreBoardModel;
+use tetris_core::logic::score_board::ScoreBoardLogic;
 
 /// 行数だけ指定した得点板。
 fn at_lines(lines: u32) -> ScoreBoard {

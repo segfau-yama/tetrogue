@@ -9,7 +9,7 @@ use crate::game::shared::config::BattleConfig;
 use crate::game::shared::message::{Attacked, BattleWon, Locked, RunEnded};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
-use tetris_core::models::board::BoardModel;
+use tetris_core::logic::board::BoardLogic;
 
 /// プレイヤーに、相殺の基準(`OffsetRate`)の既定値を付ける。`Player` が追加されたときに動く。値は `battle.toml`。
 pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: Res<BattleConfig>) {
@@ -63,7 +63,7 @@ pub fn damage_system(
     health.set_if_neq(damaged);
 }
 
-/// ライン消去のない固定があったとき、時間が来た攻撃のラインを、盤面(`Field`)の下からせり上がらせる(`BoardModel::add_line`)。
+/// ライン消去のない固定があったとき、時間が来た攻撃のラインを、盤面(`Field`)の下からせり上がらせる(`BoardLogic::add_line`)。
 /// ライン消去のある固定では、せり上がらない。せり上がりでブロックが盤面の上端に届いたら(トップアウト)、敗北にする。
 /// ミノは固定で消えているので、せり上がりは、次のミノが出る(`Set::Next`)前に行う。
 pub fn rise_system(

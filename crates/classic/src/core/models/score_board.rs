@@ -1,6 +1,6 @@
 use bevy::prelude::Component;
 use std::time::Duration;
-use tetris_core::models::score_board::ScoreBoardModel;
+use tetris_core::logic::score_board::ScoreBoardLogic;
 
 /// 通常の消去の点数。添字は消したライン数(レベル 1)。
 const LINE_POINTS: [u64; 5] = [0, 100, 300, 500, 800];
@@ -20,7 +20,7 @@ const LINES_PER_LEVEL: u32 = 10;
 /// 落下間隔の式で使う、レベルの上限。
 const MAX_LEVEL: u32 = 20;
 
-/// 得点板。フィールドは非公開。読み取りはアクセサ、変更は `ScoreBoardModel` か、`ScoreBoard::new` で新しい値を作る。
+/// 得点板。フィールドは非公開。読み取りはアクセサ、変更は `ScoreBoardLogic` か、`ScoreBoard::new` で新しい値を作る。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScoreBoard {
     /// 得点。加算は上限で止まる。
@@ -95,7 +95,7 @@ impl ScoreBoard {
     }
 }
 
-impl ScoreBoardModel for ScoreBoard {
+impl ScoreBoardLogic for ScoreBoard {
     type ScoreBoard = ScoreBoard;
 
     fn add_clear(board: ScoreBoard) -> ScoreBoard {

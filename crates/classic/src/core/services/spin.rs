@@ -1,7 +1,7 @@
 use super::BevyCollisionService;
 use crate::core::models::board::Board;
 use crate::core::models::mino::{Index, Mino, MinoState};
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::spin::SpinService;
 
@@ -29,9 +29,9 @@ impl SpinService for BevySpinService {
                 ..
             }
         ) && [
-            <Mino as MinoModel>::left_shift(*mino),
-            <Mino as MinoModel>::right_shift(*mino),
-            <Mino as MinoModel>::soft_drop(*mino),
+            <Mino as MinoLogic>::left_shift(*mino),
+            <Mino as MinoLogic>::right_shift(*mino),
+            <Mino as MinoLogic>::soft_drop(*mino),
             raised,
         ]
         .iter()

@@ -1,6 +1,6 @@
 use crate::fixtures::{E, block, board};
 use classic::core::models::board::{Board, GARBAGE};
-use tetris_core::models::board::BoardModel;
+use tetris_core::logic::board::BoardLogic;
 
 const T: num_complex::Complex<i32> = block(3);
 

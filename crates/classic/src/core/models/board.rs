@@ -2,14 +2,14 @@ use bevy::prelude::Component;
 use num_complex::Complex;
 use rand::Rng;
 use std::iter::repeat_n;
-use tetris_core::models::board::BoardModel;
+use tetris_core::logic::board::BoardLogic;
 
 /// 盤面のセルの値(実数)。せり上がりのブロックは、ミノの種類(`MinoKind::id`、1〜7)とは別の値にする。
 pub const GARBAGE: i32 = 8;
 
 /// 盤面。行 0 が上端で、上から `hidden_rows` 行は画面外。
 /// セルは実数で表す(0 が空き、0 以外は `MinoKind::id` か `GARBAGE`)。
-/// フィールドは非公開。読み取りはアクセサ、変更は `BoardModel` か、`Board::from_rows` で新しい値を作る。
+/// フィールドは非公開。読み取りはアクセサ、変更は `BoardLogic` か、`Board::from_rows` で新しい値を作る。
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Board {
     cells: Vec<Vec<Complex<i32>>>,
@@ -60,7 +60,7 @@ impl Board {
     }
 }
 
-impl BoardModel for Board {
+impl BoardLogic for Board {
     type Board = Board;
 
     fn add_line(board: Board) -> Board {

@@ -5,7 +5,7 @@ use classic::core::models::mino::{
 };
 use std::collections::HashSet;
 use std::time::Duration;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 
 fn t() -> Mino {
     mino(MinoKind::T, 2, 3)

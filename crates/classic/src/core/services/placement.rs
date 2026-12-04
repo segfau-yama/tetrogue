@@ -3,9 +3,9 @@ use crate::core::models::board::Board;
 use crate::core::models::mino::{Index, Mino, MinoState};
 use crate::core::models::score_board::ScoreBoard;
 use num_complex::Complex;
-use tetris_core::models::board::BoardModel;
-use tetris_core::models::mino::MinoModel;
-use tetris_core::models::score_board::ScoreBoardModel;
+use tetris_core::logic::board::BoardLogic;
+use tetris_core::logic::mino::MinoLogic;
+use tetris_core::logic::score_board::ScoreBoardLogic;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::placement::PlacementService;
 
@@ -18,7 +18,7 @@ impl PlacementService for BevyPlacementService {
     type ScoreBoard = ScoreBoard;
 
     fn ghost(mino: Mino, board: &Board) -> Mino {
-        let lowered = <Mino as MinoModel>::fall(mino);
+        let lowered = <Mino as MinoLogic>::fall(mino);
         if BevyCollisionService::check_collide(&lowered, board) {
             mino
         } else {
@@ -30,8 +30,8 @@ impl PlacementService for BevyPlacementService {
         let landed = Self::ghost(mino, board);
         let cells = (landed.index().i - mino.index().i).max(0) as u32;
         (
-            <Mino as MinoModel>::lock_down(landed),
-            <ScoreBoard as ScoreBoardModel>::add_hard_drop(score_board, cells),
+            <Mino as MinoLogic>::lock_down(landed),
+            <ScoreBoard as ScoreBoardLogic>::add_hard_drop(score_board, cells),
         )
     }
 
@@ -67,7 +67,7 @@ impl PlacementService for BevyPlacementService {
             .iter()
             .filter(|line| !line.contains(&Complex::ZERO))
             .count() as u32;
-        let cleared = <Board as BoardModel>::clear_line(board);
+        let cleared = <Board as BoardLogic>::clear_line(board);
         let recorded = ScoreBoard::new(
             score_board.score(),
             score_board.lines(),
@@ -75,11 +75,11 @@ impl PlacementService for BevyPlacementService {
             score_board.back_to_back(),
             lines,
             spin.is_some(),
-            <Board as BoardModel>::check_perfect_clear(&cleared),
+            <Board as BoardLogic>::check_perfect_clear(&cleared),
         );
         (
             cleared,
-            <ScoreBoard as ScoreBoardModel>::add_clear(recorded),
+            <ScoreBoard as ScoreBoardLogic>::add_clear(recorded),
         )
     }
 }

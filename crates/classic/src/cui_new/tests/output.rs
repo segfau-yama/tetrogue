@@ -6,7 +6,7 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use num_complex::Complex;
 use std::time::Duration;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 
 fn board(width: usize, visible_rows: usize, hidden_rows: usize) -> Board {
     Board::new(width, visible_rows, hidden_rows)

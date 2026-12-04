@@ -5,7 +5,7 @@ use classic::core::models::mino::{
 };
 use classic::core::services::BevyHoldService;
 use std::time::Duration;
-use tetris_core::models::mino::MinoModel;
+use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::hold::HoldService;
 
 /// 出現位置(北向き)のミノ。
