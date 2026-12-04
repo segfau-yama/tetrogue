@@ -113,3 +113,43 @@ fn 入れ替えたあとはもう一度ホールドできない() {
     let once = hold(minos);
     assert_eq!(hold(once.clone()), once);
 }
+
+#[test]
+fn ホールドしたミノは出現位置の北向きに戻る() {
+    let board = empty_board();
+    let result = hold(vec![mino(MinoKind::T, 25, 2, Direction::East)]);
+    assert_eq!(
+        result[0],
+        Mino::new(
+            MinoKind::T,
+            MinoKind::T.spawn_index(&board),
+            Direction::North,
+            MinoState::Hold { locked: true }
+        )
+    );
+}
+
+#[test]
+fn 解除すればもう一度ホールドできる() {
+    // 入れ替えたあと、次のミノが出ても、解除するまでは続けてホールドできない。
+    let first = hold(vec![mino(MinoKind::T, 25, 2, Direction::East)]);
+    let with_next = [first, vec![mino(MinoKind::I, 25, 3, Direction::North)]].concat();
+    assert_eq!(hold(with_next.clone()), with_next);
+    let again = hold(<Hold as HoldService>::unlock_hold(with_next));
+    assert_eq!(again[0].kind(), MinoKind::T);
+    assert!(matches!(again[0].state(), MinoState::Move { .. }));
+    assert_eq!(again[1].kind(), MinoKind::I);
+    assert_eq!(again[1].state(), MinoState::Hold { locked: true });
+}
+
+#[test]
+fn unlock_hold_は_hold_以外のミノを変えない() {
+    let queue = vec![
+        held(MinoKind::S, true),
+        mino(MinoKind::T, 25, 2, Direction::North),
+        next_mino(MinoKind::I, Index { i: 0, j: 0 }, 0),
+    ];
+    let result = <Hold as HoldService>::unlock_hold(queue.clone());
+    assert_eq!(result[0], held(MinoKind::S, false));
+    assert_eq!(result[1..], queue[1..]);
+}

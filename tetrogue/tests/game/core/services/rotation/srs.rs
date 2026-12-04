@@ -1,10 +1,11 @@
 use crate::fixtures::{BOTTOM, block, cells, edited, empty_board, mino};
 use num_complex::Complex;
+use std::time::Duration;
 use tetris_core::models::mino::MinoModel;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::rotation::RotationService;
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind};
+use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::collision::Collision;
 use tetrogue::game::core::services::rotation::srs::SrsRotation;
 
@@ -107,6 +108,105 @@ fn o_は回転してもその場() {
     let o = mino(MinoKind::O, 30, 3, Direction::North);
     let rotated = cw(o, &empty_board());
     assert_eq!(rotated.index(), o.index());
+}
+
+#[test]
+fn 回転は直前の向きを記録する() {
+    let t = mino(MinoKind::T, 30, 3, Direction::North);
+    for rotated in [cw(t, &empty_board()), ccw(t, &empty_board())] {
+        assert!(matches!(
+            rotated.state(),
+            MinoState::Move {
+                last_rotation: Some(Direction::North),
+                ..
+            }
+        ));
+    }
+    // 壁蹴りで動いたときも記録する(東向きの T が左の壁際)。
+    let wall = mino(MinoKind::T, 30, -1, Direction::East);
+    let kicked = cw(wall, &empty_board());
+    assert_ne!(kicked.index(), wall.index());
+    assert_eq!(kicked.direction(), Direction::South);
+    assert!(matches!(
+        kicked.state(),
+        MinoState::Move {
+            last_rotation: Some(Direction::East),
+            ..
+        }
+    ));
+    assert!(!Collision::check_collide(&kicked, &empty_board()));
+}
+
+#[test]
+fn キックの表は逆向きの回転で符号が反転している() {
+    for table in [JLSTZ, I] {
+        for (from, to, kicks) in table {
+            let (_, _, back) = table
+                .iter()
+                .find(|&&(f, t, _)| f == to && t == from)
+                .expect("逆向きの回転がある");
+            assert_eq!(kicks, back.map(|(x, y)| (-x, -y)), "{from:?}->{to:?}");
+        }
+    }
+}
+
+#[test]
+fn o_はまわりがすべてふさがれていてもその場で回る() {
+    let o = mino(MinoKind::O, 30, 3, Direction::North);
+    let b = edited(&empty_board(), |i, j, _| {
+        if o.cells().contains(&Index { i, j }) {
+            Complex::ZERO
+        } else {
+            block()
+        }
+    });
+    for rotated in [cw(o, &b), ccw(o, &b)] {
+        assert_eq!(rotated.index(), o.index());
+        assert_ne!(rotated.direction(), o.direction());
+    }
+}
+
+#[test]
+fn どの回転も置けるところがなければ元のミノを返す() {
+    let start = Mino::new(
+        MinoKind::T,
+        Index { i: 30, j: 3 },
+        Direction::North,
+        MinoState::Move {
+            count: 3,
+            timer: Duration::from_millis(120),
+            lock_time: Duration::from_millis(500),
+            last_rotation: Some(Direction::West),
+        },
+    );
+    let b = edited(&empty_board(), |i, j, _| {
+        if start.cells().contains(&Index { i, j }) {
+            Complex::ZERO
+        } else {
+            block()
+        }
+    });
+    assert_eq!(cw(start, &b), start);
+    assert_eq!(ccw(start, &b), start);
+    assert_eq!(
+        <SrsRotation as RotationService>::rotate_half(start, &b),
+        start
+    );
+}
+
+#[test]
+fn 半回転は_4分の1回転を2回したものと同じで直前の向きを記録する() {
+    let start = mino(MinoKind::L, 30, 3, Direction::West);
+    let twice = <Mino as MinoModel>::rotate_cw(<Mino as MinoModel>::rotate_cw(start));
+    let half = <SrsRotation as RotationService>::rotate_half(start, &empty_board());
+    assert_eq!(half, twice);
+    assert!(matches!(
+        half.state(),
+        MinoState::Move {
+            last_rotation: Some(Direction::North),
+            ..
+        }
+    ));
 }
 
 #[test]

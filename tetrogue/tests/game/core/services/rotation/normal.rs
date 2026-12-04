@@ -1,8 +1,10 @@
-use crate::fixtures::{board, cells, mino};
+use crate::fixtures::{block, board, cells, edited, empty_board, mino};
+use num_complex::Complex;
 use tetris_core::services::rotation::RotationService;
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::{Direction, MinoKind};
+use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind};
 use tetrogue::game::core::services::rotation::normal::NormalRotation;
+use tetrogue::game::core::services::rotation::srs::SrsRotation;
 
 #[test]
 fn 空きがあれば回転する() {
@@ -62,4 +64,48 @@ fn 半回転は途中の向きが空いていなくても結果が空いてい�
     let t = mino(MinoKind::T, 1, 3, Direction::North);
     let half = <NormalRotation as RotationService>::rotate_half(t, &b);
     assert_eq!(cells(&half), vec![(2, 3), (2, 4), (2, 5), (3, 4)]);
+}
+
+#[test]
+fn srs_が壁蹴りで回る場面でも_通常の回転は蹴らずに失敗する() {
+    let b = empty_board();
+    // 東向きの T が左の壁際。時計回りは、その場では壁の外にはみ出す。
+    let t = mino(MinoKind::T, 30, -1, Direction::East);
+    assert_ne!(<SrsRotation as RotationService>::rotate_cw(t, &b), t);
+    assert_eq!(<NormalRotation as RotationService>::rotate_cw(t, &b), t);
+}
+
+#[test]
+fn 半回転は_4分の1回転を2回したものと同じ() {
+    use tetris_core::models::mino::MinoModel;
+    let start = mino(MinoKind::L, 30, 3, Direction::West);
+    let twice = <Mino as MinoModel>::rotate_cw(<Mino as MinoModel>::rotate_cw(start));
+    assert_eq!(
+        <NormalRotation as RotationService>::rotate_half(start, &empty_board()),
+        twice
+    );
+}
+
+#[test]
+fn 置けるところがなければどの回転も元のミノを返す() {
+    let start = mino(MinoKind::T, 30, 3, Direction::North);
+    let b = edited(&empty_board(), |i, j, _| {
+        if start.cells().contains(&Index { i, j }) {
+            Complex::ZERO
+        } else {
+            block()
+        }
+    });
+    assert_eq!(
+        <NormalRotation as RotationService>::rotate_cw(start, &b),
+        start
+    );
+    assert_eq!(
+        <NormalRotation as RotationService>::rotate_ccw(start, &b),
+        start
+    );
+    assert_eq!(
+        <NormalRotation as RotationService>::rotate_half(start, &b),
+        start
+    );
 }
