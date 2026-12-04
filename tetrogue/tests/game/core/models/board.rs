@@ -1,4 +1,5 @@
 use crate::fixtures::board;
+use num_complex::Complex;
 use tetrogue::game::core::models::board::Board;
 
 #[test]
@@ -100,4 +101,16 @@ fn 消える数_0_は拒否する() {
 #[should_panic]
 fn 消える数が幅を超えれば拒否する() {
     let _ = Board::new(10, 5, 1).with_clear_threshold(11);
+}
+
+#[test]
+#[should_panic]
+fn with_rows_は行数が違う入力を拒否する() {
+    let _ = Board::new(4, 2, 1).with_rows(vec![vec![Complex::ZERO; 4]; 2]);
+}
+
+#[test]
+#[should_panic]
+fn with_rows_は幅が違う入力を拒否する() {
+    let _ = Board::new(4, 2, 1).with_rows(vec![vec![Complex::ZERO; 5]; 3]);
 }
