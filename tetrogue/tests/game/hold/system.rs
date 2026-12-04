@@ -108,7 +108,7 @@ fn 固定するとロックが解除され_入れ替えられる() {
 
 #[test]
 fn ホールドから出たミノにも_ロックダウンの値が効く() {
-    // ロックダウンを2つ重ねた値(機会 4 回、猶予 500ms)。
+    // ロックダウンを2つ持つ値(機会 7 回、猶予 500ms)。
     let mut app = battle_app_with_relics(&[("hold", 1), ("lock_down", 2)]);
     tap(&mut app, KeyCode::KeyC);
     tap(&mut app, KeyCode::Space);
@@ -116,12 +116,12 @@ fn ホールドから出たミノにも_ロックダウンの値が効く() {
     assert_eq!(
         moving(&mut app).state(),
         MinoState::Move {
-            count: 4,
+            count: 7,
             timer: Duration::from_millis(500),
             lock_time: Duration::from_millis(500),
             last_rotation: None,
             lowest: 19,
-            count_max: 4,
+            count_max: 7,
         }
     );
 }
@@ -239,7 +239,7 @@ fn ホールドの直後の_dcd_は_そのフレームの時間で削られな�
 
 #[test]
 fn 初回のホールドでも入れ替えでも_出たミノは同じ扱いで_そのフレームの重力を受けない() {
-    // ロックダウンを2つ重ねた値(機会 4 回、猶予 500ms)。
+    // ロックダウンを2つ持つ値(機会 7 回、猶予 500ms)。
     let mut app = battle_app_with(&[("hold", 1), ("lock_down", 2)], |player| {
         player.insert(GravityInterval::new(0.05));
     });
@@ -250,12 +250,12 @@ fn 初回のホールドでも入れ替えでも_出たミノは同じ扱いで_
         assert_eq!(
             mino.state(),
             MinoState::Move {
-                count: 4,
+                count: 7,
                 timer: Duration::from_millis(500),
                 lock_time: Duration::from_millis(500),
                 last_rotation: None,
                 lowest: mino.index().i,
-                count_max: 4,
+                count_max: 7,
             }
         );
     };

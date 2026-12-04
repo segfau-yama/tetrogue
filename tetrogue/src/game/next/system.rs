@@ -28,7 +28,7 @@ pub fn refill_system<S: SpawnService<Minos = Vec<Mino>, Board = Board>, Rule: Qu
 
 /// 操作中のミノがなければ、`next` で次のミノを出す。出現位置は盤面から決まる。供給の規則の選び方は `refill_system` と同じ(`S` と `Rule`)。
 /// 出たミノのロックダウンは、プレイヤーの `LockDownRule` の値で始める(`LockDownRule::apply`)。
-/// 古典ルールの `LockDownRule` は回数 0・猶予 0 なので、接地した瞬間に固定される。
+/// 基準の `LockDownRule` は機会 1・猶予 0.5 秒なので、接地してから0.5秒で固定される。
 pub fn spawn_system<S: SpawnService<Minos = Vec<Mino>, Board = Board>, Rule: QueryFilter>(
     board: Single<&Board, Without<Defeated>>,
     lock_down: Single<&LockDownRule, (With<Player>, Rule)>,

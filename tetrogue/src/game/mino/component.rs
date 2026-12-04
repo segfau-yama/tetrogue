@@ -66,16 +66,23 @@ impl SoftDrop {
 }
 
 /// ロックダウンのルールの値。ミノが出現するとき、この値で `MinoState::Move` を作る(`count`・`timer`・`lock_time`)。
-/// カードやレリックで書き換える。古典ルールは、回数 0・猶予 0(接地した瞬間に固定)。
+/// カードやレリックで書き換える。基準(`Default`)は、機会 1(やり直し 0)・猶予 `LOCK_TIME`(0.5 秒)。接地した瞬間には固定されない。
 /// 出現時の `timer` は `time` で始まる。不変条件「`count > 0` なら `time > 0`」は `new` が守る。
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LockDownRule {
     count: u32,
     time: Duration,
 }
 
+impl Default for LockDownRule {
+    /// 基準のルール。機会 1(やり直し 0)・猶予 `LOCK_TIME`。ロックダウンのレリックが、やり直しを増やす。
+    fn default() -> Self {
+        Self::new(1, LOCK_TIME)
+    }
+}
+
 impl LockDownRule {
-    /// `count` は固定までの機会の数(やり直しの回数 + 1)。0 なら、接地した瞬間に固定する。
+    /// `count` は固定までの機会の数(やり直しの回数 + 1)。0 なら、接地した瞬間に固定する(基準では使わない)。
     /// `time` は接地してから固定するまでの猶予で、操作のたびにここへ戻る。
     /// `count > 0` で `time` が 0 だと、機会があるのに猶予がなく意味をなさないため、パニックする。
     pub fn new(count: u32, time: Duration) -> Self {
@@ -121,28 +128,28 @@ impl LockDownRule {
 }
 
 /// ロックダウンのレリックを重ねられる上限。
-pub const LOCK_DOWN_LIMIT: u32 = 6;
-/// ロックダウンの猶予。
+pub const LOCK_DOWN_LIMIT: u32 = 5;
+/// ロックダウンの猶予(基準のルールの猶予)。
 pub const LOCK_TIME: Duration = Duration::from_millis(500);
-/// ロックダウンを1つ重ねるごとに増える、やり直しの回数。固定までの機会の数は `1 + RESETS_PER_STACK * (重ねた数 - 1)`
-/// (1つ目はやり直し0回、2つ目から3回ずつ。6つ目で15回やり直せて、16回目で固定される)。
+/// ロックダウンを1つ持つごとに増える、やり直しの回数。固定までの機会の数は `1 + RESETS_PER_STACK * 持っている数`
+/// (基準は機会 1。上限の5つで機会 16、15回やり直せて、16回目で固定される)。
 pub const RESETS_PER_STACK: u32 = 3;
 
-/// ロックダウンのレリックの効果(1つ分)。接地後の猶予 `time` を持つ。
-/// `Player` の子にいくつあるかを、`lock_down_system` が数えて、`Player` の `LockDownRule` にする。
+/// ロックダウンのレリックの効果(1つ分)。増やすやり直しの回数 `resets` を持つ。
+/// `Player` の子の分を、`lock_down_system` が基準のルールに足して、`Player` の `LockDownRule` にする。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LockDown {
-    time: Duration,
+    resets: u32,
 }
 
 impl LockDown {
-    pub fn new(time: Duration) -> Self {
-        Self { time }
+    pub fn new(resets: u32) -> Self {
+        Self { resets }
     }
 
-    /// 接地してから固定するまでの猶予。
-    pub fn time(&self) -> Duration {
-        self.time
+    /// 増やすやり直しの回数。
+    pub fn resets(&self) -> u32 {
+        self.resets
     }
 }
 

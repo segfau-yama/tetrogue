@@ -13,10 +13,12 @@ const TITLE_FONT: f32 = 72.0;
 /// ゴールドの文字の大きさ。
 const GOLD_FONT: f32 = 40.0;
 
-/// 項目の文字。名前、次の1つの値段、持っている数 / 上限。上限まで持っていれば、値段の代わりに「売り切れ」。
+/// 項目の文字。名前、次の1つの値段、持っている数(上限まで) / 上限。上限まで持っていれば、値段の代わりに「売り切れ」。
 fn item_label(caption: &Caption, price: &Price, limit: &Limit, owned: u32) -> String {
     let name = caption.name();
     let limit = limit.get();
+    // 上限が下がる前のセーブは、上限より多く持っていることがある。表示は上限までにする。
+    let owned = owned.min(limit);
     if owned >= limit {
         format!("{name}  売り切れ  所持 {owned}/{limit}")
     } else {

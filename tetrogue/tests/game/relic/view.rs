@@ -102,7 +102,7 @@ fn 持っているレリックが帯の下に略号で出る_名前の順() {
     let mut app = battle_app_with_relics(&LIMITS);
     assert!(has(
         &texts(&mut app),
-        "COLOR GHOST HOLD LD×6 NEXT×6 7BAG SRS"
+        "COLOR GHOST HOLD LD×5 NEXT×6 7BAG SRS"
     ));
     assert_eq!(count::<RelicBar>(&mut app), 1);
 }

@@ -120,13 +120,13 @@ pub enum MinoState {
     Move {
         /// ロックダウン確定までの残り機会(やり直しの残り回数 + 1)。
         /// 出現時の値は `Mino::new` で決める。やり直しごとに 1 減り、0 で確定して固定できる。
-        /// 古典ルールでは 0(接地した瞬間に固定)。
+        /// 0 なら接地した瞬間に固定する(`Mino::new` の既定値。ゲームでは出現時に `LockDownRule::apply` で上書きする)。
         count: u32,
-        /// 接地中のカウントダウン。0 になったら `count` を 0 にする。古典ルールでは 0。
+        /// 接地中のカウントダウン。0 になったら `count` を 0 にする。
         /// 注意: ロックダウンを有効にする(`count > 0` にする)ときは、`timer` を `lock_time` で始めること。
         /// `count > 0` でも `timer` が 0 だと、最初の `tick_lock_down` で固定される。
         timer: Duration,
-        /// `reset_lock_down` で `timer` を戻す猶予時間の長さ。古典ルールでは 0。
+        /// `reset_lock_down` で `timer` を戻す猶予時間の長さ。
         lock_time: Duration,
         /// 直前の操作が回転だったとき、回転する前の向き。回転以外の操作で `None` に戻る。
         last_rotation: Option<Direction>,

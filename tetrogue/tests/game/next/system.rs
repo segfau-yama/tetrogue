@@ -67,17 +67,17 @@ fn 出現位置は盤面の幅の中央() {
 }
 
 #[test]
-fn 古典ルールの出現は回数_0_猶予_0() {
+fn 基準のルールの出現は回数_1_猶予_500ms() {
     let mut app = app();
     assert_eq!(
         moving(&mut app).state(),
         MinoState::Move {
-            count: 0,
-            timer: Duration::ZERO,
-            lock_time: Duration::ZERO,
+            count: 1,
+            timer: Duration::from_millis(500),
+            lock_time: Duration::from_millis(500),
             last_rotation: None,
             lowest: 19,
-            count_max: 0,
+            count_max: 1,
         }
     );
 }

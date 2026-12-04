@@ -1,4 +1,4 @@
-use crate::fixtures::{mino, mino_with_lock, next_mino};
+use crate::fixtures::{mino_with_lock, next_mino};
 use std::time::Duration;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::mino::component::{LockDownRule, Shift, ShiftKeys, ShiftMove, Side};
@@ -22,10 +22,10 @@ fn right(pressed: bool) -> ShiftKeys {
 }
 
 #[test]
-fn lock_down_の初期値は古典ルール() {
+fn lock_down_の初期値は機会1_猶予0_5秒() {
     assert_eq!(
         LockDownRule::default(),
-        LockDownRule::new(0, Duration::ZERO)
+        LockDownRule::new(1, Duration::from_millis(500))
     );
 }
 
@@ -68,7 +68,7 @@ fn lock_down_は出たミノに値を適用し_回転の記録は残す() {
             500,
             500
         )),
-        mino(MinoKind::T, 5, 3, Direction::North)
+        mino_with_lock(MinoKind::T, 5, 3, Direction::North, 1, 500, 500)
     );
 }
 
@@ -165,10 +165,8 @@ fn lock_down_の値はアクセサで読める() {
 
 #[test]
 fn lock_down_は回数0なら猶予0を許す() {
-    assert_eq!(
-        LockDownRule::new(0, Duration::ZERO),
-        LockDownRule::default()
-    );
+    let rule = LockDownRule::new(0, Duration::ZERO);
+    assert_eq!((rule.count(), rule.time()), (0, Duration::ZERO));
 }
 
 #[test]

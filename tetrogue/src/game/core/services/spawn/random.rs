@@ -58,7 +58,7 @@ impl SpawnService for RandomSpawn {
                         mino.kind(),
                         index,
                         Direction::North,
-                        // 古典ルール: ロックダウンなし。ロックダウンを有効にするときは、`timer` を `lock_time` で始めること。
+                        // この service の既定はロックダウンなし(ゲームでは呼ぶ側が `LockDownRule::apply` で上書きする)。ロックダウンを有効にするときは、`timer` を `lock_time` で始めること。
                         // `count > 0` でも `timer` が 0 だと、最初の `tick_lock_down` で固定される。
                         // 最下行(`lowest`)は出現した行。回数の出現時の値(`count_max`)は、`count` と同じ。
                         MinoState::Move {

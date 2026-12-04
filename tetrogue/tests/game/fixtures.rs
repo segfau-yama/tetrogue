@@ -293,7 +293,7 @@ pub fn profile_with_relics(relics: &[(&str, u32)]) -> Profile {
 /// すべてのレリックの(保存名、上限)。
 pub const LIMITS: [(&str, u32); 7] = [
     ("srs", 1),
-    ("lock_down", 6),
+    ("lock_down", 5),
     ("hold", 1),
     ("next", 6),
     ("seven_bag", 1),

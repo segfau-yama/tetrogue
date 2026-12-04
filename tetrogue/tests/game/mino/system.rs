@@ -307,7 +307,7 @@ fn ミノの_fall_は盤面を見ない() {
 }
 
 #[test]
-fn プレイヤーに古典ルールの値が付く() {
+fn プレイヤーに基準のルールの値が付く() {
     let mut app = app();
     let world = app.world_mut();
     let lock_down = *world
@@ -322,7 +322,7 @@ fn プレイヤーに古典ルールの値が付く() {
     let config = BoardConfig::load();
     assert_eq!(gravity.seconds(), config.gravity_seconds);
     assert_eq!(lock_down, LockDownRule::default());
-    assert_eq!(lock_down.time(), Duration::ZERO);
+    assert_eq!(lock_down.time(), Duration::from_millis(500));
     assert_eq!(world.query::<&Shift>().iter(world).count(), 1);
     assert_eq!(world.query::<&SoftDrop>().iter(world).count(), 1);
 }

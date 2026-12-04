@@ -9,8 +9,8 @@ use crate::game::core::services::logic::score_board::ScoreBoardService;
 use crate::game::core::services::placement::Placement;
 use crate::game::core::services::spin::Spin;
 use crate::game::mino::component::{
-    Controller, Ghost, Gravity, GravityInterval, LOCK_DOWN_LIMIT, LOCK_TIME, LockDown,
-    LockDownRule, RESETS_PER_STACK, Shift, ShiftKeys, ShiftMove, Side, SoftDrop, Srs,
+    Controller, Ghost, Gravity, GravityInterval, LOCK_DOWN_LIMIT, LockDown, LockDownRule,
+    RESETS_PER_STACK, Shift, ShiftKeys, ShiftMove, Side, SoftDrop, Srs,
 };
 use crate::game::shared::component::{Caption, Limit, Player, Price, Relic};
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
@@ -279,7 +279,7 @@ pub fn lock_system(
 }
 
 /// プレイヤーに、ミノの操作と固定のルールの値(`GravityInterval`、`LockDownRule`)の基準値を付ける。`Player` が追加されたときに動く。
-/// 基準値は古典ルール(ロックダウンなし)。壁蹴り(`Srs`)とゴースト(`Ghost`)の印は付けない(ないのが古典ルール)。重力の間隔は設定から読む。
+/// ロックダウンの基準値は、機会 1・猶予 0.5 秒(`LockDownRule::default`)。壁蹴り(`Srs`)とゴースト(`Ghost`)の印は付けない(ないのが古典ルール)。重力の間隔は設定から読む。
 pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: Res<BoardConfig>) {
     commands.entity(add.entity).insert((
         GravityInterval::new(config.gravity_seconds),
@@ -299,13 +299,13 @@ pub fn relic_define_system(mut commands: Commands) {
     ));
     commands.spawn((
         Relic,
-        LockDown::new(LOCK_TIME),
+        LockDown::new(RESETS_PER_STACK),
         Limit::new(LOCK_DOWN_LIMIT),
         Price::new(100),
         Caption::new(
             "ロックダウン",
             "LD",
-            "接地しても0.5秒は固定されない。重ねるごとに、やり直しが3回増える",
+            "接地後0.5秒の猶予は最初からある。やり直しが3回増える",
         ),
         Name::new("lock_down"),
     ));
@@ -320,25 +320,24 @@ pub fn relic_define_system(mut commands: Commands) {
 }
 
 /// 戦闘の開始時(`EnterSet::Build`)に、`Player` の子のロックダウン(`LockDown`)の数から、`LockDownRule` を作り直す。
-/// 0個なら古典ルール(機会 0・猶予 0)。n 個なら、機会は `1 + RESETS_PER_STACK * (n - 1)`、猶予は(どれも同じなので)どれか1つのもの。
+/// 機会は、基準(`LockDownRule::default`。機会 1・猶予 0.5 秒)に、子のロックダウンのやり直しの回数(`resets`)を足したもの。
 /// 定義(親を持たない)は数えない。
 pub fn lock_down_system(
     mut commands: Commands,
     player: Single<Entity, With<Player>>,
     sources: Query<(&ChildOf, &LockDown)>,
 ) {
-    let mut owned = sources
+    let base = LockDownRule::default();
+    let resets = sources
         .iter()
         .filter(|(child_of, _)| child_of.parent() == *player)
-        .map(|(_, lock_down)| lock_down.time());
-    let rule = owned.next().map_or_else(LockDownRule::default, |time| {
-        let extra = u32::try_from(owned.count()).unwrap_or(u32::MAX);
-        LockDownRule::new(
-            RESETS_PER_STACK.saturating_mul(extra).saturating_add(1),
-            time,
-        )
-    });
-    commands.entity(*player).insert(rule);
+        .fold(0u32, |sum, (_, lock_down)| {
+            sum.saturating_add(lock_down.resets())
+        });
+    commands.entity(*player).insert(LockDownRule::new(
+        base.count().saturating_add(resets),
+        base.time(),
+    ));
 }
 
 /// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に、操作の Entity(`Controller`)を作る。戦闘が終わると消える。

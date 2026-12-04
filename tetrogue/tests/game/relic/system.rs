@@ -74,10 +74,7 @@ fn レリックがなければ_ルールの値は古典ルール() {
     let mut app = battle_app(1);
     assert!(relics_of(&mut app).is_empty());
     assert_eq!(rules(&mut app), Rules::default());
-    assert_eq!(
-        Rules::default().lock_down,
-        LockDownRule::new(0, Duration::ZERO)
-    );
+    assert_eq!(Rules::default().lock_down, LockDownRule::new(1, ms(500)));
 }
 
 #[test]
@@ -124,7 +121,7 @@ fn レリックごとに_持ち主のルールの値が作られ_持たなけれ
     check(
         &[("lock_down", 1)],
         Rules {
-            lock_down: LockDownRule::new(1, ms(500)),
+            lock_down: LockDownRule::new(4, ms(500)),
             ..Rules::default()
         },
     );
@@ -158,7 +155,7 @@ fn 戦闘の開始を2回流しても_同じ結果になり_レリックを失�
             hold: true,
             ghost: true,
             colored: true,
-            lock_down: LockDownRule::new(4, ms(500)),
+            lock_down: LockDownRule::new(7, ms(500)),
             next: NextCount::new(2),
         }
     );
@@ -172,11 +169,11 @@ fn 戦闘の開始を2回流しても_同じ結果になり_レリックを失�
 }
 
 #[test]
-fn ロックダウンは0個から6個まで_いまの式と同じ機会と猶予になる() {
-    // 機会は `1 + 3 × (n − 1)`(0個は 0)。猶予は 0.5 秒(0個は 0)。
-    let expected = [(0, 0, 0), (1, 1, 500), (2, 4, 500), (3, 7, 500)]
+fn ロックダウンは0個から5個まで_基準に3回ずつ足した機会と猶予になる() {
+    // 機会は `1 + 3 × n`(0個でも機会 1)。猶予は 0.5 秒。
+    let expected = [(0, 1, 500), (1, 4, 500), (2, 7, 500), (3, 10, 500)]
         .into_iter()
-        .chain([(4, 10, 500), (5, 13, 500), (6, 16, 500)]);
+        .chain([(4, 13, 500), (5, 16, 500)]);
     for (stacks, count, time) in expected {
         let mut app = battle_app_with_relics(&[("lock_down", stacks)]);
         assert_eq!(
@@ -193,12 +190,12 @@ fn 出たミノにも_ロックダウンの値が効く() {
     assert_eq!(
         moving(&mut app).state(),
         MinoState::Move {
-            count: 4,
+            count: 7,
             timer: ms(500),
             lock_time: ms(500),
             last_rotation: None,
             lowest: 19,
-            count_max: 4,
+            count_max: 7,
         }
     );
 }
@@ -303,7 +300,7 @@ fn 定義の名前は重ならず_いまのセーブの7つの名前がすべて
 }
 
 #[test]
-fn 定義の上限は_ロックダウンが6_next_が6_ほかは1() {
+fn 定義の上限は_ロックダウンが5_next_が6_ほかは1() {
     let mut app = battle_app(1);
     let world = app.world_mut();
     let limits = world
@@ -340,14 +337,14 @@ fn 永続のレリックは_ランの最初の戦闘から効く() {
             hold: true,
             ghost: true,
             colored: true,
-            lock_down: LockDownRule::new(4, ms(500)),
+            lock_down: LockDownRule::new(7, ms(500)),
             next: NextCount::new(2),
         }
     );
     // 最初に出るミノのロックダウン、HOLD と NEXT の枠、待ち行列。
     assert!(matches!(
         moving(&mut app).state(),
-        MinoState::Move { count: 4, .. }
+        MinoState::Move { count: 7, .. }
     ));
     assert_eq!(count::<HoldPanel>(&mut app), 1);
     assert_eq!(count::<NextPanel>(&mut app), 1);
@@ -372,7 +369,7 @@ fn 永続のレリックの数は_上限で切られる() {
     assert_eq!(
         owned(&mut app),
         [
-            ("lock_down".to_string(), 6),
+            ("lock_down".to_string(), 5),
             ("next".to_string(), 6),
             ("srs".to_string(), 1),
         ]
@@ -446,10 +443,10 @@ fn 提示されるのは_取れるレリックのどれか() {
 
 #[test]
 fn 重ねられるレリックは_上限に達するまで候補に残る() {
-    let mut app = battle_app_with_relics(&all_but("lock_down", 5));
+    let mut app = battle_app_with_relics(&all_but("lock_down", 4));
     win(&mut app, 100);
     assert_eq!(offer_of(&mut app), "lock_down");
-    let mut app = battle_app_with_relics(&all_but("lock_down", 6));
+    let mut app = battle_app_with_relics(&all_but("lock_down", 5));
     win(&mut app, 100);
     assert_eq!(count::<Offer>(&mut app), 0);
 }
@@ -471,7 +468,7 @@ fn 取るを決めると_持ち物に増えて_次の階で効く() {
         let mut expected = Rules::default();
         match key {
             "srs" => expected.srs = true,
-            "lock_down" => expected.lock_down = LockDownRule::new(1, ms(500)),
+            "lock_down" => expected.lock_down = LockDownRule::new(4, ms(500)),
             "hold" => expected.hold = true,
             "next" => expected.next = NextCount::new(1),
             "seven_bag" => expected.seven_bag = true,
@@ -712,18 +709,24 @@ fn 取るを決めると_持ち物がちょうど1つ増え_次の階の戦闘�
 }
 
 #[test]
-fn ロックダウンのレリック1つ_やり直し0回では_接地中に動かすとすぐ固定される() {
-    let mut app = battle_app_with_relics(&[("lock_down", 1)]);
-    let state = moving(&mut app).state();
-    assert!(matches!(state, MinoState::Move { count: 1, .. }));
-    let grounded = grounded_t();
-    put(
-        &mut app,
-        Mino::new(MinoKind::T, grounded.index(), grounded.direction(), state),
-    );
-    // 入力なし: 接地しただけでは固定されない(古典ルールなら、ここで固定される)。
-    frame(&mut app, 16, &[], &[]);
-    assert!(locked(&mut app).is_empty());
-    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
-    assert_eq!(locked(&mut app).len(), 1);
+fn 基準のルールでは_接地中に動かすとすぐ固定され_レリックがあればやり直せる() {
+    // (持っているロックダウン、1回動かしたあとに固定されたミノの数)。
+    for (relics, stacks, locks) in [(&[][..], 0, 1), (&[("lock_down", 1)][..], 1, 0)] {
+        let mut app = battle_app_with_relics(relics);
+        let state = moving(&mut app).state();
+        assert!(
+            matches!(state, MinoState::Move { count, .. } if count == 1 + 3 * stacks),
+            "{stacks}"
+        );
+        let grounded = grounded_t();
+        put(
+            &mut app,
+            Mino::new(MinoKind::T, grounded.index(), grounded.direction(), state),
+        );
+        // 入力なし: 接地しただけでは固定されない。
+        frame(&mut app, 16, &[], &[]);
+        assert!(locked(&mut app).is_empty(), "{stacks}");
+        frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+        assert_eq!(locked(&mut app).len(), locks, "{stacks}");
+    }
 }
