@@ -88,3 +88,26 @@ fn ゲージは空から始まり_割合は_0_から_1_に丸められる() {
     assert_eq!(half.center_x(), -25.0);
     assert_eq!(gauge.with_fraction(1.0).center_x(), 0.0);
 }
+
+#[test]
+fn 枠は地の外側を囲む4辺を持つ() {
+    use tetrogue::game::shared::layout::FRAME_THICKNESS;
+    use tetrogue::game::shared::ui::component::Frame;
+    let frame = Frame::new(Vec2::new(100.0, 50.0));
+    let t = FRAME_THICKNESS;
+    assert_eq!(
+        frame.bars(),
+        [
+            (
+                Vec2::new(0.0, 25.0 + t / 2.0),
+                Vec2::new(100.0 + 2.0 * t, t)
+            ),
+            (
+                Vec2::new(0.0, -25.0 - t / 2.0),
+                Vec2::new(100.0 + 2.0 * t, t)
+            ),
+            (Vec2::new(-50.0 - t / 2.0, 0.0), Vec2::new(t, 50.0)),
+            (Vec2::new(50.0 + t / 2.0, 0.0), Vec2::new(t, 50.0)),
+        ]
+    );
+}

@@ -4,14 +4,14 @@ use bevy::prelude::Component;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scorer;
 
-/// HUD に出す数値の種類。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stat {
-    Score,
-    Level,
-    Lines,
-}
-
-/// 数値の文字(`Text2d`)。何の値かを持つ。値が変わったときだけ、文字を更新する。
+/// 得点の数字の文字(`Text2d`)。得点板が変わったとき、`score_system` が更新する。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct StatText(pub Stat);
+pub struct ScoreText;
+
+/// レベルの数字の文字(`Text2d`)。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LevelText;
+
+/// 消したライン数の数字の文字(`Text2d`)。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinesText;

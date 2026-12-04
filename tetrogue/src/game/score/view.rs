@@ -1,6 +1,6 @@
 //! 得点板の Entity(`Scorer`)の作成と、HUD の描画。左の領域の左下に、LEVEL と LINES、SCORE を置く。
 use crate::game::core::models::score_board::{ScoreBoard, ScoreTable};
-use crate::game::score::component::{Scorer, Stat, StatText};
+use crate::game::score::component::{LevelText, LinesText, ScoreText, Scorer};
 use crate::game::shared::component::Player;
 use crate::game::shared::layout::{DESIGN, Z_TEXT, text_font};
 use crate::game::shared::schedule::AppState;
@@ -43,36 +43,42 @@ pub fn scorer_setup_system(mut commands: Commands, table: Single<&ScoreTable, Wi
             DespawnOnExit(AppState::Battle),
         ))
         .with_children(|hud| {
-            hud.spawn((StatText(Stat::Score), text("0", SCORE_FONT, left, bottom)));
+            hud.spawn((ScoreText, text("0", SCORE_FONT, left, bottom)));
             hud.spawn(text("SCORE", FONT, left, bottom + SCORE_HEIGHT));
-            for (row, (label, stat, initial)) in
-                [("LINES", Stat::Lines, "0"), ("LEVEL", Stat::Level, "1")]
-                    .into_iter()
-                    .enumerate()
-            {
-                let y = bottom + SCORE_HEIGHT + LABEL_HEIGHT * (row + 1) as f32;
+            let value_x = left + STAT_LABEL_WIDTH + STAT_GAP;
+            let lines_y = bottom + SCORE_HEIGHT + LABEL_HEIGHT;
+            let level_y = lines_y + LABEL_HEIGHT;
+            for (label, y) in [("LINES", lines_y), ("LEVEL", level_y)] {
                 hud.spawn((text(label, STAT_FONT, left, y), TextColor(STAT_LABEL_COLOR)));
-                hud.spawn((
-                    StatText(stat),
-                    text(initial, STAT_FONT, left + STAT_LABEL_WIDTH + STAT_GAP, y),
-                ));
             }
+            hud.spawn((LinesText, text("0", STAT_FONT, value_x, lines_y)));
+            hud.spawn((LevelText, text("1", STAT_FONT, value_x, level_y)));
         });
 }
+
+/// 数字の文字(`T`)。ほかの2つ(`U`、`V`)とは別の Entity。
+type Digit<'w, 's, T, U, V> =
+    Single<'w, 's, &'static mut Text2d, (With<T>, Without<U>, Without<V>)>;
 
 /// 得点板が変わったとき、得点・レベル・消去ライン数の文字を更新する。文字が変わるときだけ書き込む。
 pub fn score_system(
     score_board: Single<&ScoreBoard, (With<Scorer>, Changed<ScoreBoard>)>,
-    mut texts: Query<(&StatText, &mut Text2d)>,
+    mut score: Digit<ScoreText, LevelText, LinesText>,
+    mut level: Digit<LevelText, ScoreText, LinesText>,
+    mut lines: Digit<LinesText, ScoreText, LevelText>,
 ) {
-    for (stat, mut text) in &mut texts {
-        let value = match stat.0 {
-            Stat::Score => score_board.score().to_string(),
-            Stat::Level => score_board.level().to_string(),
-            Stat::Lines => score_board.lines().to_string(),
-        };
-        if text.0 != value {
-            text.0 = value;
-        }
+    let (score_shown, level_shown, lines_shown) = (
+        score_board.score().to_string(),
+        score_board.level().to_string(),
+        score_board.lines().to_string(),
+    );
+    if score.0 != score_shown {
+        score.0 = score_shown;
+    }
+    if level.0 != level_shown {
+        level.0 = level_shown;
+    }
+    if lines.0 != lines_shown {
+        lines.0 = lines_shown;
     }
 }

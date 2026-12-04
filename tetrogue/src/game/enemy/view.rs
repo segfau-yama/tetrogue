@@ -6,11 +6,9 @@ use crate::game::enemy::component::{
 use crate::game::run::component::Run;
 use crate::game::shared::component::Player;
 use crate::game::shared::config::EnemyConfig;
-use crate::game::shared::layout::{
-    ENEMY_PANEL, FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL, Z_TEXT, frame_bars, text_font,
-};
+use crate::game::shared::layout::{ENEMY_PANEL, Z_GRID, Z_PANEL, Z_TEXT, text_font};
 use crate::game::shared::schedule::AppState;
-use crate::game::shared::ui::component::Gauge;
+use crate::game::shared::ui::component::{Frame, Gauge};
 use bevy::prelude::*;
 
 /// バーの大きさと、その地の色。
@@ -67,17 +65,11 @@ pub fn enemy_spawn_system(
             Health::new(stats.hp),
             AttackBar::new(stats.interval, stats.lines, stats.delay),
             Bounty::new(stats.gold),
-            Sprite::from_color(PANEL_COLOR, size),
+            Frame::new(size),
             Transform::from_translation(center.extend(Z_PANEL)),
             DespawnOnExit(AppState::Battle),
         ))
         .with_children(|panel| {
-            for (offset, bar) in frame_bars(size) {
-                panel.spawn((
-                    Sprite::from_color(FRAME_COLOR, bar),
-                    Transform::from_translation(offset.extend(Z_GRID - Z_PANEL)),
-                ));
-            }
             let gauge = |y: f32, color: Color| {
                 (
                     Gauge::new(BAR_SIZE),

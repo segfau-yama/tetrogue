@@ -100,23 +100,6 @@ pub fn left_panel(board: &BoardSize, height: f32) -> (Vec2, Vec2) {
     )
 }
 
-/// 外枠の4辺(中心、大きさ)。`size` の矩形の外側に、`FRAME_THICKNESS` の太さで囲む。
-pub fn frame_bars(size: Vec2) -> [(Vec2, Vec2); 4] {
-    let t = FRAME_THICKNESS;
-    [
-        (
-            Vec2::new(0.0, (size.y + t) / 2.0),
-            Vec2::new(size.x + 2.0 * t, t),
-        ),
-        (
-            Vec2::new(0.0, -(size.y + t) / 2.0),
-            Vec2::new(size.x + 2.0 * t, t),
-        ),
-        (Vec2::new(-(size.x + t) / 2.0, 0.0), Vec2::new(t, size.y)),
-        (Vec2::new((size.x + t) / 2.0, 0.0), Vec2::new(t, size.y)),
-    ]
-}
-
 /// world の座標(`center`、`size`)に置く、UI の `Node`。画面の中央を基準に、絶対位置で置く。
 pub fn ui_node(center: Vec2, size: Vec2) -> Node {
     Node {

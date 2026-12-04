@@ -85,3 +85,65 @@ fn ゲージの中身は_割合に合わせた幅になり_左端にそろう() 
     frame(&mut app, 16, &[], &[]);
     assert_eq!(read(&app), (size, 0.0));
 }
+
+#[test]
+fn 枠を付けると_地のスプライトと4辺の子ができる() {
+    use tetrogue::game::shared::layout::{FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL};
+    use tetrogue::game::shared::ui::component::Frame;
+    let mut app = title_app();
+    let size = Vec2::new(100.0, 50.0);
+    let panel = app
+        .world_mut()
+        .spawn((
+            Frame::new(size),
+            Transform::from_xyz(10.0, 20.0, Z_PANEL),
+            Visibility::Hidden,
+        ))
+        .id();
+    let world = app.world();
+    let entity = world.entity(panel);
+    let sprite = entity.get::<Sprite>().unwrap();
+    assert_eq!(
+        (sprite.color, sprite.custom_size),
+        (PANEL_COLOR, Some(size))
+    );
+    // 付ける側が決めた位置と表示は、そのまま。
+    assert_eq!(entity.get::<Transform>().unwrap().translation.x, 10.0);
+    assert_eq!(*entity.get::<Visibility>().unwrap(), Visibility::Hidden);
+    let children = entity.get::<Children>().unwrap();
+    assert_eq!(children.len(), 4);
+    for (child, (offset, bar)) in children.iter().zip(Frame::new(size).bars()) {
+        let child = world.entity(child);
+        let sprite = child.get::<Sprite>().unwrap();
+        assert_eq!((sprite.color, sprite.custom_size), (FRAME_COLOR, Some(bar)));
+        assert_eq!(
+            child.get::<Transform>().unwrap().translation,
+            offset.extend(Z_GRID - Z_PANEL)
+        );
+    }
+}
+
+#[test]
+fn 戦闘の枠は_盤面_hold_next_敵の領域の4つで_それぞれ4辺を持つ() {
+    use crate::fixtures::battle_app_with_relics;
+    use tetrogue::game::shared::config::RelicKind;
+    use tetrogue::game::shared::layout::FRAME_COLOR;
+    use tetrogue::game::shared::ui::component::Frame;
+    let mut app = battle_app_with_relics(&[(RelicKind::Hold, 1)]);
+    let world = app.world_mut();
+    let frames = world
+        .query::<(&Frame, &Children)>()
+        .iter(world)
+        .map(|(_, children)| {
+            children
+                .iter()
+                .filter(|&child| {
+                    world
+                        .get::<Sprite>(child)
+                        .is_some_and(|sprite| sprite.color == FRAME_COLOR)
+                })
+                .count()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(frames, vec![4; 4]);
+}

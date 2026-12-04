@@ -1,4 +1,4 @@
-use crate::game::shared::layout::{NORMAL_COLOR, text_font};
+use crate::game::shared::layout::{FRAME_THICKNESS, NORMAL_COLOR, text_font};
 use bevy::prelude::*;
 
 /// 全画面の UI の印。全画面・縦並び・中央の `Node` を必須にする(タイトル、獲得画面、ラン終了画面)。
@@ -132,5 +132,34 @@ impl Gauge {
     /// 満ちている部分の中心の x。ゲージの中心からの相対で、左端にそろえる。
     pub fn center_x(&self) -> f32 {
         (self.filled().x - self.size.x) / 2.0
+    }
+}
+
+/// 枠つきの地(パネル)。付けると、地のスプライト(`PANEL_COLOR`)と、外側を囲む4辺の枠(子。`FRAME_COLOR`)が付く(`frame_view_system`)。
+/// 位置(`Transform`)は、付ける側が決める。`size` は、枠の内側(地)の大きさ。
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    size: Vec2,
+}
+
+impl Frame {
+    pub fn new(size: Vec2) -> Self {
+        Self { size }
+    }
+
+    pub fn size(&self) -> Vec2 {
+        self.size
+    }
+
+    /// 外枠の4辺(中心、大きさ)。地の外側に、`FRAME_THICKNESS` の太さで囲む。中心は、地の中心からの相対。
+    pub fn bars(&self) -> [(Vec2, Vec2); 4] {
+        let t = FRAME_THICKNESS;
+        let Vec2 { x, y } = self.size;
+        [
+            (Vec2::new(0.0, (y + t) / 2.0), Vec2::new(x + 2.0 * t, t)),
+            (Vec2::new(0.0, -(y + t) / 2.0), Vec2::new(x + 2.0 * t, t)),
+            (Vec2::new(-(x + t) / 2.0, 0.0), Vec2::new(t, y)),
+            (Vec2::new((x + t) / 2.0, 0.0), Vec2::new(t, y)),
+        ]
     }
 }

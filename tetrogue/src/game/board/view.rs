@@ -1,4 +1,4 @@
-//! 盤面の Entity(`Field`)の作成と描画。盤面の地、マス目の線、外枠、見える行ぶんのセル、敗北の覆い。
+//! 盤面の Entity(`Field`)の作成と描画。盤面の地と外枠(`Frame`)、マス目の線、見える行ぶんのセル、敗北の覆い。
 //! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、盤面が変わったときだけ、セルの色を更新する。
 use crate::game::board::component::Display;
 use crate::game::board::component::{Cell, Colored, Defeated, DefeatedCover, Field, Textures};
@@ -6,10 +6,11 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{
-    BOARD_CENTER, CELL, FRAME_COLOR, PANEL_COLOR, Z_BLOCK, Z_COVER, Z_GRID, Z_PANEL, Z_TEXT,
-    board_size, cell_center, frame_bars, text_font,
+    BOARD_CENTER, CELL, Z_BLOCK, Z_COVER, Z_GRID, Z_PANEL, Z_TEXT, board_size, cell_center,
+    text_font,
 };
 use crate::game::shared::schedule::AppState;
+use crate::game::shared::ui::component::Frame;
 use bevy::prelude::*;
 
 /// マス目の線の太さと色。
@@ -19,7 +20,7 @@ pub const GRID_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);
 pub const SHADE_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 pub const DEFEATED_FONT: f32 = 48.0;
 
-/// 盤面の Entity(`Field`)を作る。`BoardSize` から作った `Board` と、見た目(地、マス目の線、外枠、見える行ぶんのセル、敗北の覆い)を、子に持つ。
+/// 盤面の Entity(`Field`)を作る。`BoardSize` から作った `Board` と、見た目(地と外枠(`Frame`)、マス目の線、見える行ぶんのセル、敗北の覆い)を、子に持つ。
 /// 戦闘の開始時(`EnterSet::Spawn`)に作り、戦闘が終わると、まとめて消える。敗北の覆いは、作った直後は非表示。
 pub fn field_setup_system(
     mut commands: Commands,
@@ -39,7 +40,7 @@ pub fn field_setup_system(
         ))
         .with_children(|parent| {
             parent.spawn((
-                Sprite::from_color(PANEL_COLOR, area),
+                Frame::new(area),
                 Transform::from_translation(BOARD_CENTER.extend(Z_PANEL)),
             ));
             for j in 1..size.width() {
@@ -54,12 +55,6 @@ pub fn field_setup_system(
                 parent.spawn((
                     Sprite::from_color(GRID_COLOR, Vec2::new(area.x, GRID_THICKNESS)),
                     Transform::from_xyz(BOARD_CENTER.x, y, Z_GRID),
-                ));
-            }
-            for (offset, bar) in frame_bars(area) {
-                parent.spawn((
-                    Sprite::from_color(FRAME_COLOR, bar),
-                    Transform::from_translation((BOARD_CENTER + offset).extend(Z_GRID)),
                 ));
             }
             // 見える行だけ。隠し行のセルは作らない。

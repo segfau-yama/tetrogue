@@ -91,13 +91,6 @@ fn 重なりの順は地_グリッド_固定ブロック_ゴースト_操作中�
 }
 
 #[test]
-fn 外枠は4辺() {
-    let bars = frame_bars(Vec2::new(100.0, 50.0));
-    assert_eq!(bars.len(), 4);
-    assert!(bars.iter().all(|(_, size)| size.x > 0.0 && size.y > 0.0));
-}
-
-#[test]
 fn ui_node_は画面の中央を基準にした絶対位置() {
     let node = ui_node(Vec2::new(-100.0, 50.0), Vec2::new(40.0, 20.0));
     assert_eq!(node.position_type, PositionType::Absolute);

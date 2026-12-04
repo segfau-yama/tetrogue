@@ -7,10 +7,11 @@ use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{
-    CELL, FONT, FRAME_COLOR, HEADER, HEADER_COLOR, HEADER_PADDING, MINI_CELL, PANEL_COLOR,
-    SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, Z_TEXT, frame_bars, left_panel, text_font,
+    CELL, FONT, HEADER, HEADER_COLOR, HEADER_PADDING, MINI_CELL, SIDE_PANEL, Z_BLOCK, Z_GRID,
+    Z_PANEL, Z_TEXT, left_panel, text_font,
 };
 use crate::game::shared::schedule::AppState;
+use crate::game::shared::ui::component::Frame;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
@@ -45,16 +46,10 @@ pub fn hold_setup_system(
         .spawn((
             HoldPanel,
             DespawnOnExit(AppState::Battle),
-            Sprite::from_color(PANEL_COLOR, size),
+            Frame::new(size),
             Transform::from_translation(center.extend(Z_PANEL)),
         ))
         .with_children(|panel| {
-            for (offset, bar) in frame_bars(size) {
-                panel.spawn((
-                    Sprite::from_color(FRAME_COLOR, bar),
-                    Transform::from_translation(offset.extend(Z_GRID - Z_PANEL)),
-                ));
-            }
             let header = Vec2::new(0.0, size.y / 2.0 - HEADER / 2.0);
             panel.spawn((
                 Sprite::from_color(HEADER_COLOR, Vec2::new(SIDE_PANEL, HEADER)),

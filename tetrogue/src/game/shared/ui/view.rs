@@ -1,6 +1,8 @@
-//! 共通の UI の部品の描画。メニューの項目(`Menu`)とゲージ(`Gauge`)。
-use crate::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR};
-use crate::game::shared::ui::component::{Gauge, Menu, MenuItem};
+//! 共通の UI の部品の描画。メニューの項目(`Menu`)、ゲージ(`Gauge`)、枠(`Frame`)。
+use crate::game::shared::layout::{
+    FRAME_COLOR, NORMAL_COLOR, PANEL_COLOR, SELECTED_COLOR, Z_GRID, Z_PANEL,
+};
+use crate::game::shared::ui::component::{Frame, Gauge, Menu, MenuItem};
 use bevy::prelude::*;
 
 /// 選択が変わったとき(作った直後を含む)、メニューの項目の文字と色を更新する。選んでいる項目は、「> 」と選択色。
@@ -37,4 +39,22 @@ pub fn gauge_view_system(mut gauges: Query<(&Gauge, &mut Sprite, &mut Transform)
         sprite.custom_size = Some(gauge.filled());
         transform.translation.x = gauge.center_x();
     }
+}
+
+/// `Frame` が付いたとき、地のスプライトと、4辺の枠(子)を付ける。枠は、地(`Z_PANEL`)より手前、`Z_GRID` に置く。
+pub fn frame_view_system(add: On<Add<Frame>>, frames: Query<&Frame>, mut commands: Commands) {
+    let Ok(frame) = frames.get(add.entity) else {
+        return;
+    };
+    commands
+        .entity(add.entity)
+        .insert(Sprite::from_color(PANEL_COLOR, frame.size()))
+        .with_children(|panel| {
+            for (offset, bar) in frame.bars() {
+                panel.spawn((
+                    Sprite::from_color(FRAME_COLOR, bar),
+                    Transform::from_translation(offset.extend(Z_GRID - Z_PANEL)),
+                ));
+            }
+        });
 }
