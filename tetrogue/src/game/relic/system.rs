@@ -1,64 +1,58 @@
-use crate::game::board::component::Colored;
-use crate::game::hold::component::Hold;
-use crate::game::mino::component::{Ghost, LockDownRule, Srs};
-use crate::game::next::component::{NextCount, SevenBag};
 use crate::game::relic::component::{Offer, Take};
-use crate::game::run::component::Relics;
-use crate::game::shared::component::Player;
-use crate::game::shared::config::{ControlConfig, RelicConfig, RelicKind};
+use crate::game::save::component::Profile;
+use crate::game::shared::component::{Instances, Limit, Player, Relic};
+use crate::game::shared::config::ControlConfig;
 use crate::game::shared::schedule::AppState;
+use crate::game::shared::system::Grant;
 use crate::game::shared::ui::component::{Menu, MenuItem};
+use bevy::ecs::relationship::RelationshipTarget;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 
-/// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Build`)に、持っているレリック(`Relics`)から、ルールの値をまるごと作り直して、プレイヤーに入れる。
-/// 能力の印(`Srs`・`SevenBag`・`Hold`・`Ghost`・`Colored`)は、持っていれば付け、持っていなければ外す(ないのが古典ルール)。値(`LockDownRule`・`NextCount`)は、毎回入れ直す。
-/// 付けと外しの両方を毎戦闘行うので、何度流しても、前の戦闘の値は残らない(ランの最初の戦闘から、永続のレリックが効く)。
-/// 書くのは、レリックが持ち主のルールの値だけ。点数表(`ScoreTable`)や盤面の閾値には触れない。
-pub fn relic_apply_system(
+/// `Player` ができたとき(`On<Add<Player>>`)、永続のレリック(`Profile`)を、`Player` に戻す。保存名ごとに、定義の `Name` が合うものへ、数だけ `Grant` を積む(上限は `Grant` が守る)。
+/// 保存名に合う定義がなければ、警告を出して飛ばす(セーブは書き換えない)。
+/// 定義は `Startup` で作られるので、`Startup` より前に `Player` を作ると戻らない。本来の流れ(`Player` は `OnEnter(Battle)` で作る)では起きない。
+pub fn restore_relics_system(
+    add: On<Add<Player>>,
     mut commands: Commands,
-    relics: Res<Relics>,
-    config: Res<RelicConfig>,
-    player: Single<Entity, With<Player>>,
+    profile: Res<Profile>,
+    definitions: Query<(Entity, &Name, &Limit), With<Relic>>,
 ) {
-    let owned = |kind| relics.count(kind) > 0;
-    let (count, time) = config.lock_down(relics.count(RelicKind::LockDown));
-    let mut player = commands.entity(*player);
-    set_flag(&mut player, owned(RelicKind::Srs), Srs);
-    set_flag(&mut player, owned(RelicKind::SevenBag), SevenBag);
-    set_flag(&mut player, owned(RelicKind::Hold), Hold);
-    set_flag(&mut player, owned(RelicKind::Ghost), Ghost);
-    set_flag(&mut player, owned(RelicKind::Color), Colored);
-    player.insert((
-        LockDownRule::new(count, time),
-        NextCount::new(relics.count(RelicKind::Next) as usize),
-    ));
-}
-
-/// 能力の印を、`on` なら付け、そうでなければ外す。
-fn set_flag<T: Component>(player: &mut EntityCommands, on: bool, flag: T) {
-    if on {
-        player.insert(flag);
-    } else {
-        player.remove::<T>();
+    for (key, &count) in profile.relics() {
+        let Some((definition, _, limit)) =
+            definitions.iter().find(|(_, name, _)| name.as_str() == key)
+        else {
+            warn!("セーブに、知らないレリックの名前がある。飛ばす: {key}");
+            continue;
+        };
+        for _ in 0..count.min(limit.get()) {
+            commands.entity(definition).queue(Grant::new(add.entity));
+        }
     }
 }
 
-/// 獲得画面(`OnEnter(Reward)`)で、取れるレリックから、ランダムに1つ選んで提示する(`Offer`)。選択の `Menu` と一緒に、画面の Entity に付ける。
+/// 獲得画面(`OnEnter(Reward)`)で、取れるレリックの定義(持っている数が `Limit` 未満)から、ランダムに1つ選んで提示する(`Offer`)。選択の `Menu` と一緒に、画面の Entity に付ける。
+/// 永続のレリックも、持っている数に入る。候補は `Name` の順に並べてから選ぶ(登録の順に左右されない)。
 /// 候補が空なら、提示を作らずに戦闘へ進む(`reward_setup_system` は、提示がなければ画面を作らない)。
 pub fn offer_system(
     mut commands: Commands,
-    relics: Res<Relics>,
-    config: Res<RelicConfig>,
+    definitions: Query<(Entity, &Name, &Limit, Option<&Instances>), With<Relic>>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    let candidates = relics.candidates(&config);
+    let mut candidates = definitions
+        .iter()
+        .filter(|(_, _, limit, instances)| {
+            instances.map_or(0, |instances| instances.len()) < limit.get() as usize
+        })
+        .map(|(entity, name, _, _)| (name.as_str(), entity))
+        .collect::<Vec<_>>();
+    candidates.sort();
     if candidates.is_empty() {
         next.set(AppState::Battle);
         return;
     }
-    let offer = candidates[rand::random_range(0..candidates.len())];
+    let (_, offer) = candidates[rand::random_range(0..candidates.len())];
     commands.spawn((
         Offer::new(offer),
         Menu::new(2),
@@ -66,14 +60,15 @@ pub fn offer_system(
     ));
 }
 
-/// 上下のキーで項目を選び、決定キーで実行する。上のキーが先に効く。
-/// 「取る」(`Take` の項目)は、提示されたレリックを `Relics` に足す。どちらも、戦闘(次の階)へ進む。
+/// 上下のキーで項目を選び、決定キーで、選んでいる項目を実行する。上のキーが先に効く。
+/// 「取る」(`Take` の項目)は、提示された定義に `Grant` を積む。どちらも、戦闘(次の階)へ進む。
 pub fn reward_system(
+    mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
     mut screen: Single<(&mut Menu, &Offer)>,
     takes: Query<&MenuItem, With<Take>>,
-    mut relics: ResMut<Relics>,
+    player: Single<Entity, With<Player>>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     let pressed = |codes: &[KeyCode]| keys.any_just_pressed(codes.iter().copied());
@@ -87,7 +82,9 @@ pub fn reward_system(
     }
     if pressed(&control.menu_confirm) {
         if takes.iter().any(|item| menu.selects(item)) {
-            *relics = relics.clone().add(offer.kind());
+            commands
+                .entity(offer.definition())
+                .queue(Grant::new(*player));
         }
         next.set(AppState::Battle);
     }

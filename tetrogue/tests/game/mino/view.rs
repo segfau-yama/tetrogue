@@ -11,7 +11,6 @@ use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::placement::Placement;
 use tetrogue::game::mino::component::{Ghost, GhostMino, Look};
 use tetrogue::game::shared::component::Player;
-use tetrogue::game::shared::config::RelicKind;
 use tetrogue::game::shared::layout::{Z_ACTIVE, Z_GHOST, cell_center};
 
 #[test]
@@ -125,7 +124,7 @@ fn ロックダウンのタイマーだけの変化では更新しない() {
 
 /// ゴーストを出すルールの、1階の戦闘中のアプリ。
 fn ghost_app() -> App {
-    battle_app_with_relics(&[(RelicKind::Ghost, 1)])
+    battle_app_with_relics(&[("ghost", 1)])
 }
 
 #[test]
@@ -168,9 +167,9 @@ fn ゴーストの表示は印の有無で切り替わる() {
 fn ゴーストの色は_色ありなら種類の色_色なしなら灰色() {
     for colored in [false, true] {
         let mut app = battle_app_with_relics(&if colored {
-            vec![(RelicKind::Ghost, 1), (RelicKind::Color, 1)]
+            vec![("ghost", 1), ("color", 1)]
         } else {
-            vec![(RelicKind::Ghost, 1)]
+            vec![("ghost", 1)]
         });
         put(&mut app, floating_t());
         frame(&mut app, 16, &[], &[]);
@@ -258,7 +257,7 @@ fn 色なしでは_操作中のミノのブロックも同じ灰色() {
 
 #[test]
 fn 色ありでは_ミノのブロックが種類の色() {
-    let mut app = battle_app_with_relics(&[(RelicKind::Color, 1)]);
+    let mut app = battle_app_with_relics(&[("color", 1)]);
     frame(&mut app, 16, &[], &[]);
     let world = app.world_mut();
     let minos = world

@@ -4,7 +4,7 @@ use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::services::hold::HoldSwap;
 use crate::game::hold::component::Hold;
 use crate::game::mino::component::{LockDownRule, Shift};
-use crate::game::shared::component::Player;
+use crate::game::shared::component::{Caption, Limit, Player, Relic};
 use crate::game::shared::config::{ControlConfig, HandlingConfig};
 use crate::game::shared::message::Locked;
 use bevy::input::ButtonInput;
@@ -57,4 +57,15 @@ pub fn unlock_system(mut locked: MessageReader<Locked>, mut minos: Query<&mut Mi
             mino.set_if_neq(new);
         }
     }
+}
+
+/// レリックの定義(Hold)を作る(`Startup`)。アプリの間ずっと残る。`Name` はセーブに残す名前なので、変えない。
+pub fn relic_define_system(mut commands: Commands) {
+    commands.spawn((
+        Relic,
+        Hold,
+        Limit::new(1),
+        Caption::new("Hold", "HOLD", "ミノを1つ取っておける"),
+        Name::new("hold"),
+    ));
 }

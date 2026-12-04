@@ -35,28 +35,21 @@ fn 知らない項目があっても読める() {
 }
 
 mod relics {
-    use std::collections::BTreeMap;
     use tetrogue::game::save::component::Profile;
-    use tetrogue::game::shared::config::RelicKind;
 
     #[test]
     fn 新しい保存データに永続のレリックはない() {
-        let profile = Profile::default();
-        assert!(
-            RelicKind::ALL
-                .iter()
-                .all(|&kind| profile.relic_count(kind) == 0)
-        );
+        assert!(Profile::default().relics().is_empty());
     }
 
     #[test]
-    fn 永続のレリックは_種類ごとの数を_snake_case_の名前で読み書きできる() {
+    fn 永続のレリックは_保存名ごとの数を読み書きできる() {
         let profile: Profile =
             toml::from_str("[relics]\nsrs = 1\nlock_down = 3\nseven_bag = 1").expect("読める");
-        assert_eq!(profile.relic_count(RelicKind::Srs), 1);
-        assert_eq!(profile.relic_count(RelicKind::LockDown), 3);
-        assert_eq!(profile.relic_count(RelicKind::SevenBag), 1);
-        assert_eq!(profile.relic_count(RelicKind::Hold), 0);
+        assert_eq!(profile.relics().get("srs"), Some(&1));
+        assert_eq!(profile.relics().get("lock_down"), Some(&3));
+        assert_eq!(profile.relics().get("seven_bag"), Some(&1));
+        assert_eq!(profile.relics().get("hold"), None);
         let written = toml::to_string(&profile).expect("書ける");
         let again: Profile = toml::from_str(&written).expect("読み直せる");
         assert_eq!(again, profile);
@@ -64,32 +57,25 @@ mod relics {
     }
 
     #[test]
-    fn すべての種類が保存名で往復できる() {
-        let all = RelicKind::ALL
-            .into_iter()
-            .map(|kind| (kind, 1))
-            .collect::<BTreeMap<_, u32>>();
-        let text = format!("[relics]\n{}", toml::to_string(&all).expect("書ける"));
-        let profile: Profile = toml::from_str(&text).expect("読める");
-        assert!(
-            RelicKind::ALL
-                .iter()
-                .all(|&kind| profile.relic_count(kind) == 1)
-        );
-    }
-
-    #[test]
     fn 永続のレリックの項目がない保存データは_空で読める() {
         let profile: Profile = toml::from_str("gold = 7").expect("読める");
-        assert!(
-            RelicKind::ALL
-                .iter()
-                .all(|&kind| profile.relic_count(kind) == 0)
-        );
+        assert!(profile.relics().is_empty());
     }
 
     #[test]
-    fn 知らない種類のレリックを含む保存データは読めない() {
-        assert!(toml::from_str::<Profile>("[relics]\nunknown_relic = 1").is_err());
+    fn 知らない名前のレリックを含む保存データも読め_書き出しても消えない() {
+        let profile: Profile =
+            toml::from_str("gold = 7\n[relics]\nunknown_relic = 2\nsrs = 1").expect("読める");
+        assert_eq!(profile.gold(), 7);
+        assert_eq!(profile.relics().get("unknown_relic"), Some(&2));
+        let again: Profile =
+            toml::from_str(&toml::to_string(&profile).expect("書ける")).expect("読み直せる");
+        assert_eq!(again.relics().get("unknown_relic"), Some(&2));
+        assert_eq!(again.relics().get("srs"), Some(&1));
+    }
+
+    #[test]
+    fn 数でない値のレリックは読めない() {
+        assert!(toml::from_str::<Profile>("[relics]\nsrs = \"many\"").is_err());
     }
 }

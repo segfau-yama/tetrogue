@@ -1,6 +1,6 @@
 use bevy::prelude::Component;
 
-/// ホールドできる、能力の印。`Player` にあるときだけ有効で、戦闘の開始時にあれば、HOLD の枠を作る(戦闘中は変えない)。
+/// ホールドできる、能力の印(レリックの効果。定義と持っている1つにも付く)。`Player` にあるときだけ有効で、戦闘の開始時にあれば、HOLD の枠を作る(戦闘中は変えない)。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Hold;
 

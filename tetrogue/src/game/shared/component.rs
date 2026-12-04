@@ -39,3 +39,71 @@ impl BoardSize {
         self.hidden_rows
     }
 }
+
+/// レリックの印。レリックの定義(アプリの間ずっと残る)と、持っている1つ(`Player` の子。ラン中だけ残る)のどちらにも付く。
+/// 定義は、`Limit` と `Caption` を持つ(`(With<Relic>, With<Limit>)` で選ぶ)。持っている1つは、定義の複製から、定義だけの部品を除いたもの。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Relic;
+
+/// レリックを持てる数の上限(定義の部品)。永続のレリックと、ラン中に取ったものの合計にかかる。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit(u32);
+
+impl Limit {
+    pub fn new(limit: u32) -> Self {
+        Self(limit)
+    }
+
+    pub fn get(&self) -> u32 {
+        self.0
+    }
+}
+
+/// レリックの表示用の文字(定義の部品)。名前、帯に出す略号、説明。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Caption {
+    name: &'static str,
+    short: &'static str,
+    text: &'static str,
+}
+
+impl Caption {
+    pub fn new(name: &'static str, short: &'static str, text: &'static str) -> Self {
+        Self { name, short, text }
+    }
+
+    /// 獲得画面に出す名前。
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// 上端の帯の下に出す略号。
+    pub fn short(&self) -> &'static str {
+        self.short
+    }
+
+    /// 獲得画面に出す説明。
+    pub fn text(&self) -> &'static str {
+        self.text
+    }
+}
+
+/// 持っているレリックの1つが、どの定義の複製かを表す(Bevy の関係)。定義の側には、`Instances` が自動で付く。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[relationship(relationship_target = Instances)]
+pub struct InstanceOf(Entity);
+
+impl InstanceOf {
+    pub fn new(definition: Entity) -> Self {
+        Self(definition)
+    }
+
+    pub fn definition(&self) -> Entity {
+        self.0
+    }
+}
+
+/// 定義から複製した、持っているレリックの一覧(定義の側。Bevy が `InstanceOf` から保つ)。持っている数は `len`。空になると Bevy が外すので、`Option` で読む(ないなら 0 個)。
+#[derive(Component, Debug, PartialEq, Eq)]
+#[relationship_target(relationship = InstanceOf)]
+pub struct Instances(Vec<Entity>);

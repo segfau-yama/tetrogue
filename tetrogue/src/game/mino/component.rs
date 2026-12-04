@@ -120,11 +120,37 @@ impl LockDownRule {
     }
 }
 
-/// 回転を SRS(壁蹴りあり。`SrsRotation`)にする、能力の印。`Player` にあるときだけ有効で、ないときは壁蹴りなし(`NormalRotation`)。
+/// ロックダウンのレリックを重ねられる上限。
+pub const LOCK_DOWN_LIMIT: u32 = 6;
+/// ロックダウンの猶予。
+pub const LOCK_TIME: Duration = Duration::from_millis(500);
+/// ロックダウンを1つ重ねるごとに増える、やり直しの回数。固定までの機会の数は `1 + RESETS_PER_STACK * (重ねた数 - 1)`
+/// (1つ目はやり直し0回、2つ目から3回ずつ。6つ目で15回やり直せて、16回目で固定される)。
+pub const RESETS_PER_STACK: u32 = 3;
+
+/// ロックダウンのレリックの効果(1つ分)。接地後の猶予 `time` を持つ。
+/// `Player` の子にいくつあるかを、`lock_down_system` が数えて、`Player` の `LockDownRule` にする。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LockDown {
+    time: Duration,
+}
+
+impl LockDown {
+    pub fn new(time: Duration) -> Self {
+        Self { time }
+    }
+
+    /// 接地してから固定するまでの猶予。
+    pub fn time(&self) -> Duration {
+        self.time
+    }
+}
+
+/// 回転を SRS(壁蹴りあり。`SrsRotation`)にする、能力の印(レリックの効果。定義と持っている1つにも付く)。`Player` にあるときだけ有効で、ないときは壁蹴りなし(`NormalRotation`)。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Srs;
 
-/// ゴースト(着地位置の影)を出す、能力の印。`Player` にあるときだけ出す。
+/// ゴースト(着地位置の影)を出す、能力の印(レリックの効果。定義と持っている1つにも付く)。`Player` にあるときだけ出す。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Ghost;
 

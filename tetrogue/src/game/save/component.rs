@@ -1,4 +1,3 @@
-use crate::game::shared::config::RelicKind;
 use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -8,7 +7,8 @@ pub const VERSION: u32 = 1;
 
 /// プレイヤーの保存データ(`save.toml` の中身)。ランをまたいで残る。負けてもゴールドは残る。
 /// フィールドは private。変更は、新しい値を返す `earn`・`reach` で行う。項目が足りないセーブは、足りない項目を既定値で補って読む。
-/// `relics`(永続のレリックの種類ごとの数)の種類を消す・改名するときは、`VERSION` を上げて `migrated` で移行する(`RelicKind` の注意を参照)。
+/// `relics` は、レリックの保存名(定義の `Name`)ごとの数。名前を確かめずにそのまま持つので、いまの定義にない名前も、読み書きで消えない(`restore_relics_system` が警告を出して飛ばす)。
+/// 保存名を改名するときは、`VERSION` を上げて `migrated` で移行する。
 #[derive(Resource, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
@@ -17,8 +17,8 @@ pub struct Profile {
     gold: u64,
     /// これまでに到達した最高の階。
     best_floor: u32,
-    /// 永続のレリックの、種類ごとの数(重ねられる)。ショップ(段階5d)が増やす。段階5b-2では読むだけ。toml では最後に置く(表は値のあとに出す)。
-    relics: BTreeMap<RelicKind, u32>,
+    /// 永続のレリックの、保存名ごとの数(重ねられる)。ショップ(段階5d)が増やす。段階5b-3では読むだけ。toml では最後に置く(表は値のあとに出す)。
+    relics: BTreeMap<String, u32>,
 }
 
 impl Default for Profile {
@@ -45,9 +45,9 @@ impl Profile {
         self.best_floor
     }
 
-    /// 永続の `kind` のレリックの数。持っていなければ 0。
-    pub fn relic_count(&self, kind: RelicKind) -> u32 {
-        self.relics.get(&kind).copied().unwrap_or(0)
+    /// 永続のレリックの、保存名ごとの数。知らない名前も含む。
+    pub fn relics(&self) -> &BTreeMap<String, u32> {
+        &self.relics
     }
 
     /// 版を今の版(`VERSION`)にそろえる。セーブを読めたとき、`load` が毎回呼ぶ(版がそろっていても。移行の場所はそこだけ)。

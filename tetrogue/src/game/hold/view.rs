@@ -35,13 +35,9 @@ fn slot(board: &BoardSize) -> Vec2 {
 /// `Hold` がないときは作らない。
 pub fn hold_setup_system(
     mut commands: Commands,
-    player: Single<(&BoardSize, Has<Hold>), With<Player>>,
+    board: Single<&BoardSize, (With<Player>, With<Hold>)>,
 ) {
-    let (board, hold) = *player;
-    if !hold {
-        return;
-    }
-    let (center, size) = panel(board);
+    let (center, size) = panel(&board);
     commands
         .spawn((
             HoldPanel,

@@ -1,4 +1,4 @@
-use crate::fixtures::{app, frame, set_next_visible};
+use crate::fixtures::{app, frame, set_next_count};
 use bevy::prelude::*;
 use tetrogue::game::core::models::mino::{Mino, MinoState};
 use tetrogue::game::next::component::NextPanel;
@@ -41,7 +41,7 @@ fn 古典ルールでは_next_の枠もミノも見えない() {
 #[test]
 fn 表示数を増やすと枠と手前の_next_が見える() {
     let mut app = app();
-    set_next_visible(&mut app, 3);
+    set_next_count(&mut app, 3);
     frame(&mut app, 16, &[], &[]);
     assert!(panels(&mut app).iter().all(|v| *v == Visibility::Inherited));
     let nexts = nexts(&mut app);
@@ -62,9 +62,9 @@ fn 表示数を増やすと枠と手前の_next_が見える() {
 #[test]
 fn 表示数を戻すとまた見えなくなる() {
     let mut app = app();
-    set_next_visible(&mut app, 5);
+    set_next_count(&mut app, 5);
     frame(&mut app, 16, &[], &[]);
-    set_next_visible(&mut app, 0);
+    set_next_count(&mut app, 0);
     frame(&mut app, 16, &[], &[]);
     assert!(panels(&mut app).iter().all(|v| *v == Visibility::Hidden));
     assert!(nexts(&mut app).iter().all(|(_, shown)| !shown));
@@ -73,7 +73,7 @@ fn 表示数を戻すとまた見えなくなる() {
 #[test]
 fn next_のミノは小さく並ぶ() {
     let mut app = app();
-    set_next_visible(&mut app, 3);
+    set_next_count(&mut app, 3);
     frame(&mut app, 16, &[], &[]);
     let world = app.world_mut();
     let mut placed = world

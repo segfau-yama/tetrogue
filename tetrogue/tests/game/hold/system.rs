@@ -10,11 +10,12 @@ use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::hold::component::{Hold, HoldPanel};
 use tetrogue::game::mino::component::GravityInterval;
-use tetrogue::game::shared::config::{HandlingConfig, RelicKind};
+use tetrogue::game::shared::component::Player;
+use tetrogue::game::shared::config::HandlingConfig;
 
 /// ホールドできるルールの、1階の戦闘中のアプリ。
 pub fn hold_app() -> App {
-    battle_app_with_relics(&[(RelicKind::Hold, 1)])
+    battle_app_with_relics(&[("hold", 1)])
 }
 
 #[test]
@@ -31,11 +32,17 @@ fn ホールドできないルールでは_キーを押しても何も起きな�
 fn ホールドの印がなければ_枠もない_印があれば_枠が作られる() {
     let mut app = app();
     let world = app.world_mut();
-    assert_eq!(world.query::<&Hold>().iter(world).count(), 0);
+    let on_player = |world: &mut World| {
+        world
+            .query_filtered::<(), (With<Player>, With<Hold>)>()
+            .iter(world)
+            .count()
+    };
+    assert_eq!(on_player(world), 0);
     assert_eq!(world.query::<&HoldPanel>().iter(world).count(), 0);
     let mut app = hold_app();
     let world = app.world_mut();
-    assert_eq!(world.query::<&Hold>().iter(world).count(), 1);
+    assert_eq!(on_player(world), 1);
     assert_eq!(world.query::<&HoldPanel>().iter(world).count(), 1);
 }
 
@@ -102,7 +109,7 @@ fn 固定するとロックが解除され_入れ替えられる() {
 #[test]
 fn ホールドから出たミノにも_ロックダウンの値が効く() {
     // ロックダウンを2つ重ねた値(機会 4 回、猶予 500ms)。
-    let mut app = battle_app_with_relics(&[(RelicKind::Hold, 1), (RelicKind::LockDown, 2)]);
+    let mut app = battle_app_with_relics(&[("hold", 1), ("lock_down", 2)]);
     tap(&mut app, KeyCode::KeyC);
     tap(&mut app, KeyCode::Space);
     tap(&mut app, KeyCode::KeyC);
@@ -233,12 +240,9 @@ fn ホールドの直後の_dcd_は_そのフレームの時間で削られな�
 #[test]
 fn 初回のホールドでも入れ替えでも_出たミノは同じ扱いで_そのフレームの重力を受けない() {
     // ロックダウンを2つ重ねた値(機会 4 回、猶予 500ms)。
-    let mut app = battle_app_with(
-        &[(RelicKind::Hold, 1), (RelicKind::LockDown, 2)],
-        |player| {
-            player.insert(GravityInterval::new(0.05));
-        },
-    );
+    let mut app = battle_app_with(&[("hold", 1), ("lock_down", 2)], |player| {
+        player.insert(GravityInterval::new(0.05));
+    });
     let board = board_of(&mut app);
     let expected = |mino: Mino| {
         assert_eq!(mino.index(), mino.kind().spawn_index(&board));

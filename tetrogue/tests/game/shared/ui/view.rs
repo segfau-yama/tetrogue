@@ -126,10 +126,9 @@ fn 枠を付けると_地のスプライトと4辺の子ができる() {
 #[test]
 fn 戦闘の枠は_盤面_hold_next_敵の領域の4つで_それぞれ4辺を持つ() {
     use crate::fixtures::battle_app_with_relics;
-    use tetrogue::game::shared::config::RelicKind;
     use tetrogue::game::shared::layout::FRAME_COLOR;
     use tetrogue::game::shared::ui::component::Frame;
-    let mut app = battle_app_with_relics(&[(RelicKind::Hold, 1)]);
+    let mut app = battle_app_with_relics(&[("hold", 1)]);
     let world = app.world_mut();
     let frames = world
         .query::<(&Frame, &Children)>()

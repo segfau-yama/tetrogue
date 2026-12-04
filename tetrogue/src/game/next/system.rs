@@ -2,8 +2,8 @@ use crate::game::board::component::{Defeated, Field};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::mino::component::LockDownRule;
-use crate::game::next::component::NextCount;
-use crate::game::shared::component::Player;
+use crate::game::next::component::{NEXT_LIMIT, Next, NextCount, SevenBag};
+use crate::game::shared::component::{Caption, Limit, Player, Relic};
 use crate::game::shared::schedule::AppState;
 use bevy::ecs::query::QueryFilter;
 use bevy::prelude::*;
@@ -49,4 +49,39 @@ pub fn spawn_system<S: SpawnService<Minos = Vec<Mino>, Board = Board>, Rule: Que
 /// 順番の規則(`SevenBag`)の印は付けない(ないのが古典ルールの完全ランダム)。
 pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands) {
     commands.entity(add.entity).insert(NextCount::default());
+}
+
+/// レリックの定義(Next の表示、7種1巡)を作る(`Startup`)。アプリの間ずっと残る。`Name` はセーブに残す名前なので、変えない。
+pub fn relic_define_system(mut commands: Commands) {
+    commands.spawn((
+        Relic,
+        Next,
+        Limit::new(NEXT_LIMIT),
+        Caption::new(
+            "Next 表示",
+            "NEXT",
+            "次に出るミノが見える。重ねるごとに1つ増える",
+        ),
+        Name::new("next"),
+    ));
+    commands.spawn((
+        Relic,
+        SevenBag,
+        Limit::new(1),
+        Caption::new("7種1巡", "7BAG", "ミノが7種ずつ1巡して出る"),
+        Name::new("seven_bag"),
+    ));
+}
+
+/// 戦闘の開始時(`EnterSet::Build`)に、`Player` の子の Next の表示(`Next`)の数から、`NextCount` を作り直す。0個なら 0(表示しない)。定義(親を持たない)は数えない。
+pub fn next_count_system(
+    mut commands: Commands,
+    player: Single<Entity, With<Player>>,
+    sources: Query<&ChildOf, With<Next>>,
+) {
+    let stacks = sources
+        .iter()
+        .filter(|child_of| child_of.parent() == *player)
+        .count();
+    commands.entity(*player).insert(NextCount::new(stacks));
 }

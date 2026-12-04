@@ -1,9 +1,9 @@
-use crate::game::board::component::{DefeatCause, Defeated};
+use crate::game::board::component::{Colored, DefeatCause, Defeated};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::models::score_board::ScoreTable;
 use crate::game::core::services::game_over::GameOver;
-use crate::game::shared::component::{BoardSize, Player};
+use crate::game::shared::component::{BoardSize, Caption, Limit, Player, Relic};
 use crate::game::shared::config::BoardConfig;
 use bevy::prelude::*;
 use tetris_core::services::game_over::GameOverService;
@@ -32,4 +32,15 @@ pub fn defeat_system(
             .entity(entity)
             .insert(Defeated::new(DefeatCause::BlockOut));
     }
+}
+
+/// レリックの定義(ミノの色)を作る(`Startup`)。アプリの間ずっと残る。`Name` はセーブに残す名前なので、変えない。
+pub fn relic_define_system(mut commands: Commands) {
+    commands.spawn((
+        Relic,
+        Colored,
+        Limit::new(1),
+        Caption::new("ミノの色", "COLOR", "ミノが種類ごとの色になる"),
+        Name::new("color"),
+    ));
 }

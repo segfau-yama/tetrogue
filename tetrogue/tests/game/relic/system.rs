@@ -1,11 +1,12 @@
 use crate::fixtures::{
-    all_but, battle_app, battle_app_with, battle_app_with_relics, block_spawn, count, enemy_of,
-    frame, go, grounded_t, kill_enemy, locked, moving, next_count, offer_of, player,
-    profile_with_relics, put, relics_of, run_of, set_offer, state_of, tap, title_app, win,
-    win_and_skip, win_and_take,
+    LIMITS, TempDir, all_but, battle_app, battle_app_with, battle_app_with_relics, block_spawn,
+    count, definition, drop_relics, enemy_of, frame, go, grant_all, grounded_t, kill_enemy, locked,
+    moving, next_count, offer_of, player, profile_with_relics, put, relics_of, run_of, set_offer,
+    state_of, tap, title_app, title_app_with, win, win_and_skip, win_and_take,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
+use std::collections::BTreeSet;
 use std::time::Duration;
 use tetrogue::game::board::component::Colored;
 use tetrogue::game::core::models::mino::{Mino, MinoKind, MinoState};
@@ -13,11 +14,10 @@ use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::hold::component::{Hold, HoldPanel};
 use tetrogue::game::mino::component::{Ghost, LockDownRule, Srs};
 use tetrogue::game::next::component::{NextCount, NextPanel, SevenBag};
-use tetrogue::game::relic::component::Offer;
-use tetrogue::game::relic::system::relic_apply_system;
-use tetrogue::game::run::component::Relics;
-use tetrogue::game::shared::component::{BoardSize, Player};
-use tetrogue::game::shared::config::{RelicConfig, RelicKind};
+use tetrogue::game::relic::component::{Offer, Skip, Take};
+use tetrogue::game::save::component::Profile;
+use tetrogue::game::save::store::SaveStore;
+use tetrogue::game::shared::component::{BoardSize, InstanceOf, Limit, Player, Relic};
 use tetrogue::game::shared::schedule::AppState;
 use tetrogue::game::shared::ui::component::{Menu, MenuItem};
 
@@ -62,11 +62,16 @@ fn ms(value: u64) -> Duration {
     Duration::from_millis(value)
 }
 
+/// 持っているレリックの一覧(保存名、数)。
+fn owned(app: &mut App) -> Vec<(String, u32)> {
+    relics_of(app).into_iter().collect()
+}
+
 #[test]
 fn レリックがなければ_ルールの値は古典ルール() {
-    // `battle_app` は、タイトルから戦闘に入り、`Relics` が空のまま `relic_apply_system` が動いた結果。
+    // `battle_app` は、タイトルから戦闘に入り、レリックを持たないまま、`Build` が動いた結果。
     let mut app = battle_app(1);
-    assert_eq!(relics_of(&app), Relics::default());
+    assert!(relics_of(&mut app).is_empty());
     assert_eq!(rules(&mut app), Rules::default());
     assert_eq!(
         Rules::default().lock_down,
@@ -76,54 +81,54 @@ fn レリックがなければ_ルールの値は古典ルール() {
 
 #[test]
 fn レリックごとに_持ち主のルールの値が作られ_持たなければ古典ルール() {
-    let check = |relics: &[(RelicKind, u32)], expected: Rules| {
+    let check = |relics: &[(&str, u32)], expected: Rules| {
         let mut app = battle_app_with_relics(relics);
         assert_eq!(rules(&mut app), expected, "{relics:?}");
     };
     check(
-        &[(RelicKind::Srs, 1)],
+        &[("srs", 1)],
         Rules {
             srs: true,
             ..Rules::default()
         },
     );
     check(
-        &[(RelicKind::SevenBag, 1)],
+        &[("seven_bag", 1)],
         Rules {
             seven_bag: true,
             ..Rules::default()
         },
     );
     check(
-        &[(RelicKind::Hold, 1)],
+        &[("hold", 1)],
         Rules {
             hold: true,
             ..Rules::default()
         },
     );
     check(
-        &[(RelicKind::Ghost, 1)],
+        &[("ghost", 1)],
         Rules {
             ghost: true,
             ..Rules::default()
         },
     );
     check(
-        &[(RelicKind::Color, 1)],
+        &[("color", 1)],
         Rules {
             colored: true,
             ..Rules::default()
         },
     );
     check(
-        &[(RelicKind::LockDown, 1)],
+        &[("lock_down", 1)],
         Rules {
             lock_down: LockDownRule::new(1, ms(500)),
             ..Rules::default()
         },
     );
     check(
-        &[(RelicKind::Next, 3)],
+        &[("next", 3)],
         Rules {
             next: NextCount::new(3),
             ..Rules::default()
@@ -134,13 +139,13 @@ fn レリックごとに_持ち主のルールの値が作られ_持たなけれ
 #[test]
 fn 戦闘の開始を2回流しても_同じ結果になり_レリックを失えば印は外れる() {
     let all = [
-        (RelicKind::Srs, 1),
-        (RelicKind::SevenBag, 1),
-        (RelicKind::Hold, 1),
-        (RelicKind::Ghost, 1),
-        (RelicKind::Color, 1),
-        (RelicKind::LockDown, 2),
-        (RelicKind::Next, 2),
+        ("srs", 1),
+        ("seven_bag", 1),
+        ("hold", 1),
+        ("ghost", 1),
+        ("color", 1),
+        ("lock_down", 2),
+        ("next", 2),
     ];
     let mut app = battle_app_with_relics(&all);
     let first = rules(&mut app);
@@ -156,36 +161,34 @@ fn 戦闘の開始を2回流しても_同じ結果になり_レリックを失�
             next: NextCount::new(2),
         }
     );
-    // `Build` をもう1回流す。
-    app.world_mut()
-        .run_system_cached(relic_apply_system)
-        .unwrap();
+    // `Build` をもう1回流す(同じ State への遷移でも、`OnEnter` は走る)。
+    go(&mut app, AppState::Battle);
     assert_eq!(rules(&mut app), first);
     // レリックを失ったあとに流すと、印は外れ、値は基準に戻る。
-    *app.world_mut().resource_mut::<Relics>() = Relics::default();
-    app.world_mut()
-        .run_system_cached(relic_apply_system)
-        .unwrap();
+    drop_relics(&mut app);
+    go(&mut app, AppState::Battle);
     assert_eq!(rules(&mut app), Rules::default());
 }
 
 #[test]
-fn ロックダウンは重ねるごとに_機会が_4_7_と増え_6つで16になる() {
-    for (stacks, count) in [(1, 1), (2, 4), (3, 7), (6, 16)] {
-        let mut app = battle_app_with_relics(&[(RelicKind::LockDown, stacks)]);
+fn ロックダウンは0個から6個まで_いまの式と同じ機会と猶予になる() {
+    // 機会は `1 + 3 × (n − 1)`(0個は 0)。猶予は 0.5 秒(0個は 0)。
+    let expected = [(0, 0, 0), (1, 1, 500), (2, 4, 500), (3, 7, 500)]
+        .into_iter()
+        .chain([(4, 10, 500), (5, 13, 500), (6, 16, 500)]);
+    for (stacks, count, time) in expected {
+        let mut app = battle_app_with_relics(&[("lock_down", stacks)]);
         assert_eq!(
             rules(&mut app).lock_down,
-            LockDownRule::new(count, ms(500)),
+            LockDownRule::new(count, ms(time)),
             "{stacks}"
         );
-        let (count, time) = RelicConfig::load().lock_down(stacks);
-        assert_eq!(rules(&mut app).lock_down, LockDownRule::new(count, time));
     }
 }
 
 #[test]
 fn 出たミノにも_ロックダウンの値が効く() {
-    let mut app = battle_app_with_relics(&[(RelicKind::LockDown, 2)]);
+    let mut app = battle_app_with_relics(&[("lock_down", 2)]);
     assert_eq!(
         moving(&mut app).state(),
         MinoState::Move {
@@ -209,7 +212,7 @@ fn 点数表と盤面の大きさは_レリックでは変わらない() {
         80,
         200,
     );
-    let all = all_but(RelicKind::Srs, 1);
+    let all = all_but("srs", 1);
     let mut app = battle_app_with(&all, |player| {
         player.insert(table);
     });
@@ -224,15 +227,106 @@ fn 点数表と盤面の大きさは_レリックでは変わらない() {
 }
 
 #[test]
+fn 定義は_効果として数えられない() {
+    let mut app = battle_app(1);
+    // 定義は、効果の部品を持つが、`Player` の子ではないので、ルールには効かない。
+    assert_eq!(count::<Relic>(&mut app), 7);
+    for kind in [
+        count::<Srs>(&mut app),
+        count::<Hold>(&mut app),
+        count::<Ghost>(&mut app),
+        count::<Colored>(&mut app),
+        count::<SevenBag>(&mut app),
+    ] {
+        assert_eq!(kind, 1);
+    }
+    assert_eq!(rules(&mut app), Rules::default());
+    assert_eq!(count::<InstanceOf>(&mut app), 0);
+    // 1つ持つと、持っている1つが増える(定義は数が変わらない)。`Player` の印は、Build のあとに付く。
+    grant_all(&mut app, &[("srs", 1)]);
+    assert_eq!(count::<Relic>(&mut app), 8);
+    go(&mut app, AppState::Battle);
+    assert_eq!(count::<Srs>(&mut app), 3);
+    assert!(rules(&mut app).srs);
+}
+
+#[test]
+fn grant_は上限を超えず_続けて積んでも正しく数える() {
+    let mut app = battle_app(1);
+    grant_all(
+        &mut app,
+        &[("srs", 3), ("next", 10), ("lock_down", 2), ("lock_down", 3)],
+    );
+    assert_eq!(
+        owned(&mut app),
+        [
+            ("lock_down".to_string(), 5),
+            ("next".to_string(), 6),
+            ("srs".to_string(), 1),
+        ]
+    );
+    // 持っている1つは、定義の複製から定義だけの部品を除いたもので、`Player` の子。
+    let world = app.world_mut();
+    let player = world
+        .query_filtered::<Entity, With<Player>>()
+        .single(world)
+        .unwrap();
+    let instances = world
+        .query_filtered::<(&ChildOf, Has<Limit>, Has<Name>, Has<Relic>), With<InstanceOf>>()
+        .iter(world)
+        .map(|(child_of, limit, name, relic)| (child_of.parent() == player, limit, name, relic))
+        .collect::<Vec<_>>();
+    assert_eq!(instances.len(), 12);
+    assert!(
+        instances
+            .iter()
+            .all(|&info| info == (true, false, false, true))
+    );
+}
+
+#[test]
+fn 定義の名前は重ならず_いまのセーブの7つの名前がすべて定義にある() {
+    let mut app = battle_app(1);
+    let world = app.world_mut();
+    let names = world
+        .query_filtered::<&Name, (With<Relic>, With<Limit>)>()
+        .iter(world)
+        .map(|name| name.as_str().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(names.len(), 7);
+    assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), 7);
+    for (key, _) in LIMITS {
+        assert!(names.iter().any(|name| name == key), "{key}");
+        definition(&mut app, key);
+    }
+}
+
+#[test]
+fn 定義の上限は_ロックダウンが6_next_が6_ほかは1() {
+    let mut app = battle_app(1);
+    let world = app.world_mut();
+    let limits = world
+        .query_filtered::<(&Name, &Limit), With<Relic>>()
+        .iter(world)
+        .map(|(name, limit)| (name.as_str().to_string(), limit.get()))
+        .collect::<BTreeSet<_>>();
+    let expected = LIMITS
+        .into_iter()
+        .map(|(name, limit)| (name.to_string(), limit))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(limits, expected);
+}
+
+#[test]
 fn 永続のレリックは_ランの最初の戦闘から効く() {
     let permanent = [
-        (RelicKind::Srs, 1),
-        (RelicKind::LockDown, 2),
-        (RelicKind::Hold, 1),
-        (RelicKind::Next, 2),
-        (RelicKind::SevenBag, 1),
-        (RelicKind::Ghost, 1),
-        (RelicKind::Color, 1),
+        ("srs", 1),
+        ("lock_down", 2),
+        ("hold", 1),
+        ("next", 2),
+        ("seven_bag", 1),
+        ("ghost", 1),
+        ("color", 1),
     ];
     let mut app = title_app();
     app.insert_resource(profile_with_relics(&permanent));
@@ -261,69 +355,126 @@ fn 永続のレリックは_ランの最初の戦闘から効く() {
         tetrogue::game::core::services::spawn::NEXT_LEN - 1
     );
     // 持ち物は、永続のレリックと同じ。
-    let relics = relics_of(&app);
-    assert!(permanent.iter().all(|&(kind, n)| relics.count(kind) == n));
+    let owned = relics_of(&mut app);
+    assert!(permanent.iter().all(|&(key, n)| owned[key] == n));
+}
+
+#[test]
+fn 永続のレリックの数は_上限で切られる() {
+    let mut app = title_app();
+    app.insert_resource(profile_with_relics(&[
+        ("srs", 3),
+        ("next", 99),
+        ("lock_down", 7),
+    ]));
+    go(&mut app, AppState::Battle);
+    assert_eq!(
+        owned(&mut app),
+        [
+            ("lock_down".to_string(), 6),
+            ("next".to_string(), 6),
+            ("srs".to_string(), 1),
+        ]
+    );
+}
+
+#[test]
+fn 知らない名前の永続のレリックは_飛ばし_ほかのレリックとゴールドは戻る() {
+    let mut app = title_app();
+    let profile: Profile =
+        toml::from_str("gold = 7\n[relics]\nsrs = 1\nfuture_relic = 2").expect("読める");
+    app.insert_resource(profile);
+    go(&mut app, AppState::Battle);
+    assert_eq!(app.world().resource::<Profile>().gold(), 7);
+    assert_eq!(owned(&mut app), [("srs".to_string(), 1)]);
+    assert!(rules(&mut app).srs);
+}
+
+#[test]
+fn 知らない名前の永続のレリックは_保存しても消えない() {
+    let dir = TempDir::new();
+    std::fs::create_dir_all(dir.path()).unwrap();
+    std::fs::write(
+        dir.save(),
+        "gold = 0\n[relics]\nfuture_relic = 2\nsrs = 1\n",
+    )
+    .unwrap();
+    let mut app = title_app_with(Some(SaveStore::File(dir.save())));
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(owned(&mut app), [("srs".to_string(), 1)]);
+    // 勝って保存させる。
+    win(&mut app, 100);
+    let saved = std::fs::read_to_string(dir.save()).unwrap();
+    assert!(saved.contains("future_relic = 2"), "{saved}");
+    assert!(saved.contains("srs = 1"), "{saved}");
+    assert!(!dir.path().join("save.toml.broken").exists());
 }
 
 #[test]
 fn 永続のレリックを持っていれば_獲得画面の候補に出ない() {
     let mut app = title_app();
-    app.insert_resource(profile_with_relics(&all_but(RelicKind::Hold, 0)));
+    app.insert_resource(profile_with_relics(&all_but("hold", 0)));
     go(&mut app, AppState::Battle);
     win(&mut app, 100);
     assert_eq!(state_of(&app), AppState::Reward);
-    assert_eq!(offer_of(&mut app), RelicKind::Hold);
+    assert_eq!(offer_of(&mut app), "hold");
 }
 
 #[test]
 fn 取れるレリックが1つだけなら_その1つが提示される() {
-    let mut app = battle_app_with_relics(&all_but(RelicKind::Color, 0));
+    let mut app = battle_app_with_relics(&all_but("color", 0));
     win(&mut app, 100);
     assert_eq!(state_of(&app), AppState::Reward);
     assert_eq!(count::<Offer>(&mut app), 1);
-    assert_eq!(offer_of(&mut app), RelicKind::Color);
+    assert_eq!(offer_of(&mut app), "color");
 }
 
 #[test]
 fn 提示されるのは_取れるレリックのどれか() {
     for _ in 0..20 {
-        let mut app = battle_app_with_relics(&[(RelicKind::Srs, 1), (RelicKind::Hold, 1)]);
+        let mut app = battle_app_with_relics(&[("srs", 1), ("hold", 1)]);
         win(&mut app, 100);
         let offer = offer_of(&mut app);
-        assert!(
-            offer != RelicKind::Srs && offer != RelicKind::Hold,
-            "{offer:?}"
-        );
+        assert!(offer != "srs" && offer != "hold", "{offer}");
     }
 }
 
 #[test]
+fn 重ねられるレリックは_上限に達するまで候補に残る() {
+    let mut app = battle_app_with_relics(&all_but("lock_down", 5));
+    win(&mut app, 100);
+    assert_eq!(offer_of(&mut app), "lock_down");
+    let mut app = battle_app_with_relics(&all_but("lock_down", 6));
+    win(&mut app, 100);
+    assert_eq!(count::<Offer>(&mut app), 0);
+}
+
+#[test]
 fn 取るを決めると_持ち物に増えて_次の階で効く() {
-    for kind in RelicKind::ALL {
+    for (key, _) in LIMITS {
         let mut app = battle_app(1);
         win(&mut app, 100);
         assert_eq!(state_of(&app), AppState::Reward);
-        set_offer(&mut app, kind);
+        set_offer(&mut app, key);
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
-        assert_eq!(state_of(&app), AppState::Battle, "{kind:?}");
-        assert_eq!(relics_of(&app).count(kind), 1, "{kind:?}");
+        assert_eq!(state_of(&app), AppState::Battle, "{key}");
+        assert_eq!(owned(&mut app), [(key.to_string(), 1)], "{key}");
         // 次の階の戦闘の開始時に、持ち物からルールの値が作られる。
-        let config = RelicConfig::load();
         let mut expected = Rules::default();
-        match kind {
-            RelicKind::Srs => expected.srs = true,
-            RelicKind::LockDown => {
-                let (count, time) = config.lock_down(1);
-                expected.lock_down = LockDownRule::new(count, time);
-            }
-            RelicKind::Hold => expected.hold = true,
-            RelicKind::Next => expected.next = NextCount::new(1),
-            RelicKind::SevenBag => expected.seven_bag = true,
-            RelicKind::Ghost => expected.ghost = true,
-            RelicKind::Color => expected.colored = true,
+        match key {
+            "srs" => expected.srs = true,
+            "lock_down" => expected.lock_down = LockDownRule::new(1, ms(500)),
+            "hold" => expected.hold = true,
+            "next" => expected.next = NextCount::new(1),
+            "seven_bag" => expected.seven_bag = true,
+            "ghost" => expected.ghost = true,
+            "color" => expected.colored = true,
+            _ => unreachable!(),
         }
-        assert_eq!(rules(&mut app), expected, "{kind:?}");
+        assert_eq!(rules(&mut app), expected, "{key}");
     }
 }
 
@@ -332,11 +483,11 @@ fn 取るを2回続けると_重ねられるレリックは数が増える() {
     let mut app = battle_app(1);
     for _ in 0..2 {
         win(&mut app, 100);
-        set_offer(&mut app, RelicKind::Next);
+        set_offer(&mut app, "next");
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
     }
-    assert_eq!(relics_of(&app).count(RelicKind::Next), 2);
+    assert_eq!(owned(&mut app), [("next".to_string(), 2)]);
     assert_eq!(rules(&mut app).next, NextCount::new(2));
 }
 
@@ -353,14 +504,17 @@ fn 取らないを決めると_持ち物もルールも変わらない() {
     );
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
-    assert_eq!(relics_of(&app), Relics::default());
+    assert!(relics_of(&mut app).is_empty());
     assert_eq!(rules(&mut app), Rules::default());
 }
 
 #[test]
-fn 獲得画面で選ぶ項目は_上下のキーで変わり_戦闘の操作のキーでは変わらない() {
+fn 獲得画面の項目は_取ると取らないの印を持ち_上下のキーで選びが変わり_戦闘の操作のキーでは変わらない()
+ {
     let mut app = battle_app(1);
     win(&mut app, 100);
+    assert_eq!(count::<Take>(&mut app), 1);
+    assert_eq!(count::<Skip>(&mut app), 1);
     let selected = |app: &mut App| {
         let world = app.world_mut();
         world.query::<&Menu>().single(world).unwrap().selected()
@@ -385,10 +539,7 @@ fn 獲得画面をまたいでも_プレイヤーの_entity_は同じ() {
     let mut app = battle_app(1);
     let before = player(&mut app);
     win(&mut app, 100);
-    assert_eq!(
-        count::<tetrogue::game::shared::component::Player>(&mut app),
-        1
-    );
+    assert_eq!(count::<Player>(&mut app), 1);
     assert_eq!(player(&mut app), before);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
@@ -408,11 +559,7 @@ fn 獲得画面を出ると_画面の_entity_が消える() {
 
 #[test]
 fn 取れるレリックがなければ_獲得画面の_entity_は作られず_次の階に進む() {
-    let full = RelicKind::ALL
-        .into_iter()
-        .map(|kind| (kind, RelicConfig::load().limit(kind)))
-        .collect::<Vec<_>>();
-    let mut app = battle_app_with_relics(&full);
+    let mut app = battle_app_with_relics(&LIMITS);
     kill_enemy(&mut app, 100);
     // 判定の更新(1回目): 階は進むが、戦闘はまだ前の階のまま。
     frame(&mut app, 16, &[], &[]);
@@ -438,11 +585,7 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
 
 #[test]
 fn 獲得画面に入ったとき候補が空なら_画面を作らず戦闘へ進む() {
-    let full = RelicKind::ALL
-        .into_iter()
-        .map(|kind| (kind, RelicConfig::load().limit(kind)))
-        .collect::<Vec<_>>();
-    let mut app = battle_app_with_relics(&full);
+    let mut app = battle_app_with_relics(&LIMITS);
     go(&mut app, AppState::Reward);
     assert_eq!(count::<Offer>(&mut app), 0);
     frame(&mut app, 16, &[], &[]);
@@ -452,19 +595,16 @@ fn 獲得画面に入ったとき候補が空なら_画面を作らず戦闘へ�
 #[test]
 fn ランが終わると_ラン中のレリックは消え_次のランは永続のレリックだけで始まる() {
     let mut app = title_app();
-    app.insert_resource(profile_with_relics(&[
-        (RelicKind::Srs, 1),
-        (RelicKind::Next, 1),
-    ]));
+    app.insert_resource(profile_with_relics(&[("srs", 1), ("next", 1)]));
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     // ラン中に、永続でないレリックを取る。
     win(&mut app, 100);
-    set_offer(&mut app, RelicKind::Color);
+    set_offer(&mut app, "color");
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(relics_of(&app).count(RelicKind::Color), 1);
+    assert_eq!(relics_of(&mut app)["color"], 1);
     assert!(rules(&mut app).colored);
     // 負けてタイトルへ戻り、新しいランを始める。
     block_spawn(&mut app);
@@ -476,10 +616,10 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
-    let relics = relics_of(&app);
-    assert_eq!(relics.count(RelicKind::Color), 0);
-    assert_eq!(relics.count(RelicKind::Srs), 1);
-    assert_eq!(relics.count(RelicKind::Next), 1);
+    assert_eq!(
+        owned(&mut app),
+        [("next".to_string(), 1), ("srs".to_string(), 1)]
+    );
     let rules = rules(&mut app);
     assert!(rules.srs);
     assert!(!rules.colored);
@@ -492,10 +632,7 @@ fn 取らずに進み続けても_次の階の戦闘は毎回始まる() {
     for floor in 2..=4 {
         win_and_skip(&mut app, 100);
         assert_eq!(state_of(&app), AppState::Battle);
-        assert_eq!(
-            count::<tetrogue::game::shared::component::Player>(&mut app),
-            1
-        );
+        assert_eq!(count::<Player>(&mut app), 1);
         assert_eq!(run_of(&mut app).floor(), floor);
     }
 }
@@ -505,19 +642,12 @@ fn 取るを決めると_持ち物がちょうど1つ増え_次の階の戦闘�
     let mut app = battle_app(1);
     win_and_take(&mut app, 100);
     assert_eq!(state_of(&app), AppState::Battle);
-    let relics = relics_of(&app);
-    assert_eq!(
-        RelicKind::ALL
-            .iter()
-            .map(|&kind| relics.count(kind))
-            .sum::<u32>(),
-        1
-    );
+    assert_eq!(relics_of(&mut app).values().sum::<u32>(), 1);
 }
 
 #[test]
 fn ロックダウンのレリック1つ_やり直し0回では_接地中に動かすとすぐ固定される() {
-    let mut app = battle_app_with_relics(&[(RelicKind::LockDown, 1)]);
+    let mut app = battle_app_with_relics(&[("lock_down", 1)]);
     let state = moving(&mut app).state();
     assert!(matches!(state, MinoState::Move { count: 1, .. }));
     let grounded = grounded_t();
