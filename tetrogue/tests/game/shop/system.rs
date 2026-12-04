@@ -157,6 +157,7 @@ fn ラン終了から_ショップを通って_タイトルへ戻る() {
 #[test]
 fn タイトルから_ショップを通って_タイトルへ戻る() {
     let mut app = title_app();
+    set_gold(&mut app, 1000);
     tap(&mut app, KeyCode::ArrowDown);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
@@ -164,7 +165,7 @@ fn タイトルから_ショップを通って_タイトルへ戻る() {
     leave_shop(&mut app);
     assert_eq!(state_of(&app), AppState::Title);
     // タイトルでショップを決定した通知が残っていても、ショップの項目を買わない。
-    assert_eq!(profile(&app), Profile::default());
+    assert_eq!(profile(&app), Profile::default().earn(1000));
 }
 
 #[test]

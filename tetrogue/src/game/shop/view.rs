@@ -1,5 +1,5 @@
 //! ショップ画面の描画(UI)。メニューの描画は `shared/ui`(`menu_view_system`)。
-//! 項目の文字は、作るときも、買ったあとの書き換えも、`Buy::label` を使う。
+//! 項目の文字は、作るときも、買ったあとの書き換えも、`item_label` を使う。
 use crate::game::save::component::Profile;
 use crate::game::shared::component::{Caption, Limit, Price, Relic};
 use crate::game::shared::layout::text_font;
@@ -12,6 +12,22 @@ use bevy::prelude::*;
 const TITLE_FONT: f32 = 72.0;
 /// ゴールドの文字の大きさ。
 const GOLD_FONT: f32 = 40.0;
+
+/// 項目の文字。名前、次の1つの値段、持っている数 / 上限。上限まで持っていれば、値段の代わりに「売り切れ」。
+fn item_label(caption: &Caption, price: &Price, limit: &Limit, owned: u32) -> String {
+    let name = caption.name();
+    let limit = limit.get();
+    if owned >= limit {
+        format!("{name}  売り切れ  所持 {owned}/{limit}")
+    } else {
+        format!("{name}  {} G  所持 {owned}/{limit}", price.for_next(owned))
+    }
+}
+
+/// ゴールドの文字。
+fn gold_label(gold: u64) -> String {
+    format!("GOLD {gold}")
+}
 
 /// ショップ画面(UI)。`OnEnter(Shop)` で作り、ショップを出るときに消える。
 /// レリックの定義ごとに「買う」の項目(`Buy`)を、保存名(`Name`)の順に並べ、最後に「もどる」を置く。上限まで持っているものと、ゴールドが足りないものも並べる。
@@ -27,13 +43,13 @@ pub fn shop_setup_system(
         .with_children(|screen| {
             screen.spawn((Text::new("ショップ"), text_font(TITLE_FONT)));
             screen.spawn((
-                Text::new(GoldText::label(profile.gold())),
+                Text::new(gold_label(profile.gold())),
                 text_font(GOLD_FONT),
                 GoldText,
             ));
             screen.spawn(Menu::default()).with_children(|menu| {
                 for (definition, name, caption, price, limit) in listed {
-                    let label = Buy::label(caption, price, limit, profile.relic(name));
+                    let label = item_label(caption, price, limit, profile.relic(name));
                     menu.spawn((MenuItem::new(label), Buy::new(definition)));
                 }
                 menu.spawn((MenuItem::new("もどる"), Leave));
@@ -56,10 +72,10 @@ pub fn shop_view_system(
         let Ok((name, caption, price, limit)) = definitions.get(buy.definition()) else {
             continue;
         };
-        let label = Buy::label(caption, price, limit, profile.relic(name));
+        let label = item_label(caption, price, limit, profile.relic(name));
         item.set_if_neq(MenuItem::new(label));
     }
     for mut text in &mut gold {
-        text.set_if_neq(Text::new(GoldText::label(profile.gold())));
+        text.set_if_neq(Text::new(gold_label(profile.gold())));
     }
 }
