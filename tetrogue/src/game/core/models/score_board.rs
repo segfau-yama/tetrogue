@@ -37,7 +37,7 @@ pub struct ScoreBoard {
     table: ScoreTable,
 }
 
-/// 点数表。基礎点・スピン点・パーフェクトクリア点・コンボ点・B2B 倍率。
+/// 点数表。基礎点・スピン点(と、ミノの種類ごとの倍率)・パーフェクトクリア点・コンボ点・B2B 倍率。
 /// プレイヤーのルールの値(Component)で、戦闘の開始時に、得点板(`ScoreBoard::with_table`)へ渡す。
 /// フィールドは非公開。読み取りはアクセサ、変更は `ScoreTable::new` か、項目ごとの `with_*` で新しい値を作る。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +54,8 @@ pub struct ScoreTable {
     combo_points: u64,
     /// Back-to-Back 時の倍率(パーセント)。
     b2b_percent: u64,
+    /// ミノの種類ごとのスピンの点数の倍率(パーセント。既定は 100)。添字は `MinoKind::ALL` の中の位置(`id` ではない)。
+    spin_percent: [u64; 7],
 }
 
 impl Default for ScoreTable {
@@ -70,7 +72,7 @@ impl Default for ScoreTable {
 }
 
 impl ScoreTable {
-    /// 値を指定して点数表を作る。
+    /// 値を指定して点数表を作る。ミノの種類ごとのスピンの倍率は、すべて 100%(`with_spin_percent` で差し替える)。
     pub fn new(
         line_points: [u64; 5],
         spin_points: [u64; 4],
@@ -86,15 +88,26 @@ impl ScoreTable {
             perfect_clear_b2b_quad_points,
             combo_points,
             b2b_percent,
+            spin_percent: [100; 7],
         }
     }
 
-    /// スピンの点数だけを差し替えた点数表を返す。
-    pub fn with_spin_points(self, spin_points: [u64; 4]) -> Self {
+    /// `kind` のスピンの点数の倍率(パーセント)だけを差し替えた点数表を返す。
+    pub fn with_spin_percent(self, kind: MinoKind, percent: u64) -> Self {
+        let mut spin_percent = self.spin_percent;
+        spin_percent[Self::slot(kind)] = percent;
         Self {
-            spin_points,
+            spin_percent,
             ..self
         }
+    }
+
+    /// `spin_percent` の中の、`kind` の位置(`MinoKind::ALL` の並び)。
+    fn slot(kind: MinoKind) -> usize {
+        MinoKind::ALL
+            .iter()
+            .position(|&other| other == kind)
+            .expect("ALL にはすべての種類がある")
     }
 
     /// コンボ(REN)1 あたりの加点だけを差し替えた点数表を返す。
@@ -132,6 +145,11 @@ impl ScoreTable {
 
     pub fn spin_points(&self) -> [u64; 4] {
         self.spin_points
+    }
+
+    /// `kind` のスピンの点数の倍率(パーセント)。
+    pub fn spin_percent(&self, kind: MinoKind) -> u64 {
+        self.spin_percent[Self::slot(kind)]
     }
 
     pub fn perfect_clear_points(&self) -> [u64; 4] {

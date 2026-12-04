@@ -21,7 +21,7 @@ use tetrogue::game::run::component::{Life, Run};
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
 use tetrogue::game::shared::component::{
-    BoardSize, Caption, Card, InstanceOf, Instances, Limit, Player, Relic,
+    BoardSize, Caption, Card, Group, InstanceOf, Instances, Limit, Player, Relic,
 };
 use tetrogue::game::shared::message::Locked;
 use tetrogue::game::shared::schedule::{AppState, RewardStep};
@@ -735,6 +735,21 @@ pub fn set_cards(app: &mut App, cards: &[(&'static str, u32, u32)]) {
         }
     }
     app.world_mut().flush();
+}
+
+/// カードの定義 `names` を、同じ組(`Group`)`group` に入れる。
+pub fn set_group(app: &mut App, names: &[&str], group: &'static str) {
+    let world = app.world_mut();
+    let members = world
+        .query_filtered::<(Entity, &Name), With<Card>>()
+        .iter(world)
+        .filter(|(_, name)| names.contains(&name.as_str()))
+        .map(|(entity, _)| entity)
+        .collect::<Vec<_>>();
+    assert_eq!(members.len(), names.len());
+    members.into_iter().for_each(|entity| {
+        world.entity_mut(entity).insert(Group::new(group));
+    });
 }
 
 /// 持っているカードの、名前ごとの数。

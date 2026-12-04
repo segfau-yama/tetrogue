@@ -66,6 +66,24 @@ fn back_to_back_は4ラインとスピンで続き_1_5倍になる() {
 }
 
 #[test]
+fn スピンの点数には_そのミノの種類の倍率がかかる() {
+    let table = ScoreTable::default().with_spin_percent(MinoKind::T, 150);
+    let spin = |kind| {
+        ScoreBoardService::add_clear(recorded(2, Some(kind), false).with_table(table)).score()
+    };
+    // 2 ラインのスピンは 1200 点。T だけ 150%。
+    assert_eq!(spin(MinoKind::T), 1800);
+    assert_eq!(spin(MinoKind::S), 1200);
+    assert_eq!(spin(MinoKind::I), 1200);
+    // スピンでない消去には、かからない。
+    let plain = ScoreBoardService::add_clear(recorded(2, None, false).with_table(table));
+    assert_eq!(plain.score(), 300);
+    // Back-to-Back の倍率は、倍率をかけた点数にかかる(1200 × 150% × 150%)。
+    let b2b = ScoreBoard::new(0, 0, 0, true, 2, Some(MinoKind::T), false).with_table(table);
+    assert_eq!(ScoreBoardService::add_clear(b2b).score(), 2700);
+}
+
+#[test]
 fn パーフェクトクリアの加点() {
     let single = ScoreBoardService::add_clear(recorded(1, None, true));
     assert_eq!(single.score(), 100 + 800);

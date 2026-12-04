@@ -28,9 +28,11 @@ impl ScoreBoardLogic for ScoreBoardService {
             0
         };
         // 表の `lines` 番目。表より大きければ最後の値。
-        let base = if board.spin().is_some() {
+        // スピンは、そのミノの種類の倍率(`spin_percent`)をかける。
+        let base = if let Some(kind) = board.spin() {
             let points = table.spin_points();
-            points[(lines as usize).min(points.len() - 1)]
+            points[(lines as usize).min(points.len() - 1)].saturating_mul(table.spin_percent(kind))
+                / 100
         } else {
             let points = table.line_points();
             points[(lines as usize).min(points.len() - 1)]

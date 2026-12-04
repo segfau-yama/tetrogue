@@ -6,7 +6,7 @@ use super::view::{score_system, scorer_setup_system};
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
 
-/// プレイヤーへの点数表の既定値の追加(`Player` の追加を見る)と、カードの定義(スピン強化、REN 強化、B2B 強化、パーフェクトクリア強化。`Startup`)。
+/// プレイヤーへの点数表の既定値の追加(`Player` の追加を見る)と、カードの定義(スピン強化(ミノの種類ごとに7枚)、REN 強化、B2B 強化、パーフェクトクリア強化。`Startup`)。
 /// 戦闘の開始時(`OnEnter(Battle)`)は、`EnterSet::Build` で、持っているカードから点数表を既定値から作り直し、`EnterSet::Spawn` で、得点板の Entity(`Scorer`)を作る。
 /// 得点板の変化の反映は `Set::Render`。
 pub struct Plugin;

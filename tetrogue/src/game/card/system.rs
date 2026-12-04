@@ -1,21 +1,24 @@
 use crate::game::card::component::{Offers, Pick};
-use crate::game::shared::component::{Card, Instances, Limit, Player};
+use crate::game::shared::component::{Card, Group, Instances, Limit, Player};
 use crate::game::shared::message::MenuChosen;
 use crate::game::shared::schedule::{AppState, RewardStep};
 use crate::game::shared::system::Grant;
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
-use rand::seq::IndexedRandom;
+use rand::seq::SliceRandom;
+use std::collections::HashSet;
 
 /// 提示するカードの数の上限。
 const OFFER_COUNT: usize = 3;
 
 /// カードの段(`OnEnter(RewardStep::Card)`)で、提示するカードを選ぶ(`Offers`)。画面の Entity に付ける(段を出ると消える)。
-/// 候補は、持っている数(`Instances`)が `Limit` 未満のカードの定義。`Name` の順に並べてから、重ならないように最大 `OFFER_COUNT` 枚を選び、`Name` の順に並べ直す。
+/// 候補は、持っている数(`Instances`)が `Limit` 未満のカードの定義。ランダムな順に並べて、重ならないように最大 `OFFER_COUNT` 枚を選び、`Name` の順に並べ直す。
+/// 同じ組(`Group`)の定義は、1回の提示に1枚まで(組のない定義は制限なし)。
 /// 候補が空なら、提示を作らずに戦闘へ進む(`card_setup_system` は、提示がなければ画面を作らない)。
 pub fn offer_system(
     mut commands: Commands,
     definitions: Query<(Entity, &Name, &Limit, Option<&Instances>), With<Card>>,
+    groups: Query<&Group>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     let mut candidates = definitions
@@ -23,16 +26,22 @@ pub fn offer_system(
         .filter(|(_, _, limit, instances)| {
             instances.map_or(0, |instances| instances.len()) < limit.get() as usize
         })
-        .map(|(entity, name, _, _)| (name.as_str(), entity))
+        .map(|(entity, name, _, _)| {
+            let group = groups.get(entity).ok().map(Group::name);
+            (name.as_str(), entity, group)
+        })
         .collect::<Vec<_>>();
     if candidates.is_empty() {
         next.set(AppState::Battle);
         return;
     }
-    candidates.sort();
+    candidates.shuffle(&mut rand::rng());
+    let mut groups = HashSet::new();
     let mut offers = candidates
-        .choose_multiple(&mut rand::rng(), OFFER_COUNT)
-        .copied()
+        .into_iter()
+        .filter(|&(_, _, group)| group.is_none_or(|group| groups.insert(group)))
+        .take(OFFER_COUNT)
+        .map(|(name, entity, _)| (name, entity))
         .collect::<Vec<_>>();
     offers.sort();
     commands.spawn((

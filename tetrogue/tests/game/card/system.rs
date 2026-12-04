@@ -1,6 +1,6 @@
 use crate::fixtures::{
     LIMITS, battle_app, battle_app_with_relics, cards_of, count, frame, player, set_cards,
-    state_of, step_of, tap, to_card_step, win,
+    set_group, state_of, step_of, tap, to_card_step, win,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -41,6 +41,57 @@ fn 候補が3枚より多いなら_3枚を重ならずに提示する() {
         let mut unique = names.clone();
         unique.dedup();
         assert_eq!(unique, names);
+    }
+}
+
+#[test]
+fn 同じ組のカードは_1回の提示に1枚まで() {
+    for _ in 0..30 {
+        let mut app = battle_app(1);
+        set_cards(
+            &mut app,
+            &[
+                ("a", 5, 0),
+                ("b", 5, 0),
+                ("c", 5, 0),
+                ("d", 5, 0),
+                ("e", 5, 0),
+            ],
+        );
+        set_group(&mut app, &["a", "b", "c"], "g");
+        win(&mut app, 100);
+        tap(&mut app, KeyCode::Enter);
+        frame(&mut app, 16, &[], &[]);
+        // 組のない d と e は必ず出て、組の a・b・c からは1枚だけ。
+        let names = offered(&mut app);
+        assert_eq!(names.len(), 3, "{names:?}");
+        assert!(names.contains(&"d".to_string()) && names.contains(&"e".to_string()));
+    }
+}
+
+#[test]
+fn 組のない定義は_制限されない() {
+    for _ in 0..10 {
+        let mut app = to_card_step(&[("a", 5, 0), ("b", 5, 0), ("c", 5, 0)]);
+        assert_eq!(offered(&mut app), ["a", "b", "c"]);
+    }
+}
+
+#[test]
+fn スピン強化は_何度提示しても_1回に1枚までで_ほかのカードと合わせて3枚出る() {
+    // 定義は、本物(スピン 7 枚と、REN・B2B・PC の 3 枚)。
+    for _ in 0..40 {
+        let mut app = battle_app(1);
+        win(&mut app, 100);
+        tap(&mut app, KeyCode::Enter);
+        frame(&mut app, 16, &[], &[]);
+        let names = offered(&mut app);
+        let spins = names
+            .iter()
+            .filter(|name| name.starts_with("spin_"))
+            .count();
+        assert!(spins <= 1, "{names:?}");
+        assert_eq!(names.len(), 3, "{names:?}");
     }
 }
 

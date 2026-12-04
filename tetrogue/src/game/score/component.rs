@@ -1,3 +1,4 @@
+use crate::game::core::models::mino::MinoKind;
 use bevy::prelude::Component;
 
 /// 得点板の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、`ScoreBoard` と、HUD(スコア・レベル・ライン数の文字)を持つ。
@@ -16,10 +17,13 @@ pub struct LevelText;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LinesText;
 
-/// スピンの点数を上げるカードの効果。1レベルごとに、スピンの点数が既定の何パーセント増えるかを持つ。
-/// 定義と、持っている1つ(`Player` の子。持っている数がレベル)のどちらにも付く。戦闘の開始時に、`spin_bonus_system` が点数表へ反映する。
+/// 1つのミノの種類のスピンの点数を上げるカードの効果。ミノの種類と、1レベルごとに、そのスピンの点数が既定の何パーセント増えるかを持つ。
+/// 定義(種類ごとに1つ。7つ)と、持っている1つ(`Player` の子。持っている数がレベル)のどちらにも付く。戦闘の開始時に、`spin_bonus_system` が点数表へ反映する。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SpinBonus(u64);
+pub struct SpinBonus {
+    kind: MinoKind,
+    percent: u64,
+}
 
 /// コンボ(REN)の加点を上げるカードの効果。持ち方と値は `SpinBonus` と同じ。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,13 +38,21 @@ pub struct B2bBonus(u64);
 pub struct PerfectClearBonus(u64);
 
 impl SpinBonus {
-    pub fn new(percent_per_level: u64) -> Self {
-        Self(percent_per_level)
+    pub fn new(kind: MinoKind, percent_per_level: u64) -> Self {
+        Self {
+            kind,
+            percent: percent_per_level,
+        }
+    }
+
+    /// 強化するスピンのミノの種類。
+    pub fn kind(&self) -> MinoKind {
+        self.kind
     }
 
     /// 1レベルごとに増えるパーセント。
     pub fn percent(&self) -> u64 {
-        self.0
+        self.percent
     }
 }
 

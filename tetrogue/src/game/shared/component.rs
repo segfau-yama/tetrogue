@@ -108,6 +108,21 @@ impl Caption {
     }
 }
 
+/// 定義(レリックかカード)の組(定義の部品)。1回の提示には、同じ組から1枚まで。組のない定義は、制限なし。
+/// 組の名前だけを持つので、提示する側は、効果の型を知らずに制限できる。持っている1つには付けない(`Grant` が複製しない)。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Group(&'static str);
+
+impl Group {
+    pub fn new(name: &'static str) -> Self {
+        Self(name)
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.0
+    }
+}
+
 /// 持っている1つ(レリックかカード)が、どの定義の複製かを表す(Bevy の関係)。定義の側には、`Instances` が自動で付く。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[relationship(relationship_target = Instances)]

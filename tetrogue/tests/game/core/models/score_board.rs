@@ -45,11 +45,29 @@ fn 既定の得点板は既定の点数表を持つ() {
 }
 
 #[test]
+fn スピンの倍率は_種類ごとに持ち_既定は_100() {
+    let base = ScoreTable::default();
+    assert!(
+        MinoKind::ALL
+            .iter()
+            .all(|&kind| base.spin_percent(kind) == 100)
+    );
+    // 1つの種類を変えても、ほかの種類は変わらない(`id` ではなく、`ALL` の並びで持つ)。
+    for changed in MinoKind::ALL {
+        let table = base.with_spin_percent(changed, 160);
+        for kind in MinoKind::ALL {
+            let expected = if kind == changed { 160 } else { 100 };
+            assert_eq!(table.spin_percent(kind), expected, "{changed:?} {kind:?}");
+        }
+    }
+}
+
+#[test]
 fn 点数表は項目ごとに差し替えられ_ほかの項目は変わらない() {
     let base = ScoreTable::default();
-    let spin = base.with_spin_points([1, 2, 3, 4]);
-    assert_eq!(spin.spin_points(), [1, 2, 3, 4]);
-    assert_eq!(spin.with_spin_points(base.spin_points()), base);
+    let spin = base.with_spin_percent(MinoKind::T, 140);
+    assert_eq!(spin.spin_percent(MinoKind::T), 140);
+    assert_eq!(spin.with_spin_percent(MinoKind::T, 100), base);
     let combo = base.with_combo_points(7);
     assert_eq!(combo.combo_points(), 7);
     assert_eq!(combo.with_combo_points(base.combo_points()), base);
