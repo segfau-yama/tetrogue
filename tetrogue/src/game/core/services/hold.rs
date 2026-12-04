@@ -6,7 +6,7 @@ use tetris_core::services::hold::HoldService;
 /// ホールド。ミノの配列の中で、move 状態のミノと hold 状態のミノを入れ替える。状態は持たない。
 ///
 /// 入れ替えて出るミノは、盤面から決めた出現位置に、北向きで置く。
-/// ロックダウンの回数と猶予は、古典ルール(0)で作る。ルールの値(`LockDown`)で作り直すのは、呼ぶ側の system。
+/// ロックダウンの回数と猶予は、古典ルール(0)で作る。ルールの値(`LockDownRule`)で作り直すのは、呼ぶ側の system。
 pub struct HoldSwap;
 
 impl HoldService for HoldSwap {

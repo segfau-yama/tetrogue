@@ -263,7 +263,7 @@ impl RelicConfig {
         }
     }
 
-    /// ロックダウンのレリックを `stacks` 個重ねたときの、(機会の数, 猶予)。`LockDown::new` に渡す。
+    /// ロックダウンのレリックを `stacks` 個重ねたときの、(機会の数, 猶予)。`LockDownRule::new` に渡す。
     /// 0個なら古典ルール(0・猶予 0)。1個以上なら、猶予は `lock_time_ms`、機会の数は `lock_resets_per_stack * (stacks - 1) + 1`
     /// (1つ目はやり直し0回で、2つ目から `lock_resets_per_stack` 回ずつ増える)。
     pub fn lock_down(&self, stacks: u32) -> (u32, Duration) {

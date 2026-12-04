@@ -13,8 +13,8 @@ use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::models::score_board::ScoreBoard;
 use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
-use tetrogue::game::mino::component::LockDown;
-use tetrogue::game::next::component::NextVisible;
+use tetrogue::game::mino::component::LockDownRule;
+use tetrogue::game::next::component::NextCount;
 use tetrogue::game::relic::component::Offer;
 use tetrogue::game::run::component::{Relics, Run};
 use tetrogue::game::save::component::Profile;
@@ -206,7 +206,7 @@ pub fn battle_app_with_relics(relics: &[(RelicKind, u32)]) -> App {
 }
 
 /// `battle_app_with_relics` と同じで、レリックが持ち主でないルールの Component(`GravityInterval`、`OffsetRate`、`BoardSize`、`ScoreTable` など)を、
-/// `rules` でプレイヤーの Entity に入れてから、戦闘を作り直す。レリックの Component(`LockDown` など)は、作り直しで上書きされるので、`relics` で表す。
+/// `rules` でプレイヤーの Entity に入れてから、戦闘を作り直す。レリックの Component(`LockDownRule` など)は、作り直しで上書きされるので、`relics` で表す。
 pub fn battle_app_with(
     relics: &[(RelicKind, u32)],
     rules: impl FnOnce(&mut EntityWorldMut),
@@ -406,9 +406,12 @@ pub fn score_of(app: &mut App) -> ScoreBoard {
     *world.query::<&ScoreBoard>().single(world).unwrap()
 }
 
-pub fn set_lock_down(app: &mut App, lock_down: LockDown) {
+pub fn set_lock_down(app: &mut App, lock_down: LockDownRule) {
     let world = app.world_mut();
-    *world.query::<&mut LockDown>().single_mut(world).unwrap() = lock_down;
+    *world
+        .query::<&mut LockDownRule>()
+        .single_mut(world)
+        .unwrap() = lock_down;
 }
 
 pub fn is_defeated(app: &mut App) -> bool {
@@ -437,7 +440,7 @@ pub fn next_count(app: &mut App) -> usize {
 /// 画面に出す Next の数を変える。
 pub fn set_next_visible(app: &mut App, count: usize) {
     let world = app.world_mut();
-    *world.query::<&mut NextVisible>().single_mut(world).unwrap() = NextVisible::new(count);
+    *world.query::<&mut NextCount>().single_mut(world).unwrap() = NextCount::new(count);
 }
 
 /// 接地した位置(最下段)の、ロックダウンなし(古典ルール)の T。

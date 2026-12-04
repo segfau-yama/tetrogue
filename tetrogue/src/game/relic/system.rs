@@ -1,7 +1,7 @@
-use crate::game::board::component::MinoColors;
-use crate::game::hold::component::HoldEnabled;
-use crate::game::mino::component::{GhostVisible, LockDown, RotationRule};
-use crate::game::next::component::{NextVisible, SpawnRule};
+use crate::game::board::component::Colored;
+use crate::game::hold::component::Hold;
+use crate::game::mino::component::{Ghost, LockDownRule, Srs};
+use crate::game::next::component::{NextCount, SevenBag};
 use crate::game::relic::component::{Decision, Offer, RewardMenu};
 use crate::game::run::component::Relics;
 use crate::game::shared::component::Player;
@@ -12,10 +12,9 @@ use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 
 /// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Build`)に、持っているレリック(`Relics`)から、ルールの値をまるごと作り直して、プレイヤーに入れる。
-/// 既定値(`Player` の追加を見る各関心事の observer)の上に書くので、持っていないレリックの値は、古典ルールの既定値になる。
-/// `Changed` は使わない: 毎戦闘、基準値から作り直すので、前の戦闘の値は残らない(ランの最初の戦闘から、永続のレリックが効く)。
-/// 書くのは、レリックが持ち主のルールの値(`RotationRule`・`SpawnRule`・`HoldEnabled`・`GhostVisible`・`MinoColors`・`LockDown`・`NextVisible`)だけ。
-/// 点数表(`ScoreTable`)や盤面の閾値には触れない。
+/// 能力の印(`Srs`・`SevenBag`・`Hold`・`Ghost`・`Colored`)は、持っていれば付け、持っていなければ外す(ないのが古典ルール)。値(`LockDownRule`・`NextCount`)は、毎回入れ直す。
+/// 付けと外しの両方を毎戦闘行うので、何度流しても、前の戦闘の値は残らない(ランの最初の戦闘から、永続のレリックが効く)。
+/// 書くのは、レリックが持ち主のルールの値だけ。点数表(`ScoreTable`)や盤面の閾値には触れない。
 pub fn relic_apply_system(
     mut commands: Commands,
     relics: Res<Relics>,
@@ -24,23 +23,25 @@ pub fn relic_apply_system(
 ) {
     let owned = |kind| relics.count(kind) > 0;
     let (count, time) = config.lock_down(relics.count(RelicKind::LockDown));
-    commands.entity(*player).insert((
-        if owned(RelicKind::Srs) {
-            RotationRule::Srs
-        } else {
-            RotationRule::Normal
-        },
-        if owned(RelicKind::SevenBag) {
-            SpawnRule::SevenBag
-        } else {
-            SpawnRule::Random
-        },
-        HoldEnabled::new(owned(RelicKind::Hold)),
-        GhostVisible::new(owned(RelicKind::Ghost)),
-        MinoColors::new(owned(RelicKind::Color)),
-        LockDown::new(count, time),
-        NextVisible::new(relics.count(RelicKind::Next) as usize),
+    let mut player = commands.entity(*player);
+    set_flag(&mut player, owned(RelicKind::Srs), Srs);
+    set_flag(&mut player, owned(RelicKind::SevenBag), SevenBag);
+    set_flag(&mut player, owned(RelicKind::Hold), Hold);
+    set_flag(&mut player, owned(RelicKind::Ghost), Ghost);
+    set_flag(&mut player, owned(RelicKind::Color), Colored);
+    player.insert((
+        LockDownRule::new(count, time),
+        NextCount::new(relics.count(RelicKind::Next) as usize),
     ));
+}
+
+/// 能力の印を、`on` なら付け、そうでなければ外す。
+fn set_flag<T: Component>(player: &mut EntityCommands, on: bool, flag: T) {
+    if on {
+        player.insert(flag);
+    } else {
+        player.remove::<T>();
+    }
 }
 
 /// 獲得画面(`OnEnter(Reward)`)で、取れるレリックから、ランダムに1つ選んで提示する(`Offer`)。選択の `RewardMenu` と一緒に、画面の Entity に付ける。

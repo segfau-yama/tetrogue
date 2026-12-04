@@ -7,56 +7,54 @@ use crate::fixtures::{
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
-use tetrogue::game::board::component::MinoColors;
+use tetrogue::game::board::component::Colored;
 use tetrogue::game::core::models::mino::{Mino, MinoKind, MinoState};
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
-use tetrogue::game::hold::component::{HoldEnabled, HoldPanel};
-use tetrogue::game::mino::component::{GhostVisible, LockDown, RotationRule};
-use tetrogue::game::next::component::{NextPanel, NextVisible, SpawnRule};
+use tetrogue::game::hold::component::{Hold, HoldPanel};
+use tetrogue::game::mino::component::{Ghost, LockDownRule, Srs};
+use tetrogue::game::next::component::{NextCount, NextPanel, SevenBag};
 use tetrogue::game::relic::component::{Offer, RewardItem, RewardMenu};
+use tetrogue::game::relic::system::relic_apply_system;
 use tetrogue::game::run::component::Relics;
-use tetrogue::game::shared::component::BoardSize;
+use tetrogue::game::shared::component::{BoardSize, Player};
 use tetrogue::game::shared::config::{RelicConfig, RelicKind};
 use tetrogue::game::shared::schedule::AppState;
 
-/// レリックが持ち主のルールの値。
-type Rules = (
-    RotationRule,
-    SpawnRule,
-    HoldEnabled,
-    GhostVisible,
-    MinoColors,
-    LockDown,
-    NextVisible,
-);
+/// レリックが持ち主のルールの値。能力の印は、あるかどうか。`default()` は古典ルール(印なし、ロックダウンなし、Next 表示なし)。
+#[derive(Debug, Default, PartialEq)]
+struct Rules {
+    srs: bool,
+    seven_bag: bool,
+    hold: bool,
+    ghost: bool,
+    colored: bool,
+    lock_down: LockDownRule,
+    next: NextCount,
+}
 
 fn rules(app: &mut App) -> Rules {
     let world = app.world_mut();
-    let (rotation, spawn, hold, ghost, colors, lock_down, next) = world
-        .query::<(
-            &RotationRule,
-            &SpawnRule,
-            &HoldEnabled,
-            &GhostVisible,
-            &MinoColors,
-            &LockDown,
-            &NextVisible,
-        )>()
+    let (srs, seven_bag, hold, ghost, colored, lock_down, next) = world
+        .query_filtered::<(
+            Has<Srs>,
+            Has<SevenBag>,
+            Has<Hold>,
+            Has<Ghost>,
+            Has<Colored>,
+            &LockDownRule,
+            &NextCount,
+        ), With<Player>>()
         .single(world)
         .unwrap();
-    (*rotation, *spawn, *hold, *ghost, *colors, *lock_down, *next)
-}
-
-fn defaults() -> Rules {
-    (
-        RotationRule::default(),
-        SpawnRule::default(),
-        HoldEnabled::default(),
-        GhostVisible::default(),
-        MinoColors::default(),
-        LockDown::default(),
-        NextVisible::default(),
-    )
+    Rules {
+        srs,
+        seven_bag,
+        hold,
+        ghost,
+        colored,
+        lock_down: *lock_down,
+        next: *next,
+    }
 }
 
 fn ms(value: u64) -> Duration {
@@ -64,115 +62,123 @@ fn ms(value: u64) -> Duration {
 }
 
 #[test]
-fn レリックがなければ_ルールの値は_observer_の既定値と同じ() {
+fn レリックがなければ_ルールの値は古典ルール() {
     // `battle_app` は、タイトルから戦闘に入り、`Relics` が空のまま `relic_apply_system` が動いた結果。
     let mut app = battle_app(1);
     assert_eq!(relics_of(&app), Relics::default());
-    assert_eq!(rules(&mut app), defaults());
-    // 既定の値は、古典ルール。
-    assert_eq!(defaults().0, RotationRule::Normal);
-    assert_eq!(defaults().5, LockDown::new(0, Duration::ZERO));
+    assert_eq!(rules(&mut app), Rules::default());
+    assert_eq!(
+        Rules::default().lock_down,
+        LockDownRule::new(0, Duration::ZERO)
+    );
 }
 
 #[test]
-fn レリックごとに_持ち主のルールの値が作られる() {
+fn レリックごとに_持ち主のルールの値が作られ_持たなければ古典ルール() {
     let check = |relics: &[(RelicKind, u32)], expected: Rules| {
         let mut app = battle_app_with_relics(relics);
         assert_eq!(rules(&mut app), expected, "{relics:?}");
     };
     check(
         &[(RelicKind::Srs, 1)],
-        (
-            RotationRule::Srs,
-            defaults().1,
-            defaults().2,
-            defaults().3,
-            defaults().4,
-            defaults().5,
-            defaults().6,
-        ),
+        Rules {
+            srs: true,
+            ..Rules::default()
+        },
     );
     check(
         &[(RelicKind::SevenBag, 1)],
-        (
-            defaults().0,
-            SpawnRule::SevenBag,
-            defaults().2,
-            defaults().3,
-            defaults().4,
-            defaults().5,
-            defaults().6,
-        ),
+        Rules {
+            seven_bag: true,
+            ..Rules::default()
+        },
     );
     check(
         &[(RelicKind::Hold, 1)],
-        (
-            defaults().0,
-            defaults().1,
-            HoldEnabled::new(true),
-            defaults().3,
-            defaults().4,
-            defaults().5,
-            defaults().6,
-        ),
+        Rules {
+            hold: true,
+            ..Rules::default()
+        },
     );
     check(
         &[(RelicKind::Ghost, 1)],
-        (
-            defaults().0,
-            defaults().1,
-            defaults().2,
-            GhostVisible::new(true),
-            defaults().4,
-            defaults().5,
-            defaults().6,
-        ),
+        Rules {
+            ghost: true,
+            ..Rules::default()
+        },
     );
     check(
         &[(RelicKind::Color, 1)],
-        (
-            defaults().0,
-            defaults().1,
-            defaults().2,
-            defaults().3,
-            MinoColors::new(true),
-            defaults().5,
-            defaults().6,
-        ),
+        Rules {
+            colored: true,
+            ..Rules::default()
+        },
     );
     check(
         &[(RelicKind::LockDown, 1)],
-        (
-            defaults().0,
-            defaults().1,
-            defaults().2,
-            defaults().3,
-            defaults().4,
-            LockDown::new(1, ms(500)),
-            defaults().6,
-        ),
+        Rules {
+            lock_down: LockDownRule::new(1, ms(500)),
+            ..Rules::default()
+        },
     );
     check(
         &[(RelicKind::Next, 3)],
-        (
-            defaults().0,
-            defaults().1,
-            defaults().2,
-            defaults().3,
-            defaults().4,
-            defaults().5,
-            NextVisible::new(3),
-        ),
+        Rules {
+            next: NextCount::new(3),
+            ..Rules::default()
+        },
     );
+}
+
+#[test]
+fn 戦闘の開始を2回流しても_同じ結果になり_レリックを失えば印は外れる() {
+    let all = [
+        (RelicKind::Srs, 1),
+        (RelicKind::SevenBag, 1),
+        (RelicKind::Hold, 1),
+        (RelicKind::Ghost, 1),
+        (RelicKind::Color, 1),
+        (RelicKind::LockDown, 2),
+        (RelicKind::Next, 2),
+    ];
+    let mut app = battle_app_with_relics(&all);
+    let first = rules(&mut app);
+    assert_eq!(
+        first,
+        Rules {
+            srs: true,
+            seven_bag: true,
+            hold: true,
+            ghost: true,
+            colored: true,
+            lock_down: LockDownRule::new(4, ms(500)),
+            next: NextCount::new(2),
+        }
+    );
+    // `Build` をもう1回流す。
+    app.world_mut()
+        .run_system_cached(relic_apply_system)
+        .unwrap();
+    assert_eq!(rules(&mut app), first);
+    // レリックを失ったあとに流すと、印は外れ、値は基準に戻る。
+    *app.world_mut().resource_mut::<Relics>() = Relics::default();
+    app.world_mut()
+        .run_system_cached(relic_apply_system)
+        .unwrap();
+    assert_eq!(rules(&mut app), Rules::default());
 }
 
 #[test]
 fn ロックダウンは重ねるごとに_機会が_4_7_と増え_6つで16になる() {
     for (stacks, count) in [(1, 1), (2, 4), (3, 7), (6, 16)] {
         let mut app = battle_app_with_relics(&[(RelicKind::LockDown, stacks)]);
-        assert_eq!(rules(&mut app).5, LockDown::new(count, ms(500)), "{stacks}");
+        assert_eq!(
+            rules(&mut app).lock_down,
+            LockDownRule::new(count, ms(500)),
+            "{stacks}"
+        );
         let (count, time) = RelicConfig::load().lock_down(stacks);
-        assert_eq!(rules(&mut app).5, LockDown::new(count, time));
+        assert_eq!(rules(&mut app).lock_down, LockDownRule::new(count, time));
     }
 }
 
@@ -232,15 +238,15 @@ fn 永続のレリックは_ランの最初の戦闘から効く() {
     go(&mut app, AppState::Battle);
     assert_eq!(
         rules(&mut app),
-        (
-            RotationRule::Srs,
-            SpawnRule::SevenBag,
-            HoldEnabled::new(true),
-            GhostVisible::new(true),
-            MinoColors::new(true),
-            LockDown::new(4, ms(500)),
-            NextVisible::new(2),
-        )
+        Rules {
+            srs: true,
+            seven_bag: true,
+            hold: true,
+            ghost: true,
+            colored: true,
+            lock_down: LockDownRule::new(4, ms(500)),
+            next: NextCount::new(2),
+        }
     );
     // 最初に出るミノのロックダウン、HOLD と NEXT の枠、待ち行列。
     assert!(matches!(
@@ -303,18 +309,18 @@ fn 取るを決めると_持ち物に増えて_次の階で効く() {
         assert_eq!(relics_of(&app).count(kind), 1, "{kind:?}");
         // 次の階の戦闘の開始時に、持ち物からルールの値が作られる。
         let config = RelicConfig::load();
-        let mut expected = defaults();
+        let mut expected = Rules::default();
         match kind {
-            RelicKind::Srs => expected.0 = RotationRule::Srs,
+            RelicKind::Srs => expected.srs = true,
             RelicKind::LockDown => {
                 let (count, time) = config.lock_down(1);
-                expected.5 = LockDown::new(count, time);
+                expected.lock_down = LockDownRule::new(count, time);
             }
-            RelicKind::Hold => expected.2 = HoldEnabled::new(true),
-            RelicKind::Next => expected.6 = NextVisible::new(1),
-            RelicKind::SevenBag => expected.1 = SpawnRule::SevenBag,
-            RelicKind::Ghost => expected.3 = GhostVisible::new(true),
-            RelicKind::Color => expected.4 = MinoColors::new(true),
+            RelicKind::Hold => expected.hold = true,
+            RelicKind::Next => expected.next = NextCount::new(1),
+            RelicKind::SevenBag => expected.seven_bag = true,
+            RelicKind::Ghost => expected.ghost = true,
+            RelicKind::Color => expected.colored = true,
         }
         assert_eq!(rules(&mut app), expected, "{kind:?}");
     }
@@ -330,7 +336,7 @@ fn 取るを2回続けると_重ねられるレリックは数が増える() {
         frame(&mut app, 16, &[], &[]);
     }
     assert_eq!(relics_of(&app).count(RelicKind::Next), 2);
-    assert_eq!(rules(&mut app).6, NextVisible::new(2));
+    assert_eq!(rules(&mut app).next, NextCount::new(2));
 }
 
 #[test]
@@ -347,7 +353,7 @@ fn 取らないを決めると_持ち物もルールも変わらない() {
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(relics_of(&app), Relics::default());
-    assert_eq!(rules(&mut app), defaults());
+    assert_eq!(rules(&mut app), Rules::default());
 }
 
 #[test]
@@ -463,7 +469,7 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(relics_of(&app).count(RelicKind::Color), 1);
-    assert!(rules(&mut app).4.colored());
+    assert!(rules(&mut app).colored);
     // 負けてタイトルへ戻り、新しいランを始める。
     block_spawn(&mut app);
     frame(&mut app, 16, &[], &[]);
@@ -478,10 +484,10 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     assert_eq!(relics.count(RelicKind::Color), 0);
     assert_eq!(relics.count(RelicKind::Srs), 1);
     assert_eq!(relics.count(RelicKind::Next), 1);
-    let (rotation, _, _, _, colors, _, next) = rules(&mut app);
-    assert_eq!(rotation, RotationRule::Srs);
-    assert!(!colors.colored());
-    assert_eq!(next, NextVisible::new(1));
+    let rules = rules(&mut app);
+    assert!(rules.srs);
+    assert!(!rules.colored);
+    assert_eq!(rules.next, NextCount::new(1));
 }
 
 #[test]

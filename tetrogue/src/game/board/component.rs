@@ -78,21 +78,10 @@ impl Textures {
     }
 }
 
-/// ミノを種類ごとの色で描くか(ルールの値)。ランの間ずっと残り、既定は描かない(すべてのミノが同じ灰色)。
+/// ミノを種類ごとの色で描く、能力の印。`Player` にあるときだけ有効で、ないときは、すべてのミノが同じ灰色。
 /// 盤面の固定済みのブロック、操作中のミノ、Next、Hold、ゴーストのすべてが読む。戦闘の開始時に決まる値で、戦闘中は変えない。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MinoColors(bool);
-
-impl MinoColors {
-    pub fn new(colored: bool) -> Self {
-        Self(colored)
-    }
-
-    /// 種類ごとの色で描くか。
-    pub fn colored(&self) -> bool {
-        self.0
-    }
-}
+pub struct Colored;
 
 /// 画面での見た目。ブロックの色を持つ。`Mino` と同じ Entity に付けて、描画に使う。
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -109,9 +98,9 @@ impl Display {
         self.0
     }
 
-    /// ミノの種類の色。色の選び方はここだけ。`colors` が色なしなら、どの種類も同じ灰色。
-    pub fn of(kind: MinoKind, colors: &MinoColors) -> Self {
-        if !colors.colored() {
+    /// ミノの種類の色。色の選び方はここだけ。`colored` が偽なら、どの種類も同じ灰色。
+    pub fn of(kind: MinoKind, colored: bool) -> Self {
+        if !colored {
             return Self(PLAIN);
         }
         Self(match kind {
@@ -127,14 +116,14 @@ impl Display {
 
     /// 盤面のセル(実部が 0 なら空きで透明、`GARBAGE` ならせり上がりの灰色、それ以外は `MinoKind::id` の `of` の色)の色にする。
     /// 知らない値は、せり上がりと同じ灰色にする。
-    pub fn of_cell(cell: Complex<i32>, colors: &MinoColors) -> Self {
+    pub fn of_cell(cell: Complex<i32>, colored: bool) -> Self {
         match cell.re {
             0 => Self(Color::NONE),
             GARBAGE => Self(GARBAGE_COLOR),
             id => MinoKind::ALL
                 .into_iter()
                 .find(|kind| kind.id() == id)
-                .map_or(Self(GARBAGE_COLOR), |kind| Self::of(kind, colors)),
+                .map_or(Self(GARBAGE_COLOR), |kind| Self::of(kind, colored)),
         }
     }
 }

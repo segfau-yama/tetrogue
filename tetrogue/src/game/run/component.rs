@@ -95,7 +95,7 @@ impl Run {
 
 /// ラン中に持っているレリックの、種類ごとの数(永続のレリックを含む)。ラン単位の記録で、プレイヤーの Entity には持たせない。
 /// ランの最初の戦闘で、永続のレリック(`Profile`)から作り直す(`relics_setup_system`)ので、ラン中に取ったものは、ランが終わると消える。
-/// 戦闘の開始時に、これからルールの値(`RotationRule` など)をまるごと作り直す(`relic` の `relic_apply_system`)。
+/// 戦闘の開始時に、これからルールの値(`Srs` の印、`LockDownRule` など)をまるごと作り直す(`relic` の `relic_apply_system`)。
 /// フィールドは private。数は `count`、増やすのは新しい値を返す `add`。
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Relics(BTreeMap<RelicKind, u32>);

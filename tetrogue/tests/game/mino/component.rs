@@ -1,9 +1,7 @@
 use crate::fixtures::{mino, mino_with_lock, next_mino};
 use std::time::Duration;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
-use tetrogue::game::mino::component::{
-    GhostVisible, LockDown, RotationRule, Shift, ShiftKeys, ShiftMove, Side,
-};
+use tetrogue::game::mino::component::{LockDownRule, Shift, ShiftKeys, ShiftMove, Side};
 use tetrogue::game::shared::config::HandlingConfig;
 
 fn handling(arr_ms: u32, dcd_ms: u32) -> HandlingConfig {
@@ -25,19 +23,15 @@ fn right(pressed: bool) -> ShiftKeys {
 
 #[test]
 fn lock_down_の初期値は古典ルール() {
-    assert_eq!(LockDown::default(), LockDown::new(0, Duration::ZERO));
-}
-
-#[test]
-fn 回転とゴーストのルールの既定値は古典ルール() {
-    assert_eq!(RotationRule::default(), RotationRule::Normal);
-    assert!(!GhostVisible::default().visible());
-    assert!(GhostVisible::new(true).visible());
+    assert_eq!(
+        LockDownRule::default(),
+        LockDownRule::new(0, Duration::ZERO)
+    );
 }
 
 #[test]
 fn lock_down_は出たミノに値を適用し_回転の記録は残す() {
-    let lock_down = LockDown::new(3, Duration::from_millis(500));
+    let lock_down = LockDownRule::new(3, Duration::from_millis(500));
     let spawned = Mino::new(
         MinoKind::T,
         Index { i: 19, j: 3 },
@@ -65,7 +59,7 @@ fn lock_down_は出たミノに値を適用し_回転の記録は残す() {
     // 位置・向き・種類は変えない。
     assert_eq!(lock_down.apply(spawned).index(), spawned.index());
     assert_eq!(
-        LockDown::default().apply(mino_with_lock(
+        LockDownRule::default().apply(mino_with_lock(
             MinoKind::T,
             5,
             3,
@@ -80,7 +74,7 @@ fn lock_down_は出たミノに値を適用し_回転の記録は残す() {
 
 #[test]
 fn lock_down_は_move_状態以外を変えない() {
-    let lock_down = LockDown::new(3, Duration::from_millis(500));
+    let lock_down = LockDownRule::new(3, Duration::from_millis(500));
     let next = next_mino(MinoKind::T, Index { i: 0, j: 0 }, 2);
     assert_eq!(lock_down.apply(next), next);
 }
@@ -164,20 +158,23 @@ fn cut_は_dcd_が_0_なら何もしない() {
 
 #[test]
 fn lock_down_の値はアクセサで読める() {
-    let lock_down = LockDown::new(15, Duration::from_millis(500));
+    let lock_down = LockDownRule::new(15, Duration::from_millis(500));
     assert_eq!(lock_down.count(), 15);
     assert_eq!(lock_down.time(), Duration::from_millis(500));
 }
 
 #[test]
 fn lock_down_は回数0なら猶予0を許す() {
-    assert_eq!(LockDown::new(0, Duration::ZERO), LockDown::default());
+    assert_eq!(
+        LockDownRule::new(0, Duration::ZERO),
+        LockDownRule::default()
+    );
 }
 
 #[test]
 #[should_panic(expected = "time は 0 より大きく")]
 fn lock_down_は回数があるのに猶予0なら拒む() {
-    let _ = LockDown::new(1, Duration::ZERO);
+    let _ = LockDownRule::new(1, Duration::ZERO);
 }
 
 #[test]

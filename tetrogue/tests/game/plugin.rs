@@ -103,9 +103,9 @@ mod states {
     use tetrogue::game::enemy::component::{AttackFill, Enemy, HealthFill};
     use tetrogue::game::mino::component::Controller;
     use tetrogue::game::mino::component::GhostMino;
-    use tetrogue::game::mino::component::{Gravity, GravityInterval, LockDown};
+    use tetrogue::game::mino::component::{Gravity, GravityInterval, LockDownRule};
+    use tetrogue::game::next::component::NextCount;
     use tetrogue::game::next::component::NextPanel;
-    use tetrogue::game::next::component::NextVisible;
     use tetrogue::game::run::component::Banner;
     use tetrogue::game::run::component::Relics;
     use tetrogue::game::score::component::Scorer;
@@ -317,10 +317,10 @@ mod states {
         assert_eq!(count::<Player>(&mut app), 1);
         let world = app.world_mut();
         let (lock, visible, rate) = world
-            .query::<(&LockDown, &NextVisible, &OffsetRate)>()
+            .query::<(&LockDownRule, &NextCount, &OffsetRate)>()
             .single(world)
             .unwrap();
-        assert_eq!(*lock, LockDown::new(16, Duration::from_millis(500)));
+        assert_eq!(*lock, LockDownRule::new(16, Duration::from_millis(500)));
         assert_eq!(visible.count(), 3);
         assert_eq!(rate.points(), 321);
     }
@@ -331,17 +331,17 @@ mod states {
         insert_on_player(
             &mut app,
             (
-                NextVisible::new(5),
-                LockDown::new(9, Duration::from_millis(100)),
+                NextCount::new(5),
+                LockDownRule::new(9, Duration::from_millis(100)),
             ),
         );
         win(&mut app);
         let world = app.world_mut();
         let (lock, visible) = world
-            .query::<(&LockDown, &NextVisible)>()
+            .query::<(&LockDownRule, &NextCount)>()
             .single(world)
             .unwrap();
-        assert_eq!(*lock, LockDown::default());
+        assert_eq!(*lock, LockDownRule::default());
         assert_eq!(visible.count(), 2);
     }
 
@@ -387,7 +387,7 @@ mod states {
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Player>(&mut app), 0);
         assert_eq!(count::<BoardSize>(&mut app), 0);
-        assert_eq!(count::<LockDown>(&mut app), 0);
+        assert_eq!(count::<LockDownRule>(&mut app), 0);
     }
 
     #[test]
@@ -397,8 +397,8 @@ mod states {
         insert_on_player(
             &mut app,
             (
-                LockDown::new(15, Duration::from_millis(500)),
-                NextVisible::new(4),
+                LockDownRule::new(15, Duration::from_millis(500)),
+                NextCount::new(4),
                 OffsetRate::new(999),
                 BoardSize::new(12, 22, 20),
             ),
@@ -415,10 +415,10 @@ mod states {
         assert_ne!(player(&mut app), old);
         let world = app.world_mut();
         let (lock, visible, rate, size) = world
-            .query::<(&LockDown, &NextVisible, &OffsetRate, &BoardSize)>()
+            .query::<(&LockDownRule, &NextCount, &OffsetRate, &BoardSize)>()
             .single(world)
             .unwrap();
-        assert_eq!(*lock, LockDown::default());
+        assert_eq!(*lock, LockDownRule::default());
         assert_eq!(visible.count(), 0);
         assert_eq!(rate.points(), 200);
         assert_eq!(

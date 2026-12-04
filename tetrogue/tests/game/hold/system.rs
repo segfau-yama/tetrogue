@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use std::time::Duration;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
-use tetrogue::game::hold::component::HoldEnabled;
+use tetrogue::game::hold::component::{Hold, HoldPanel};
 use tetrogue::game::mino::component::GravityInterval;
 use tetrogue::game::shared::config::{HandlingConfig, RelicKind};
 
@@ -28,13 +28,15 @@ fn ホールドできないルールでは_キーを押しても何も起きな�
 }
 
 #[test]
-fn プレイヤーにホールドの既定値が付く() {
+fn ホールドの印がなければ_枠もない_印があれば_枠が作られる() {
     let mut app = app();
     let world = app.world_mut();
-    assert_eq!(
-        *world.query::<&HoldEnabled>().single(world).unwrap(),
-        HoldEnabled::default()
-    );
+    assert_eq!(world.query::<&Hold>().iter(world).count(), 0);
+    assert_eq!(world.query::<&HoldPanel>().iter(world).count(), 0);
+    let mut app = hold_app();
+    let world = app.world_mut();
+    assert_eq!(world.query::<&Hold>().iter(world).count(), 1);
+    assert_eq!(world.query::<&HoldPanel>().iter(world).count(), 1);
 }
 
 #[test]

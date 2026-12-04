@@ -4,13 +4,15 @@ use crate::fixtures::{
     put, score_of, set_board, wait,
 };
 use bevy::input::keyboard::KeyCode;
+use bevy::prelude::{Entity, With};
 use num_complex::Complex;
 use std::time::Duration;
 use tetris_core::models::mino::MinoModel;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::mino::component::{
-    Controller, Gravity, GravityInterval, LockDown, RotationRule, Shift, SoftDrop,
+    Controller, Ghost, Gravity, GravityInterval, LockDownRule, Shift, SoftDrop, Srs,
 };
+use tetrogue::game::shared::component::Player;
 use tetrogue::game::shared::config::{BoardConfig, RelicKind};
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
@@ -306,7 +308,7 @@ fn ミノの_fall_は盤面を見ない() {
 fn プレイヤーに古典ルールの値が付く() {
     let mut app = app();
     let world = app.world_mut();
-    let lock_down = *world.query::<&LockDown>().single(world).unwrap();
+    let lock_down = *world.query::<&LockDownRule>().single(world).unwrap();
     // 操作の状態は、プレイヤーではなく、戦闘ごとの `Controller` が持つ。
     let gravity = world
         .query_filtered::<&Gravity, bevy::prelude::With<Controller>>()
@@ -314,7 +316,7 @@ fn プレイヤーに古典ルールの値が付く() {
         .unwrap();
     let config = BoardConfig::load();
     assert_eq!(gravity.seconds(), config.gravity_seconds);
-    assert_eq!(lock_down, LockDown::default());
+    assert_eq!(lock_down, LockDownRule::default());
     assert_eq!(lock_down.time(), Duration::ZERO);
     assert_eq!(world.query::<&Shift>().iter(world).count(), 1);
     assert_eq!(world.query::<&SoftDrop>().iter(world).count(), 1);
@@ -352,26 +354,40 @@ fn 回転のルールが_srs_なら壁蹴りできる() {
 }
 
 #[test]
-fn 回転のルールは値を書き換えて切り替わる() {
+fn 回転のルールは_srs_の印の有無で切り替わる() {
     let mut app = app();
     let t = blocked_on_left(&mut app);
     let world = app.world_mut();
-    *world
-        .query::<&mut RotationRule>()
-        .single_mut(world)
-        .unwrap() = RotationRule::Srs;
+    let player = world
+        .query_filtered::<Entity, With<Player>>()
+        .single(world)
+        .unwrap();
+    world.entity_mut(player).insert(Srs);
     frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
-    assert_ne!(moving(&mut app), t);
+    assert_ne!(moving(&mut app), t, "Srs があれば壁蹴りで回る");
 }
 
 #[test]
-fn プレイヤーに回転のルールの既定値が付く() {
+fn srs_の印がなければ_壁蹴りなしの回転だけが動く() {
+    let mut app = battle_app_with_relics(&[(RelicKind::Srs, 1)]);
+    let t = blocked_on_left(&mut app);
+    let world = app.world_mut();
+    let player = world
+        .query_filtered::<Entity, With<Player>>()
+        .single(world)
+        .unwrap();
+    assert!(world.entity(player).contains::<Srs>());
+    world.entity_mut(player).remove::<Srs>();
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    assert_eq!(moving(&mut app), t, "Srs がなければ壁蹴りで回らない");
+}
+
+#[test]
+fn プレイヤーに回転と_ゴーストの印は付かない() {
     let mut app = app();
     let world = app.world_mut();
-    assert_eq!(
-        *world.query::<&RotationRule>().single(world).unwrap(),
-        RotationRule::Normal
-    );
+    assert_eq!(world.query::<&Srs>().iter(world).count(), 0);
+    assert_eq!(world.query::<&Ghost>().iter(world).count(), 0);
 }
 
 // 最下行を更新したときの、ロックダウンのやり直し(ガイドライン)

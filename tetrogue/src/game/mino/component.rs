@@ -69,12 +69,12 @@ impl SoftDrop {
 /// カードやレリックで書き換える。古典ルールは、回数 0・猶予 0(接地した瞬間に固定)。
 /// 出現時の `timer` は `time` で始まる。不変条件「`count > 0` なら `time > 0`」は `new` が守る。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct LockDown {
+pub struct LockDownRule {
     count: u32,
     time: Duration,
 }
 
-impl LockDown {
+impl LockDownRule {
     /// `count` は固定までの機会の数(やり直しの回数 + 1)。0 なら、接地した瞬間に固定する。
     /// `time` は接地してから固定するまでの猶予で、操作のたびにここへ戻る。
     /// `count > 0` で `time` が 0 だと、機会があるのに猶予がなく意味をなさないため、パニックする。
@@ -120,29 +120,13 @@ impl LockDown {
     }
 }
 
-/// 回転のルール(ルールの値)。どれか1つだけが有効なので、値を書き換えて切り替える。ランの間ずっと残り、既定は Normal。
+/// 回転を SRS(壁蹴りあり。`SrsRotation`)にする、能力の印。`Player` にあるときだけ有効で、ないときは壁蹴りなし(`NormalRotation`)。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RotationRule {
-    /// 壁蹴りなし(`NormalRotation`)。
-    #[default]
-    Normal,
-    /// SRS(`SrsRotation`)。
-    Srs,
-}
+pub struct Srs;
 
-/// ゴースト(着地位置の影)を表示するか(ルールの値)。ランの間ずっと残り、既定は表示しない。
+/// ゴースト(着地位置の影)を出す、能力の印。`Player` にあるときだけ出す。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct GhostVisible(bool);
-
-impl GhostVisible {
-    pub fn new(visible: bool) -> Self {
-        Self(visible)
-    }
-
-    pub fn visible(&self) -> bool {
-        self.0
-    }
-}
+pub struct Ghost;
 
 /// 左右の方向。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

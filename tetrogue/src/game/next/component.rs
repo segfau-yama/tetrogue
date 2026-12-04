@@ -4,9 +4,9 @@ use bevy::prelude::Component;
 /// 画面に出す Next の数。内部の待ち行列の長さ(`NEXT_LEN`)とは別のデータで、レリックやボスで変わる。
 /// 古典ルールは 0(表示しない)。`NEXT_LEN` を超える値は、作るときに `NEXT_LEN` に切り詰める。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NextVisible(usize);
+pub struct NextCount(usize);
 
-impl NextVisible {
+impl NextCount {
     pub fn new(count: usize) -> Self {
         Self(count.min(NEXT_LEN))
     }
@@ -16,17 +16,11 @@ impl NextVisible {
     }
 }
 
-/// ミノの供給のルール(ルールの値)。どれか1つだけが有効なので、値を書き換えて切り替える。ランの間ずっと残り、既定は Random。
+/// ミノの順番を7種1巡(`SevenBagSpawn`)にする、能力の印。`Player` にあるときだけ有効で、ないときは完全ランダム(`RandomSpawn`)。
 /// 待ち行列は戦闘ごとに作り直すので、変えた値は次の戦闘から効く。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SpawnRule {
-    /// 完全ランダム(`RandomSpawn`)。
-    #[default]
-    Random,
-    /// 7種1巡(`SevenBagSpawn`)。
-    SevenBag,
-}
+pub struct SevenBag;
 
-/// NEXT の枠の Entity の印。地、外枠、見出し(`Text2d`)を持つ。`NextVisible` が 0 より大きいときだけ表示する。
+/// NEXT の枠の Entity の印。地、外枠、見出し(`Text2d`)を持つ。`NextCount` が 0 より大きいときだけ表示する。
 #[derive(Component)]
 pub struct NextPanel;

@@ -7,8 +7,8 @@ use bevy::prelude::*;
 use std::time::Duration;
 use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::spawn::NEXT_LEN;
-use tetrogue::game::mino::component::LockDown;
-use tetrogue::game::next::component::{NextVisible, SpawnRule};
+use tetrogue::game::mino::component::LockDownRule;
+use tetrogue::game::next::component::{NextCount, SevenBag};
 use tetrogue::game::shared::config::RelicKind;
 
 fn counts(app: &mut App) -> Vec<u32> {
@@ -85,7 +85,7 @@ fn 古典ルールの出現は回数_0_猶予_0() {
 #[test]
 fn lock_down_の値を変えると次に出るミノの回数と猶予が変わる() {
     let mut app = app();
-    set_lock_down(&mut app, LockDown::new(3, Duration::from_millis(500)));
+    set_lock_down(&mut app, LockDownRule::new(3, Duration::from_millis(500)));
     put(&mut app, grounded_t());
     frame(&mut app, 16, &[], &[]);
     // 回数 0 の T が固定され、次のミノが、設定の値(timer を lock_time で始める)で出る。
@@ -105,7 +105,7 @@ fn lock_down_の値を変えると次に出るミノの回数と猶予が変わ�
 #[test]
 fn 出たミノが接地していても_猶予のぶん固定が遅れる() {
     let mut app = app();
-    set_lock_down(&mut app, LockDown::new(3, Duration::from_millis(500)));
+    set_lock_down(&mut app, LockDownRule::new(3, Duration::from_millis(500)));
     put(&mut app, grounded_t());
     frame(&mut app, 16, &[], &[]);
     // 次のミノを、接地した位置に動かして、猶予が尽きるまで固定されないことを確かめる。
@@ -127,7 +127,7 @@ fn 表示数の_component_は古典ルールで_0() {
     let mut app = app();
     let world = app.world_mut();
     assert_eq!(
-        world.query::<&NextVisible>().single(world).unwrap().count(),
+        world.query::<&NextCount>().single(world).unwrap().count(),
         0
     );
 }
@@ -136,7 +136,7 @@ fn 表示数の_component_は古典ルールで_0() {
 fn プレイヤーに_next_の表示数0が付く() {
     let mut app = app();
     let world = app.world_mut();
-    let next_visible = world.query::<&NextVisible>().single(world).unwrap();
+    let next_visible = world.query::<&NextCount>().single(world).unwrap();
     assert_eq!(next_visible.count(), 0);
 }
 
@@ -157,13 +157,22 @@ fn sequence(app: &mut App) -> Vec<MinoKind> {
 }
 
 #[test]
-fn 供給のルールの既定値は完全ランダム() {
-    let mut app = app();
-    let world = app.world_mut();
-    assert_eq!(
-        *world.query::<&SpawnRule>().single(world).unwrap(),
-        SpawnRule::Random
-    );
+fn 供給のルールは_印がなければ完全ランダム() {
+    let mut first = app();
+    let world = first.world_mut();
+    assert_eq!(world.query::<&SevenBag>().iter(world).count(), 0);
+    // 完全ランダムなら、最初の7個が全種になるとは限らない(全種になる確率は 0.6% 程度なので、40回のどこかで崩れる)。
+    let broken = (0..40).any(|_| {
+        let mut app = app();
+        frame(&mut app, 16, &[], &[]);
+        let kinds = sequence(&mut app);
+        kinds
+            .as_chunks::<7>()
+            .0
+            .iter()
+            .any(|bag| !MinoKind::ALL.iter().all(|kind| bag.contains(kind)))
+    });
+    assert!(broken);
 }
 
 #[test]

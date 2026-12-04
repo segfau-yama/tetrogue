@@ -1,8 +1,8 @@
-//! HOLD の枠の Entity(`HoldPanel`)の作成と、ホールド中のミノの描画。`HoldEnabled` が偽(古典ルール)なら、枠は作らない。
+//! HOLD の枠の Entity(`HoldPanel`)の作成と、ホールド中のミノの描画。`Hold` がない(古典ルール)なら、枠は作らない。
 //! 枠は盤面の左(被弾予定のゲージの左)に、盤面の上端にそろえて置く。
 use crate::game::board::component::Display;
 use crate::game::core::models::mino::{Mino, MinoState};
-use crate::game::hold::component::{HoldEnabled, HoldPanel};
+use crate::game::hold::component::{Hold, HoldPanel};
 use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
 use crate::game::shared::component::{BoardSize, Player};
@@ -31,13 +31,13 @@ fn slot(board: &BoardSize) -> Vec2 {
 }
 
 /// HOLD の枠の Entity(`HoldPanel`)。地と外枠、見出しの帯と文字(`Text2d`)を持つ。戦闘の開始時に作り、戦闘が終わると消える。
-/// `HoldEnabled` が偽のときは作らない。
+/// `Hold` がないときは作らない。
 pub fn hold_setup_system(
     mut commands: Commands,
-    player: Single<(&BoardSize, &HoldEnabled), With<Player>>,
+    player: Single<(&BoardSize, Has<Hold>), With<Player>>,
 ) {
-    let (board, enabled) = *player;
-    if !enabled.enabled() {
+    let (board, hold) = *player;
+    if !hold {
         return;
     }
     let (center, size) = panel(board);

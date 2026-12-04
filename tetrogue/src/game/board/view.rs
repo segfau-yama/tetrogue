@@ -1,7 +1,7 @@
 //! 盤面の Entity(`Field`)の作成と描画。盤面の地、マス目の線、外枠、見える行ぶんのセル、敗北の覆い。
 //! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、盤面が変わったときだけ、セルの色を更新する。
 use crate::game::board::component::Display;
-use crate::game::board::component::{Cell, Defeated, DefeatedCover, Field, MinoColors, Textures};
+use crate::game::board::component::{Cell, Colored, Defeated, DefeatedCover, Field, Textures};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
 use crate::game::shared::component::{BoardSize, Player};
@@ -99,13 +99,13 @@ pub fn field_setup_system(
 /// 盤面が変わったとき、セルの色を更新する。変わらないセルは触らない。
 pub fn board_system(
     board: Single<&Board, (With<Field>, Changed<Board>)>,
-    colors: Single<&MinoColors, With<Player>>,
+    colored: Single<Has<Colored>, With<Player>>,
     mut cells: Query<(&Cell, &mut Sprite)>,
 ) {
     for (cell, mut sprite) in &mut cells {
         let index = cell.index();
         let color =
-            Display::of_cell(board.rows()[index.i as usize][index.j as usize], &colors).color();
+            Display::of_cell(board.rows()[index.i as usize][index.j as usize], *colored).color();
         if sprite.color != color {
             sprite.color = color;
         }

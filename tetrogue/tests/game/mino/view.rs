@@ -5,11 +5,12 @@ use crate::fixtures::{
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetris_core::services::placement::PlacementService;
-use tetrogue::game::board::component::{Display, MinoColors};
+use tetrogue::game::board::component::Display;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::placement::Placement;
-use tetrogue::game::mino::component::{GhostMino, GhostVisible, Look};
+use tetrogue::game::mino::component::{Ghost, GhostMino, Look};
+use tetrogue::game::shared::component::Player;
 use tetrogue::game::shared::config::RelicKind;
 use tetrogue::game::shared::layout::{Z_ACTIVE, Z_GHOST, cell_center};
 
@@ -24,7 +25,7 @@ fn すべてのミノに見た目と4マスの子が付く() {
         .collect::<Vec<_>>();
     assert!(!minos.is_empty());
     for (kind, display, children) in minos {
-        assert_eq!(display, Some(Display::of(kind, &MinoColors::default())));
+        assert_eq!(display, Some(Display::of(kind, false)));
         assert_eq!(children, Some(4));
     }
 }
@@ -141,7 +142,7 @@ fn ゴーストは既定では出ない() {
 }
 
 #[test]
-fn ゴーストの表示は値で切り替わる() {
+fn ゴーストの表示は印の有無で切り替わる() {
     let mut app = ghost_app();
     put(&mut app, floating_t());
     frame(&mut app, 16, &[], &[]);
@@ -154,10 +155,11 @@ fn ゴーストの表示は値で切り替わる() {
     };
     assert_eq!(visibility(&mut app), Visibility::Inherited);
     let world = app.world_mut();
-    *world
-        .query::<&mut GhostVisible>()
-        .single_mut(world)
-        .unwrap() = GhostVisible::new(false);
+    let player = world
+        .query_filtered::<Entity, With<Player>>()
+        .single(world)
+        .unwrap();
+    world.entity_mut(player).remove::<Ghost>();
     frame(&mut app, 16, &[], &[]);
     assert_eq!(visibility(&mut app), Visibility::Hidden);
 }
@@ -179,7 +181,7 @@ fn ゴーストの色は_色ありなら種類の色_色なしなら灰色() {
             .unwrap()
             .to_vec();
         let color = world.get::<Sprite>(children[0]).unwrap().color;
-        let expected = Display::of(MinoKind::T, &MinoColors::new(colored)).color();
+        let expected = Display::of(MinoKind::T, colored).color();
         assert_eq!(color, expected.with_alpha(color.alpha()));
         assert!(color.alpha() < 0.5);
     }
@@ -251,10 +253,7 @@ fn 色なしでは_操作中のミノのブロックも同じ灰色() {
         .collect::<Vec<_>>();
     assert!(!colors.is_empty());
     assert!(colors.iter().all(|&color| color == colors[0]));
-    assert_eq!(
-        colors[0],
-        Display::of(MinoKind::I, &MinoColors::default()).color()
-    );
+    assert_eq!(colors[0], Display::of(MinoKind::I, false).color());
 }
 
 #[test]
@@ -271,7 +270,7 @@ fn 色ありでは_ミノのブロックが種類の色() {
         for child in children {
             assert_eq!(
                 world.get::<Sprite>(child).unwrap().color,
-                Display::of(kind, &MinoColors::new(true)).color()
+                Display::of(kind, true).color()
             );
         }
     }

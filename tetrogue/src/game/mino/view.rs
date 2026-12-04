@@ -1,10 +1,10 @@
 //! 操作中のミノとゴーストの描画。ミノは、出現したときに4マスぶんの子のスプライトを持つ Entity にする(Next のミノも含む)。
 //! 位置は、見た目に関わる変化があったときだけ更新する。Next のミノの位置と表示は `next/view.rs`。
-use crate::game::board::component::{Defeated, Display, MinoColors, Textures};
+use crate::game::board::component::{Colored, Defeated, Display, Textures};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use crate::game::core::services::placement::Placement;
-use crate::game::mino::component::{GhostMino, GhostVisible, Look};
+use crate::game::mino::component::{Ghost, GhostMino, Look};
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{CELL, Z_ACTIVE, Z_GHOST, cell_center};
 use crate::game::shared::schedule::AppState;
@@ -15,16 +15,16 @@ use tetris_core::services::placement::PlacementService;
 /// ゴーストの不透明度(ミノの色のまま、薄くする)。
 pub const GHOST_ALPHA: f32 = 0.22;
 
-/// 追加された `Mino` の Entity に、種類の `Display`(色は `MinoColors` で決まる)と、4マスぶんの子のスプライトを付ける。
+/// 追加された `Mino` の Entity に、種類の `Display`(色は `Colored` で決まる)と、4マスぶんの子のスプライトを付ける。
 /// 形と位置は `mino_system`(操作中)と `next_system`(Next)が決める。
 pub fn mino_spawn_system(
     mut commands: Commands,
     textures: Res<Textures>,
-    colors: Single<&MinoColors, With<Player>>,
+    colored: Single<Has<Colored>, With<Player>>,
     minos: Query<(Entity, &Mino), Added<Mino>>,
 ) {
     for (entity, mino) in &minos {
-        let display = Display::of(mino.kind(), &colors);
+        let display = Display::of(mino.kind(), *colored);
         commands
             .entity(entity)
             .insert((
@@ -153,39 +153,39 @@ pub fn offsets(mino: &Mino) -> Vec<Vec2> {
         .collect()
 }
 
-/// `ghost_system` が読む、プレイヤーの Component(ゴーストを出すか、色)。
-type GhostRules = (Ref<'static, GhostVisible>, &'static MinoColors);
+/// ゴーストの更新が要るかを見るための、操作中のミノの(種類、位置、向き)。
+type GhostKey = Option<(MinoKind, Index, Direction)>;
 
 /// 操作中のミノの着地位置を、ミノの色で薄く出す。盤面か操作中のミノの位置・向きが変わったときだけ更新する。
-/// 操作中のミノがないとき(敗北を含む)と、ゴーストを出さないルール(`GhostVisible`)のときは、隠す。
+/// 操作中のミノがないとき(敗北を含む)と、ゴーストの印(`Ghost`)がないときのときは、隠す。
 pub fn ghost_system(
     field: Single<(Ref<Board>, Has<Defeated>)>,
-    rules: Single<GhostRules, With<Player>>,
+    rules: Single<(Has<Ghost>, Has<Colored>), With<Player>>,
     size: Single<&BoardSize, With<Player>>,
     minos: Query<&Mino>,
     ghost: Single<(&Children, &mut Visibility), With<GhostMino>>,
     mut blocks: Query<(&mut Transform, &mut Sprite, &mut Visibility), Without<GhostMino>>,
-    mut last: Local<Option<Option<(MinoKind, Index, Direction)>>>,
+    mut last: Local<Option<(GhostKey, bool)>>,
 ) {
     let (board, defeated) = field.into_inner();
-    let (ghost_visible, colors) = rules.into_inner();
+    let (ghost_visible, colored) = rules.into_inner();
     let moving = minos
         .iter()
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
         .filter(|_| !defeated);
     let key = moving.map(|mino| (mino.kind(), mino.index(), mino.direction()));
-    if !board.is_changed() && !ghost_visible.is_changed() && *last == Some(key) {
+    if !board.is_changed() && *last == Some((key, ghost_visible)) {
         return;
     }
-    *last = Some(key);
+    *last = Some((key, ghost_visible));
     let (children, mut visibility) = ghost.into_inner();
-    let Some(mino) = moving.filter(|_| ghost_visible.visible()) else {
+    let Some(mino) = moving.filter(|_| ghost_visible) else {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     };
     visibility.set_if_neq(Visibility::Inherited);
     let landed = Placement::ghost(*mino, &board);
-    let color = Display::of(mino.kind(), colors)
+    let color = Display::of(mino.kind(), colored)
         .color()
         .with_alpha(GHOST_ALPHA);
     for (child, cell) in children.iter().zip(landed.cells()) {

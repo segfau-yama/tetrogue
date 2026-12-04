@@ -4,7 +4,7 @@ use crate::fixtures::{
 };
 use bevy::prelude::*;
 use num_complex::Complex;
-use tetrogue::game::board::component::{Cell, DefeatedCover, Display, MinoColors, Textures};
+use tetrogue::game::board::component::{Cell, DefeatedCover, Display, Textures};
 use tetrogue::game::core::models::board::GARBAGE;
 use tetrogue::game::core::models::mino::MinoKind;
 use tetrogue::game::shared::config::RelicKind;
@@ -57,11 +57,11 @@ fn 固定したブロックは色なしでは同じ灰色() {
     let colors = cell_colors(&mut app);
     assert_eq!(
         color_at(&colors, BOTTOM, 3),
-        Some(Display::of(MinoKind::T, &MinoColors::default()).color())
+        Some(Display::of(MinoKind::T, false).color())
     );
     assert_eq!(
         color_at(&colors, BOTTOM, 3),
-        Some(Display::of(MinoKind::I, &MinoColors::default()).color())
+        Some(Display::of(MinoKind::I, false).color())
     );
     assert_eq!(color_at(&colors, BOTTOM, 0), Some(Color::NONE));
 }
@@ -72,40 +72,40 @@ fn 固定したブロックは色ありでは種類の色() {
     put(&mut app, grounded_t());
     frame(&mut app, 16, &[], &[]);
     let colors = cell_colors(&mut app);
-    let t = Display::of(MinoKind::T, &MinoColors::new(true)).color();
+    let t = Display::of(MinoKind::T, true).color();
     assert_eq!(color_at(&colors, BOTTOM, 3), Some(t));
-    assert_ne!(t, Display::of(MinoKind::T, &MinoColors::default()).color());
+    assert_ne!(t, Display::of(MinoKind::T, false).color());
 }
 
 #[test]
 fn 色の選び方() {
-    let off = MinoColors::default();
-    let on = MinoColors::new(true);
+    let off = false;
+    let on = true;
     // 色なしは、どの種類も同じ。色ありは、種類ごとに違う。
     assert!(
         MinoKind::ALL
             .iter()
-            .all(|&kind| Display::of(kind, &off) == Display::of(MinoKind::I, &off))
+            .all(|&kind| Display::of(kind, off) == Display::of(MinoKind::I, off))
     );
     let colored = MinoKind::ALL
         .iter()
-        .map(|&kind| format!("{:?}", Display::of(kind, &on).color()))
+        .map(|&kind| format!("{:?}", Display::of(kind, on).color()))
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(colored.len(), MinoKind::ALL.len());
     // せり上がりのセルは、色の設定によらず灰色で、空きは透明。
     let garbage = Complex::new(GARBAGE, 0);
     assert_eq!(
-        Display::of_cell(garbage, &off),
-        Display::of_cell(garbage, &on)
+        Display::of_cell(garbage, off),
+        Display::of_cell(garbage, on)
     );
     assert_eq!(
-        Display::of_cell(Complex::new(0, 0), &on).color(),
+        Display::of_cell(Complex::new(0, 0), on).color(),
         Color::NONE
     );
     // 色ありのセルは、種類の色。
     assert_eq!(
-        Display::of_cell(Complex::new(MinoKind::S.id(), 0), &on),
-        Display::of(MinoKind::S, &on)
+        Display::of_cell(Complex::new(MinoKind::S.id(), 0), on),
+        Display::of(MinoKind::S, on)
     );
 }
 
