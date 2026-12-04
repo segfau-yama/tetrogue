@@ -3,7 +3,7 @@ use std::time::Duration;
 /// 得点板固有の動き。
 /// 得点板は、得点・消去ライン数の合計・コンボ・Back-to-Back・直前の消去ライン数・スピン・パーフェクトクリアを持つ。
 /// レベルは、消去ライン数の合計から求める。
-pub trait ScoreBoardModel {
+pub trait ScoreBoardLogic {
     type ScoreBoard;
 
     /// 得点板に記録した、直前の消去ライン数・スピン・パーフェクトクリアから、
