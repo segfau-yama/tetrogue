@@ -438,7 +438,7 @@ pub fn next_count(app: &mut App) -> usize {
 }
 
 /// 画面に出す Next の数を変える。
-pub fn set_next_visible(app: &mut App, count: usize) {
+pub fn set_next_count(app: &mut App, count: usize) {
     let world = app.world_mut();
     *world.query::<&mut NextCount>().single_mut(world).unwrap() = NextCount::new(count);
 }

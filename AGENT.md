@@ -25,6 +25,7 @@
 - **オン/オフは、部品があるかないかで表す。** `HoldEnabled(true)` のような bool の部品は作らず、ホールドできるなら `Hold` の印を付ける(ないのが古典ルール)。
 - **数値は、部品の中の値で持つ。**
 - **機能を足す = その機能の system が使うデータの Component と、その system を足す。** 中央の一覧(全種類の enum、全種類を振り分ける match、全種類を並べた設定ファイル)に書き足す形にしない。たとえばレリックを1つ足すときは、効果の Component と、それを読む system を足すだけで済むようにする。
+- **1つのルールに2つの方法があるときは、印 + サービスに generic な system で表す。** 印(`M`)を付け、サービスを型引数にした system を `With<M>` と `Without<M>` の2回登録する。system の中で `if has_marker` で分けない。
 - **フォルダごとに Entity を作る。** 関心事のフォルダは、自分の Entity を自分で作る。Entity は「印(マーカー)+ データ + 見た目(UI の部品)」を持つ。データ用と表示用の Entity を二重に作らない。
   - 戦闘ごとの Entity は、`DespawnOnExit(Battle)` を付ける。たとえば board の `Field` は、`Board`・敗北したときの `Defeated`・盤面と敗北の覆いを持つ。
   - 印(マーカー)は、Entity を見分けるためだけに付けてもよい(mino の `Controller`、run の `Banner` など。データや見た目は持たなくてよい)。

@@ -136,8 +136,8 @@ fn 表示数の_component_は古典ルールで_0() {
 fn プレイヤーに_next_の表示数0が付く() {
     let mut app = app();
     let world = app.world_mut();
-    let next_visible = world.query::<&NextCount>().single(world).unwrap();
-    assert_eq!(next_visible.count(), 0);
+    let next_count = world.query::<&NextCount>().single(world).unwrap();
+    assert_eq!(next_count.count(), 0);
 }
 
 /// 操作中のミノと、next 状態のミノを順番に並べた種類。
@@ -188,6 +188,19 @@ fn 供給のルールが7種1巡なら_最初から7個ごとに全種がそろ�
                 "{bag:?}"
             );
         }
+    }
+}
+
+#[test]
+fn 七種一巡の印があれば_待ち行列の最初の7個は7種そろう() {
+    for _ in 0..20 {
+        let mut app = battle_app_with_relics(&[(RelicKind::SevenBag, 1)]);
+        frame(&mut app, 16, &[], &[]);
+        let kinds = sequence(&mut app);
+        assert!(
+            MinoKind::ALL.iter().all(|kind| kinds[..7].contains(kind)),
+            "{kinds:?}"
+        );
     }
 }
 

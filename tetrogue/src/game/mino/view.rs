@@ -157,7 +157,7 @@ pub fn offsets(mino: &Mino) -> Vec<Vec2> {
 type GhostKey = Option<(MinoKind, Index, Direction)>;
 
 /// 操作中のミノの着地位置を、ミノの色で薄く出す。盤面か操作中のミノの位置・向きが変わったときだけ更新する。
-/// 操作中のミノがないとき(敗北を含む)と、ゴーストの印(`Ghost`)がないときのときは、隠す。
+/// 操作中のミノがないとき(敗北を含む)と、ゴーストの印(`Ghost`)がないときは、隠す。
 pub fn ghost_system(
     field: Single<(Ref<Board>, Has<Defeated>)>,
     rules: Single<(Has<Ghost>, Has<Colored>), With<Player>>,
