@@ -248,7 +248,7 @@ pub fn lock_system(
     if !Collision::check_collide(&Mino::fall(mino), &board) {
         return;
     }
-    let spin = Spin::check_spin(&mino, &board);
+    let is_spin = Spin::check_spin(&mino, &board);
     let Some(locked) = Placement::lock(&mino, (*board).clone()) else {
         return;
     };
@@ -258,7 +258,7 @@ pub fn lock_system(
             .insert(Defeated::new(DefeatCause::LockOut));
     }
     let rows = locked.clear_rows();
-    let (cleared, scored) = Placement::clear(locked, *score_board, spin.then_some(&mino));
+    let (cleared, scored) = Placement::clear(locked, *score_board, is_spin.then_some(&mino));
     locked_messages.write(Locked {
         mino,
         cells: mino.cells(),
