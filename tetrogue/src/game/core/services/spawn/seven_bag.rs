@@ -1,6 +1,7 @@
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
-use crate::game::core::services::spawn::random::{RandomSpawn, fill_with};
+use crate::game::core::services::spawn::fill_with;
+use crate::game::core::services::spawn::random::RandomSpawn;
 use std::collections::BTreeMap;
 use tetris_core::services::spawn::SpawnService;
 

@@ -1,4 +1,6 @@
 use crate::fixtures::{BOTTOM, block, cells, edited, empty_board, mino};
+use num_complex::Complex;
+use tetris_core::models::mino::MinoModel;
 use tetris_core::services::rotation::RotationService;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind};
@@ -118,4 +120,116 @@ fn 半回転は壁蹴りをしない() {
         <SrsRotation as RotationService>::rotate_half(t, &blocked),
         t
     );
+}
+
+type Kicks = [(i32, i32); 5];
+
+/// ガイドラインの SRS の壁蹴りの表(x は右、y は上が正)。`(回転前, 回転後, 候補)`。J・L・S・T・Z 共通。
+#[rustfmt::skip]
+const JLSTZ: [(Direction, Direction, Kicks); 8] = {
+    use Direction::{East as R, North as O, South as T, West as L};
+    [
+        (O, R, [(0, 0), (-1, 0), (-1, 1), (0, -2), (-1, -2)]),
+        (R, O, [(0, 0), (1, 0), (1, -1), (0, 2), (1, 2)]),
+        (R, T, [(0, 0), (1, 0), (1, -1), (0, 2), (1, 2)]),
+        (T, R, [(0, 0), (-1, 0), (-1, 1), (0, -2), (-1, -2)]),
+        (T, L, [(0, 0), (1, 0), (1, 1), (0, -2), (1, -2)]),
+        (L, T, [(0, 0), (-1, 0), (-1, -1), (0, 2), (-1, 2)]),
+        (L, O, [(0, 0), (-1, 0), (-1, -1), (0, 2), (-1, 2)]),
+        (O, L, [(0, 0), (1, 0), (1, 1), (0, -2), (1, -2)]),
+    ]
+};
+
+/// I の表。
+#[rustfmt::skip]
+const I: [(Direction, Direction, Kicks); 8] = {
+    use Direction::{East as R, North as O, South as T, West as L};
+    [
+        (O, R, [(0, 0), (-2, 0), (1, 0), (-2, -1), (1, 2)]),
+        (R, O, [(0, 0), (2, 0), (-1, 0), (2, 1), (-1, -2)]),
+        (R, T, [(0, 0), (-1, 0), (2, 0), (-1, 2), (2, -1)]),
+        (T, R, [(0, 0), (1, 0), (-2, 0), (1, -2), (-2, 1)]),
+        (T, L, [(0, 0), (2, 0), (-1, 0), (2, 1), (-1, -2)]),
+        (L, T, [(0, 0), (-2, 0), (1, 0), (-2, -1), (1, 2)]),
+        (L, O, [(0, 0), (1, 0), (-2, 0), (1, -2), (-2, 1)]),
+        (O, L, [(0, 0), (-1, 0), (2, 0), (-1, 2), (2, -1)]),
+    ]
+};
+
+/// 表のすべての組・候補について、その候補だけが空いている盤面で、その候補の位置に回ることを確かめる。
+fn check_table(kind: MinoKind, table: &[(Direction, Direction, Kicks)]) {
+    for &(from, to, kicks) in table {
+        let m = mino(kind, 30, 4, from);
+        // 時計回りか、反時計回りか。
+        let clockwise = <Mino as MinoModel>::rotate_cw(m).direction() == to;
+        let rotated = if clockwise {
+            <Mino as MinoModel>::rotate_cw(m)
+        } else {
+            <Mino as MinoModel>::rotate_ccw(m)
+        };
+        assert_eq!(rotated.direction(), to);
+        for (k, &(x, y)) in kicks.iter().enumerate() {
+            // 行は下が正なので、y は引く。
+            let target = Index {
+                i: rotated.index().i - y,
+                j: rotated.index().j + x,
+            };
+            let open = Mino::new(kind, target, to, rotated.state()).cells();
+            let b = edited(&empty_board(), |i, j, _| {
+                if open.contains(&Index { i, j }) {
+                    Complex::ZERO
+                } else {
+                    block()
+                }
+            });
+            let result = if clockwise { cw(m, &b) } else { ccw(m, &b) };
+            assert_eq!(
+                result.index(),
+                target,
+                "{kind:?} {from:?}->{to:?} の {}番目の候補 ({x}, {y})",
+                k + 1
+            );
+            assert_eq!(result.direction(), to);
+        }
+    }
+}
+
+#[test]
+fn j_l_s_t_z_の壁蹴りは表のすべての候補どおり() {
+    for kind in [
+        MinoKind::J,
+        MinoKind::L,
+        MinoKind::S,
+        MinoKind::T,
+        MinoKind::Z,
+    ] {
+        check_table(kind, &JLSTZ);
+    }
+}
+
+#[test]
+fn i_の壁蹴りは表のすべての候補どおり() {
+    check_table(MinoKind::I, &I);
+}
+
+#[test]
+fn tst_の最後の候補で_南から東へ回して穴に入る() {
+    // 左の壁(列 3)と、穴の上のかぶさり(行 33 の列 4・5)がある、3段の縦穴(列 4、行 35〜37)。
+    // 南向きの T(行 34 の列 4〜6、出っ張りが (35, 5))を反時計回りに東向きにすると、
+    // 最初の4つの候補はかぶさりか床にふさがれ、5番目 (-1, -2)(左へ1、下へ2)で穴に入る。
+    let b = edited(&empty_board(), |i, j, cell| {
+        let wall = j == 3 && (35..=37).contains(&i);
+        let overhang = i == 33 && (4..=5).contains(&j);
+        let floor = (i, j) == (37, 5);
+        if wall || overhang || floor {
+            block()
+        } else {
+            cell
+        }
+    });
+    let t = mino(MinoKind::T, 33, 4, Direction::South);
+    let rotated = ccw(t, &b);
+    assert_eq!(rotated.direction(), Direction::East);
+    assert_eq!(rotated.index(), Index { i: 35, j: 3 });
+    assert_eq!(cells(&rotated), vec![(35, 4), (36, 4), (36, 5), (37, 4)]);
 }

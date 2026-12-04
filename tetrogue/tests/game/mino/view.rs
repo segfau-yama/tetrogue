@@ -181,7 +181,7 @@ fn ゴーストの色は_色ありなら種類の色_色なしなら灰色() {
             .unwrap()
             .to_vec();
         let color = world.get::<Sprite>(children[0]).unwrap().color;
-        let expected = Display::of(MinoKind::T, &MinoColors::new(colored)).0;
+        let expected = Display::of(MinoKind::T, &MinoColors::new(colored)).color();
         assert_eq!(color, expected.with_alpha(color.alpha()));
         assert!(color.alpha() < 0.5);
     }
@@ -254,7 +254,7 @@ fn 色なしでは_操作中のミノのブロックも同じ灰色() {
     assert!(colors.iter().all(|&color| color == colors[0]));
     assert_eq!(
         colors[0],
-        Display::of(MinoKind::I, &MinoColors::default()).0
+        Display::of(MinoKind::I, &MinoColors::default()).color()
     );
 }
 
@@ -274,7 +274,7 @@ fn 色ありでは_ミノのブロックが種類の色() {
         for child in children {
             assert_eq!(
                 world.get::<Sprite>(child).unwrap().color,
-                Display::of(kind, &MinoColors::new(true)).0
+                Display::of(kind, &MinoColors::new(true)).color()
             );
         }
     }

@@ -1,6 +1,6 @@
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
-use crate::game::core::services::spawn::NEXT_LEN;
+use crate::game::core::services::spawn::fill_with;
 use std::time::Duration;
 use tetris_core::services::spawn::SpawnService;
 
@@ -75,28 +75,4 @@ impl SpawnService for RandomSpawn {
             })
             .collect()
     }
-}
-
-/// next 状態のミノが `NEXT_LEN` 個未満なら、`supply` で作ったミノを、カウントを続けて後ろに足す。
-/// 補充の仕方(カウントの振り直し)は、供給の規則によらず同じなので、`SevenBagSpawn` も使う。
-pub fn fill_with(minos: Vec<Mino>, supply: fn() -> Vec<Mino>) -> Vec<Mino> {
-    let waiting = minos
-        .iter()
-        .filter(|mino| matches!(mino.state(), MinoState::Next { .. }))
-        .count() as u32;
-    if waiting as usize >= NEXT_LEN {
-        return minos;
-    }
-    let supplied = supply().into_iter().map(|mino| match mino.state() {
-        MinoState::Next { count } => Mino::new(
-            mino.kind(),
-            mino.index(),
-            mino.direction(),
-            MinoState::Next {
-                count: count + waiting,
-            },
-        ),
-        _ => mino,
-    });
-    minos.into_iter().chain(supplied).collect()
 }

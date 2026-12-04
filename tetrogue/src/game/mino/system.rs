@@ -89,6 +89,17 @@ pub fn shift_system(
 /// 回転の操作: 割り当てられたキーと、回転する関数。
 type Rotation<'a> = (&'a [KeyCode], fn(Mino, &Board) -> Mino);
 
+/// 回転のルール `R` の、反時計回り、時計回り、180度回転の操作(キーと関数)。
+fn operations<R: RotationService<Mino = Mino, Board = Board>>(
+    control: &ControlConfig,
+) -> [Rotation<'_>; 3] {
+    [
+        (&control.rotate_ccw, R::rotate_ccw),
+        (&control.rotate_cw, R::rotate_cw),
+        (&control.rotate_half, R::rotate_half),
+    ]
+}
+
 /// 押された回転の操作を、反時計回り、時計回り、180度回転の順に行う。回転のルール(`RotationRule`)で、Normal(壁蹴りなし)か SRS(壁蹴りあり)を選ぶ。置けるかは `RotationService` が確かめる。
 /// 接地中に回転できたら、ロックダウンをやり直す(`reset_lock_down`)。
 pub fn rotate_system(
@@ -104,17 +115,9 @@ pub fn rotate_system(
     else {
         return;
     };
-    let operations: [Rotation; 3] = match rule {
-        RotationRule::Normal => [
-            (&control.rotate_ccw, NormalRotation::rotate_ccw),
-            (&control.rotate_cw, NormalRotation::rotate_cw),
-            (&control.rotate_half, NormalRotation::rotate_half),
-        ],
-        RotationRule::Srs => [
-            (&control.rotate_ccw, SrsRotation::rotate_ccw),
-            (&control.rotate_cw, SrsRotation::rotate_cw),
-            (&control.rotate_half, SrsRotation::rotate_half),
-        ],
+    let operations = match rule {
+        RotationRule::Normal => operations::<NormalRotation>(&control),
+        RotationRule::Srs => operations::<SrsRotation>(&control),
     };
     let rotated = operations
         .into_iter()

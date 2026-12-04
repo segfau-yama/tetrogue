@@ -1,10 +1,13 @@
-use crate::fixtures::{app, battle_app_with_rules, held, mino_where, moving, tap};
+use crate::fixtures::{
+    app, battle_app_with_rules, frame, held, mino, mino_where, moving, put, tap, wait,
+};
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
-use tetrogue::game::core::models::mino::{Mino, MinoState};
+use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use tetrogue::game::hold::component::HoldEnabled;
 use tetrogue::game::mino::component::LockDown;
+use tetrogue::game::shared::config::HandlingConfig;
 
 /// ホールドできるルールの、1階の戦闘中のアプリ。
 pub fn hold_app() -> App {
@@ -150,4 +153,28 @@ fn ホールドから出たミノが置けなければ敗北する() {
     );
     crate::fixtures::frame_held(&mut app, 16, &[KeyCode::KeyC], &[]);
     assert!(crate::fixtures::is_defeated(&mut app));
+}
+
+#[test]
+fn ホールドのあとは_dcd_の間だけ自動移動が止まる() {
+    // 左を押し続けて自動移動が始まったあと、ホールドすると、次のミノは DCD の間は動かない(固定のあとと同じ)。
+    let mut app = hold_app();
+    app.insert_resource(HandlingConfig {
+        das_ms: 100,
+        arr_ms: 30,
+        dcd_ms: 200,
+        sdf: 20.0,
+    });
+    put(&mut app, mino(MinoKind::T, 2, 7, Direction::North));
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    wait(&mut app, 200);
+    assert!(moving(&mut app).index().j < 7, "自動移動で左へ動いている");
+    frame(&mut app, 16, &[KeyCode::KeyC], &[]);
+    let spawned = moving(&mut app).index();
+    // 自動移動は押し続けているが、DCD(200ms)の間は動かない。
+    frame(&mut app, 90, &[], &[]);
+    assert_eq!(moving(&mut app).index(), spawned);
+    // DCD が明けると、また動く。
+    wait(&mut app, 300);
+    assert!(moving(&mut app).index().j < spawned.j);
 }

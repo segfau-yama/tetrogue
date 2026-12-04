@@ -36,7 +36,7 @@ pub fn mino_spawn_system(
                 for _ in 0..4 {
                     parent.spawn(Sprite {
                         image: textures.block().clone(),
-                        color: display.0,
+                        color: display.color(),
                         custom_size: Some(Vec2::splat(CELL)),
                         ..default()
                     });
@@ -166,7 +166,9 @@ pub fn ghost_system(
     };
     visibility.set_if_neq(Visibility::Inherited);
     let landed = Placement::ghost(*mino, &board);
-    let color = Display::of(mino.kind(), colors).0.with_alpha(GHOST_ALPHA);
+    let color = Display::of(mino.kind(), colors)
+        .color()
+        .with_alpha(GHOST_ALPHA);
     for (child, cell) in children.iter().zip(landed.cells()) {
         let Ok((mut transform, mut sprite, mut shown)) = blocks.get_mut(child) else {
             continue;

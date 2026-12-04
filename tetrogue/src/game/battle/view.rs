@@ -3,14 +3,12 @@
 use crate::game::battle::component::{AttackQueue, DueFill, PendingFill};
 use crate::game::core::models::board::Board;
 use crate::game::shared::layout::{
-    BOARD_CENTER, CELL, FRAME_THICKNESS, PANEL_COLOR, Z_GRID, Z_PANEL, board_size,
+    BOARD_CENTER, CELL, FRAME_THICKNESS, GAUGE_GAP, GAUGE_WIDTH, PANEL_COLOR, Z_GRID, Z_PANEL,
+    board_size,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 
-/// ゲージの幅と、盤面の外枠からの間隔。
-pub const GAUGE_WIDTH: f32 = 20.0;
-pub const GAUGE_GAP: f32 = 10.0;
 /// 時間が来たライン、まだ来ていないラインの色。
 pub const DUE_COLOR: Color = Color::srgb(0.9, 0.2, 0.2);
 pub const PENDING_COLOR: Color = Color::srgb(0.95, 0.65, 0.2);

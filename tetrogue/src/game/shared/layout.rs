@@ -22,8 +22,11 @@ pub const ENEMY_PANEL: (Vec2, Vec2) = (Vec2::new(480.0, 0.0), Vec2::new(840.0, 8
 pub const SIDE_PANEL: f32 = 200.0;
 /// 盤面と枠の間の余白。
 pub const GAP: f32 = 20.0;
-/// 盤面の左の、被弾予定のゲージ(`battle/view.rs`)がふさぐ幅(外枠、間隔、ゲージ)。HOLD の枠は、その左に置く。
-pub const GAUGE_SPACE: f32 = 34.0;
+/// 被弾予定のゲージ(`battle/view.rs`)の幅と、盤面の外枠からの間隔。
+pub const GAUGE_WIDTH: f32 = 20.0;
+pub const GAUGE_GAP: f32 = 10.0;
+/// 盤面の左で、外枠とゲージがふさぐ幅。HOLD の枠は、その左に置く。
+pub const GAUGE_SPACE: f32 = FRAME_THICKNESS + GAUGE_GAP + GAUGE_WIDTH;
 /// HOLD / NEXT の枠の見出しの帯の高さ(UI)、色、文字の大きさ、左の余白。
 pub const HEADER: f32 = 44.0;
 pub const HEADER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);

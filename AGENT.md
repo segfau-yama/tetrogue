@@ -631,6 +631,8 @@ tetrogue/             新しいゲーム本体。依存: tetris_core、bevy
 
 ### 段階2の実装(`game/core`: 古典ルール)
 
+この節は段階2当時の記録。現在の構成は、最新の段階の節を見る。
+
 `tetrogue/src/game/core/` に、`tetris_core` の trait を古典ルールで実装した(models と services だけ。system・Plugin・設定は段階3)。`classic` には依存しない。
 
 ```text
@@ -802,7 +804,7 @@ config/           control.toml に hold = ["ShiftLeft", "KeyC"]
   段階5b-2では、`relic` が戦闘の開始時に、持っているレリックから、これらの値をまとめて書く。カードやデバフの制限は、値を書き換えずに、別の Component を重ねる予定。ルールの値が戦闘中に変わることはない(描画の Entity と待ち行列は、戦闘の開始時の値で作る。`SpawnRule` を変えたときは、次の戦闘から効く)。
 - **`Display::of(kind, &MinoColors)`:** 色の選び方はここ1か所。盤面のセルは `Display::of_cell(cell, &MinoColors)`(せり上がりと空きは設定によらない)。ミノの Entity の `Display` は、出現時に `MinoColors` から決まるので、Next・Hold の描画も同じ色になる。ゴーストも `of` の色を薄くする。色なしの灰色(0.75)は、せり上がり(0.5)より明るい。
 - **SRS(`SrsRotation`):** ガイドラインの壁蹴りの表(J・L・S・T・Z 共通と I)を、向きの組(`from`, `to`)ごとに1つの表にした。表は y が上向きなので、ミノの座標(行は下向きに増える)に直すとき、行は `y` を引く。O はその場だけ。180度回転は壁蹴りなし(`NormalRotation` と同じ)。`rotate_system` が `RotationRule` を match して選ぶ。
-- **7種1巡(`SevenBagSpawn`):** `supply` が7種の袋(ランダムな鍵の `BTreeMap` で並べ替える。`mut` なし)、`fill_next` は `random::fill_with` で袋ごとに足し、`next` は `RandomSpawn::next` に任せる。待ち行列は袋の連なりなので、先頭から7個ごとに全種がそろう。`refill_system`・`spawn_system` が `SpawnRule` を match して選ぶ。
+- **7種1巡(`SevenBagSpawn`):** `supply` が7種の袋(ランダムな鍵の `BTreeMap` で並べ替える。`mut` なし)、`fill_next` は `spawn::fill_with`(`spawn/mod.rs`) で袋ごとに足し、`next` は `RandomSpawn::next` に任せる。待ち行列は袋の連なりなので、先頭から7個ごとに全種がそろう。`refill_system`・`spawn_system` が `SpawnRule` を match して選ぶ。
 - **Hold(`Hold`、`MinoState::Hold { locked }`):** 初回は操作中のミノを `Hold { locked: true }` にし、次のミノは Next から出る。ホールド中のミノがあれば入れ替え、出るミノは盤面から決めた出現位置に北向きで置く(`lock_time` などは 0。ルールの値は呼ぶ側が適用する)。`locked` の間は何もしない。固定(`Locked`)のとき `unlock_hold` で解除する。
 - **ロックダウンの適用は1か所:** `LockDown::apply(mino)` が、出たミノ(move 状態)を `LockDown` の値で作り直す(`timer` は `time` で始め、`last_rotation` は残す)。Next から出るとき(`spawn_system`)も、Hold から出るとき(`hold_system`)も、これを使う。
 - **`hold/` の system:** `hold_system`(`Set::Operate` の先頭。`shift_system` の前。`control.hold` のキー、`HoldEnabled` が真のとき。ホールドしたら `Shift::cut`(DCD))、`unlock_system`(`Set::Next`。`Locked` を読む)。`Without<Defeated>`。出たミノのブロックアウトは、既存の `OperateCheck`・`FallCheck` の `defeat_system` が確かめる。

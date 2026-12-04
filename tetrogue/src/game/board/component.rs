@@ -130,7 +130,7 @@ impl MinoColors {
 
 /// 画面での見た目。ブロックの色を持つ。`Mino` と同じ Entity に付けて、描画に使う。
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct Display(pub Color);
+pub struct Display(Color);
 
 /// 色なしのときの、すべてのミノの色。
 const PLAIN: Color = Color::srgb(0.75, 0.75, 0.75);
@@ -138,6 +138,11 @@ const PLAIN: Color = Color::srgb(0.75, 0.75, 0.75);
 const GARBAGE_COLOR: Color = Color::srgb(0.5, 0.5, 0.5);
 
 impl Display {
+    /// ブロックの色。
+    pub fn color(&self) -> Color {
+        self.0
+    }
+
     /// ミノの種類の色。色の選び方はここだけ。`colors` が色なしなら、どの種類も同じ灰色。
     pub fn of(kind: MinoKind, colors: &MinoColors) -> Self {
         if !colors.colored() {

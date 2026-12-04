@@ -107,7 +107,8 @@ pub fn board_system(
     };
     for (cell, mut sprite) in &mut cells {
         let index = cell.index();
-        let color = Display::of_cell(board.rows()[index.i as usize][index.j as usize], colors).0;
+        let color =
+            Display::of_cell(board.rows()[index.i as usize][index.j as usize], colors).color();
         if sprite.color != color {
             sprite.color = color;
         }
