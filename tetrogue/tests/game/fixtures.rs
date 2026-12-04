@@ -646,37 +646,3 @@ impl Drop for TempDir {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
-
-/// `run` を実行して、これまでに出た警告以上のログを、文字にして返す。ログを受ける仕組みは、最初の呼び出しで、プロセス全体に1つだけ入れる
-/// (テストは並列で動くので、スレッドごとの受け口では、別のテストの更新と取り合って受け損ねることがある)。
-/// 別のテストのログも混ざるので、確かめるテストは、そのテストだけの名前を含めて探す。
-pub fn capture_logs(run: impl FnOnce()) -> String {
-    use std::sync::{Arc, Mutex, OnceLock};
-    struct Sink(Arc<Mutex<Vec<u8>>>);
-    impl std::io::Write for Sink {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    static BUFFER: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
-    let buffer = BUFFER.get_or_init(|| {
-        let buffer = Arc::new(Mutex::new(Vec::new()));
-        let writer = buffer.clone();
-        let subscriber = bevy::log::tracing_subscriber::fmt()
-            .with_writer(move || Sink(writer.clone()))
-            .with_ansi(false)
-            .with_max_level(bevy::log::Level::WARN)
-            .finish();
-        // 入れられなければ(別の受け口がすでにあれば)、何も受けない。
-        let _ = bevy::log::tracing::subscriber::set_global_default(subscriber);
-        buffer
-    });
-    run();
-    let bytes = buffer.lock().unwrap().clone();
-    String::from_utf8_lossy(&bytes).into_owned()
-}

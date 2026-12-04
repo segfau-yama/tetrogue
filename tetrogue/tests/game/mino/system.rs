@@ -1,7 +1,7 @@
 use crate::fixtures::{
-    BOTTOM, app, battle_app_with, battle_app_with_relics, block, board_of, edited, floating_t,
-    frame, frame_held, grounded_t, is_defeated, locked, mino, mino_with_lock, moving, next_count,
-    put, score_of, set_board, wait,
+    BOTTOM, app, battle_app_with, battle_app_with_relics, block, board_of, definition, edited,
+    floating_t, frame, frame_held, grounded_t, is_defeated, locked, mino, mino_with_lock, moving,
+    next_count, put, score_of, set_board, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::{Entity, With};
@@ -10,9 +10,10 @@ use std::time::Duration;
 use tetris_core::models::mino::MinoModel;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::mino::component::{
-    Controller, Ghost, Gravity, GravityInterval, LockDownRule, Shift, SoftDrop, Srs,
+    Controller, Ghost, Gravity, GravityInterval, LOCK_TIME, LockDownRule, RESETS_PER_STACK, Shift,
+    SoftDrop, Srs,
 };
-use tetrogue::game::shared::component::Player;
+use tetrogue::game::shared::component::{Caption, Player};
 use tetrogue::game::shared::config::BoardConfig;
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
@@ -507,4 +508,16 @@ fn ロックダウンなしでは_落ちても回数と猶予は_0_のまま() {
         })
         .sum::<usize>();
     assert!(locks >= 1);
+}
+
+#[test]
+fn ロックダウンの説明は_猶予とやり直しの定数と合っている() {
+    let mut app = battle_app_with_relics(&[]);
+    let entity = definition(&mut app, "lock_down");
+    let text = app.world().get::<Caption>(entity).unwrap().text();
+    assert!(
+        text.contains(&format!("{}秒", LOCK_TIME.as_secs_f32())),
+        "{text}"
+    );
+    assert!(text.contains(&format!("{RESETS_PER_STACK}回")), "{text}");
 }

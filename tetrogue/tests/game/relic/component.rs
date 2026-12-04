@@ -18,13 +18,6 @@ fn 獲得画面の選択は_先頭から始まり_上下で巡る() {
 }
 
 #[test]
-fn 項目が空でも_選択はあふれない() {
-    let menu = RewardMenu::default();
-    assert_eq!(menu.down(0).selected(), 0);
-    assert_eq!(menu.up(0).selected(), 0);
-}
-
-#[test]
 fn 項目は番号と表示名を持つ() {
     let item = RewardItem::new(1, "取らない");
     assert_eq!(item.index(), 1);

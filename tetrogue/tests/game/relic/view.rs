@@ -4,6 +4,8 @@ use crate::fixtures::{
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetrogue::game::relic::component::{RelicBar, RewardItem, Skip, Take};
+use tetrogue::game::run::component::Banner;
+use tetrogue::game::run::view::BANNER_HEIGHT;
 use tetrogue::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR};
 use tetrogue::game::shared::schedule::AppState;
 
@@ -127,4 +129,23 @@ fn 帯の行は_戦闘が終わると消え_次の戦闘で持ち物から作り
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(count::<RelicBar>(&mut app), 1);
+}
+
+#[test]
+fn 持っているレリックの行は_帯の下端より下にある() {
+    let mut app = battle_app_with_relics(&[("srs", 1)]);
+    let world = app.world_mut();
+    let banner = world
+        .query_filtered::<&Transform, With<Banner>>()
+        .single(world)
+        .unwrap()
+        .translation
+        .y;
+    let bar = world
+        .query_filtered::<&Transform, With<RelicBar>>()
+        .single(world)
+        .unwrap()
+        .translation
+        .y;
+    assert!(bar < banner - BANNER_HEIGHT / 2.0, "{bar} {banner}");
 }

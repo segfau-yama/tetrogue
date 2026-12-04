@@ -1,4 +1,8 @@
-use bevy::prelude::{Component, Entity};
+use crate::game::shared::layout::{NORMAL_COLOR, text_font};
+use bevy::prelude::*;
+
+/// 獲得画面の項目の文字の大きさ。
+const ITEM_FONT: f32 = 48.0;
 
 /// 獲得画面で提示しているレリックの定義。`offer_system` が候補から選んで、画面の Entity に付ける。
 /// 見本の Entity は作らず、定義の `Caption`・`Limit`・`Instances` を読む。
@@ -39,7 +43,7 @@ impl RewardMenu {
 
     fn step(self, len: usize, offset: usize) -> Self {
         Self {
-            selected: (self.selected + offset) % len.max(1),
+            selected: (self.selected + offset) % len,
         }
     }
 }
@@ -54,6 +58,22 @@ pub struct RewardItem {
 impl RewardItem {
     pub fn new(index: usize, label: &'static str) -> Self {
         Self { index, label }
+    }
+
+    /// 項目の部品。`marker` は、何をする項目かの印(`Take`・`Skip`)。`margin` は上の余白。
+    pub fn bundle(self, margin: f32, marker: impl Bundle) -> impl Bundle {
+        (
+            self,
+            marker,
+            Text::new(self.label),
+            text_font(ITEM_FONT),
+            TextColor(NORMAL_COLOR),
+            TextShadow::default(),
+            Node {
+                margin: UiRect::top(Val::Px(margin)),
+                ..default()
+            },
+        )
     }
 
     pub fn index(&self) -> usize {

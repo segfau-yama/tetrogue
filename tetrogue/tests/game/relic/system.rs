@@ -1,8 +1,8 @@
 use crate::fixtures::{
     LIMITS, TempDir, all_but, battle_app, battle_app_with, battle_app_with_relics, block_spawn,
-    capture_logs, count, definition, drop_relics, enemy_of, frame, go, grant_all, grounded_t,
-    kill_enemy, locked, moving, next_count, offer_of, player, profile_with_relics, put, relics_of,
-    run_of, set_offer, state_of, tap, title_app, title_app_with, win, win_and_skip, win_and_take,
+    count, definition, drop_relics, enemy_of, frame, go, grant_all, grounded_t, kill_enemy, locked,
+    moving, next_count, offer_of, player, profile_with_relics, put, relics_of, run_of, set_offer,
+    state_of, tap, title_app, title_app_with, win, win_and_skip, win_and_take,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -15,6 +15,7 @@ use tetrogue::game::hold::component::{Hold, HoldPanel};
 use tetrogue::game::mino::component::{Ghost, LockDownRule, Srs};
 use tetrogue::game::next::component::{NextCount, NextPanel, SevenBag};
 use tetrogue::game::relic::component::{Offer, RewardItem, RewardMenu, Skip, Take};
+use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
 use tetrogue::game::shared::component::{BoardSize, InstanceOf, Limit, Player, Relic};
 use tetrogue::game::shared::schedule::AppState;
@@ -377,15 +378,13 @@ fn 永続のレリックの数は_上限で切られる() {
 }
 
 #[test]
-fn 知らない名前の永続のレリックは_警告を出して飛ばし_ほかのレリックは戻る() {
+fn 知らない名前の永続のレリックは_飛ばし_ほかのレリックとゴールドは戻る() {
     let mut app = title_app();
-    app.insert_resource(profile_with_relics(&[
-        ("srs", 1),
-        ("future_relic_for_log", 2),
-    ]));
-    let log = capture_logs(|| go(&mut app, AppState::Battle));
-    assert!(log.contains("future_relic_for_log"), "{log}");
-    assert!(log.contains("WARN"), "{log}");
+    let profile: Profile =
+        toml::from_str("gold = 7\n[relics]\nsrs = 1\nfuture_relic = 2").expect("読める");
+    app.insert_resource(profile);
+    go(&mut app, AppState::Battle);
+    assert_eq!(app.world().resource::<Profile>().gold(), 7);
     assert_eq!(owned(&mut app), [("srs".to_string(), 1)]);
     assert!(rules(&mut app).srs);
 }

@@ -9,19 +9,18 @@ use crate::game::shared::schedule::AppState;
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
 
-/// 見出し、名前、説明、変化、項目の文字の大きさと、行の間隔。
+/// 見出し、名前、説明、変化の文字の大きさと、行の間隔。
 const TITLE_FONT: f32 = 72.0;
 const NAME_FONT: f32 = 60.0;
 const TEXT_FONT: f32 = 36.0;
-const ITEM_FONT: f32 = 48.0;
 const GAP: f32 = 18.0;
 /// 項目の上の余白。
 const MENU_MARGIN: f32 = 40.0;
 
 /// 帯の下の、持っているレリックの行の高さ、文字の大きさ、色。盤面の上端(帯の下端から 40)の手前に収まる。
-pub const RELICS_HEIGHT: f32 = 36.0;
-pub const RELICS_FONT: f32 = 26.0;
-pub const RELICS_COLOR: Color = Color::srgb(0.75, 0.82, 1.0);
+const RELICS_HEIGHT: f32 = 36.0;
+const RELICS_FONT: f32 = 26.0;
+const RELICS_COLOR: Color = Color::srgb(0.75, 0.82, 1.0);
 
 /// 獲得画面(UI)。`OnEnter(Reward)` で、提示(`Offer`)のある Entity を、画面にする。提示がなければ(候補がなく、すぐ戦闘へ進むとき)、何も作らない。出るときは Entity ごと消える。
 /// 提示の定義の `Caption` から、名前と説明を出す。変化の行は、重ねられるもの(`Limit` が2以上)は「×n → ×(n+1)」、重ねられないものは「なし → あり」。
@@ -66,25 +65,9 @@ pub fn reward_setup_system(
             for line in [caption.text().to_string(), change] {
                 screen.spawn((Text::new(line), text_font(TEXT_FONT), TextShadow::default()));
             }
-            screen.spawn(item_bundle(RewardItem::new(0, "取る"), MENU_MARGIN, Take));
-            screen.spawn(item_bundle(RewardItem::new(1, "取らない"), 0.0, Skip));
+            screen.spawn(RewardItem::new(0, "取る").bundle(MENU_MARGIN, Take));
+            screen.spawn(RewardItem::new(1, "取らない").bundle(0.0, Skip));
         });
-}
-
-/// 獲得画面の項目の部品。`marker` は、何をする項目かの印(`Take`・`Skip`)。
-fn item_bundle(item: RewardItem, margin: f32, marker: impl Bundle) -> impl Bundle {
-    (
-        item,
-        marker,
-        Text::new(item.label()),
-        text_font(ITEM_FONT),
-        TextColor(NORMAL_COLOR),
-        TextShadow::default(),
-        Node {
-            margin: UiRect::top(Val::Px(margin)),
-            ..default()
-        },
-    )
 }
 
 /// 選択が変わったとき(作った直後を含む)、項目の色と「>」を更新する。
@@ -136,7 +119,7 @@ pub fn relic_bar_setup_system(
         .map(|(_, label)| label)
         .collect::<Vec<_>>()
         .join(" ");
-    let row = Vec2::new(0.0, (DESIGN.y - BANNER_HEIGHT - RELICS_HEIGHT) / 2.0);
+    let row = Vec2::new(0.0, (DESIGN.y - 2.0 * BANNER_HEIGHT - RELICS_HEIGHT) / 2.0);
     commands.spawn((
         RelicBar,
         Text2d::new(shown),

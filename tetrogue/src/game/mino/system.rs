@@ -315,28 +315,24 @@ pub fn relic_define_system(mut commands: Commands) {
 }
 
 /// 戦闘の開始時(`EnterSet::Build`)に、`Player` の子のロックダウン(`LockDown`)の数から、`LockDownRule` を作り直す。
-/// 0個なら古典ルール(機会 0・猶予 0)。n 個なら、機会は `1 + RESETS_PER_STACK * (n - 1)`、猶予は持っているもののうち最も長いもの。
+/// 0個なら古典ルール(機会 0・猶予 0)。n 個なら、機会は `1 + RESETS_PER_STACK * (n - 1)`、猶予は(どれも同じなので)どれか1つのもの。
 /// 定義(親を持たない)は数えない。
 pub fn lock_down_system(
     mut commands: Commands,
     player: Single<Entity, With<Player>>,
     sources: Query<(&ChildOf, &LockDown)>,
 ) {
-    let times = sources
+    let mut owned = sources
         .iter()
         .filter(|(child_of, _)| child_of.parent() == *player)
-        .map(|(_, lock_down)| lock_down.time())
-        .collect::<Vec<_>>();
-    let stacks = u32::try_from(times.len()).unwrap_or(u32::MAX);
-    let rule = times
-        .into_iter()
-        .max()
-        .map_or_else(LockDownRule::default, |time| {
-            let count = RESETS_PER_STACK
-                .saturating_mul(stacks - 1)
-                .saturating_add(1);
-            LockDownRule::new(count, time)
-        });
+        .map(|(_, lock_down)| lock_down.time());
+    let rule = owned.next().map_or_else(LockDownRule::default, |time| {
+        let extra = u32::try_from(owned.count()).unwrap_or(u32::MAX);
+        LockDownRule::new(
+            RESETS_PER_STACK.saturating_mul(extra).saturating_add(1),
+            time,
+        )
+    });
     commands.entity(*player).insert(rule);
 }
 
