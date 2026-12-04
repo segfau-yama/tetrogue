@@ -12,7 +12,7 @@ use crate::game::mino::component::{
     Controller, Ghost, Gravity, GravityInterval, LOCK_DOWN_LIMIT, LOCK_TIME, LockDown,
     LockDownRule, RESETS_PER_STACK, Shift, ShiftKeys, ShiftMove, Side, SoftDrop, Srs,
 };
-use crate::game::shared::component::{Caption, Limit, Player, Relic};
+use crate::game::shared::component::{Caption, Limit, Player, Price, Relic};
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
 use crate::game::shared::schedule::AppState;
@@ -293,6 +293,7 @@ pub fn relic_define_system(mut commands: Commands) {
         Relic,
         Srs,
         Limit::new(1),
+        Price::new(300),
         Caption::new("SRS", "SRS", "回転で壁蹴りができる"),
         Name::new("srs"),
     ));
@@ -300,6 +301,7 @@ pub fn relic_define_system(mut commands: Commands) {
         Relic,
         LockDown::new(LOCK_TIME),
         Limit::new(LOCK_DOWN_LIMIT),
+        Price::new(100),
         Caption::new(
             "ロックダウン",
             "LD",
@@ -311,6 +313,7 @@ pub fn relic_define_system(mut commands: Commands) {
         Relic,
         Ghost,
         Limit::new(1),
+        Price::new(100),
         Caption::new("ゴースト", "GHOST", "落ちる位置が影で見える"),
         Name::new("ghost"),
     ));

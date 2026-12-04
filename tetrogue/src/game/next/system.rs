@@ -3,7 +3,7 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::mino::component::LockDownRule;
 use crate::game::next::component::{NEXT_LIMIT, Next, NextCount, SevenBag};
-use crate::game::shared::component::{Caption, Limit, Player, Relic};
+use crate::game::shared::component::{Caption, Limit, Player, Price, Relic};
 use crate::game::shared::schedule::AppState;
 use bevy::ecs::query::QueryFilter;
 use bevy::prelude::*;
@@ -57,6 +57,7 @@ pub fn relic_define_system(mut commands: Commands) {
         Relic,
         Next,
         Limit::new(NEXT_LIMIT),
+        Price::new(100),
         Caption::new(
             "Next 表示",
             "NEXT",
@@ -68,6 +69,7 @@ pub fn relic_define_system(mut commands: Commands) {
         Relic,
         SevenBag,
         Limit::new(1),
+        Price::new(200),
         Caption::new("7種1巡", "7BAG", "ミノが7種ずつ1巡して出る"),
         Name::new("seven_bag"),
     ));

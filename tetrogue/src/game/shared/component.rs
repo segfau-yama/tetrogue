@@ -41,7 +41,7 @@ impl BoardSize {
 }
 
 /// レリックの印。レリックの定義(アプリの間ずっと残る)と、持っている1つ(`Player` の子。ラン中だけ残る)のどちらにも付く。
-/// 定義は、`Limit` と `Caption` を持つ(`(With<Relic>, With<Limit>)` で選ぶ)。持っている1つは、定義の複製から、定義だけの部品を除いたもの。
+/// 定義は、`Limit`・`Price`・`Caption` を持つ(`(With<Relic>, With<Limit>)` で選ぶ)。持っている1つは、定義の複製から、定義だけの部品を除いたもの。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Relic;
 
@@ -61,6 +61,21 @@ impl Limit {
 
     pub fn get(&self) -> u32 {
         self.0
+    }
+}
+
+/// レリックの定義の値段の基準(定義の部品。ゴールド)。n 個目を買う値段は、基準 × n(`for_next`)。持っているものには付かない。カードは売らないので付けない。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Price(u64);
+
+impl Price {
+    pub fn new(base: u64) -> Self {
+        Self(base)
+    }
+
+    /// すでに `owned` 個持っているとき、次の1つの値段(基準 × (`owned` + 1)。あふれたら最大で止める)。
+    pub fn for_next(&self, owned: u32) -> u64 {
+        self.0.saturating_mul(u64::from(owned) + 1)
     }
 }
 

@@ -79,3 +79,42 @@ mod relics {
         assert!(toml::from_str::<Profile>("[relics]\nsrs = \"many\"").is_err());
     }
 }
+
+#[test]
+fn 持っていないレリックの数は_0() {
+    assert_eq!(Profile::default().relic("srs"), 0);
+}
+
+#[test]
+fn 買うと_ゴールドが減り_数が1つ増える() {
+    let profile = Profile::default().earn(500).buy("next", 100, 6).unwrap();
+    assert_eq!((profile.gold(), profile.relic("next")), (400, 1));
+    let profile = profile.buy("next", 200, 6).unwrap();
+    assert_eq!((profile.gold(), profile.relic("next")), (200, 2));
+    // ほかのレリックの数は変わらない。ちょうどのゴールドでも買える。
+    let profile = profile.buy("srs", 200, 1).unwrap();
+    assert_eq!((profile.gold(), profile.relic("srs")), (0, 1));
+    assert_eq!(profile.relic("next"), 2);
+}
+
+#[test]
+fn ゴールドが足りないと_買えない() {
+    assert_eq!(Profile::default().earn(99).buy("srs", 100, 1), None);
+}
+
+#[test]
+fn 上限に達していると_買えない() {
+    let profile = Profile::default().earn(1000).buy("srs", 100, 1).unwrap();
+    assert_eq!(profile.clone().buy("srs", 100, 1), None);
+    // 上限より多く持っていても(セーブの書き換えなど)、買えない。
+    assert_eq!(profile.buy("srs", 100, 0), None);
+}
+
+#[test]
+fn 買うと保存データに書かれ_読み戻せる() {
+    let profile = Profile::default().earn(300).buy("hold", 200, 1).unwrap();
+    let text = toml::to_string(&profile).unwrap();
+    let loaded: Profile = toml::from_str(&text).unwrap();
+    assert_eq!(loaded, profile);
+    assert_eq!(loaded.relic("hold"), 1);
+}
