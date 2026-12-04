@@ -1,7 +1,8 @@
 use crate::fixtures::title_app;
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-use tetrogue::game::shared::ui::component::Screen;
+use tetrogue::game::shared::layout::NORMAL_COLOR;
+use tetrogue::game::shared::ui::component::{Menu, MenuItem, Screen};
 
 #[test]
 fn 文字には_影が必須の部品として付く() {
@@ -35,4 +36,39 @@ fn タイトルと獲得とラン終了の画面は_画面の部品を持つ() {
     go(&mut app, AppState::Battle);
     go(&mut app, AppState::RunEnd);
     assert_eq!(count::<Screen>(&mut app), 1);
+}
+
+#[test]
+fn メニューは先頭の項目から始まり_上下で巡る() {
+    let menu = Menu::new(3);
+    assert_eq!(menu.selected(), 0);
+    assert_eq!(menu.down().selected(), 1);
+    assert_eq!(menu.down().down().down().selected(), 0);
+    assert_eq!(menu.up().selected(), 2);
+    assert_eq!(menu.up().up().up().selected(), 0);
+}
+
+#[test]
+fn メニューは_選んでいる項目だけを選んでいると答える() {
+    let menu = Menu::new(2).down();
+    assert!(!menu.selects(&MenuItem::new(0, "a")));
+    assert!(menu.selects(&MenuItem::new(1, "b")));
+}
+
+#[test]
+#[should_panic]
+fn 項目のないメニューは作れない() {
+    Menu::new(0);
+}
+
+#[test]
+fn 項目は番号とラベルを持ち_文字と色が必須の部品として付く() {
+    let mut app = title_app();
+    let world = app.world_mut();
+    let item = world.spawn(MenuItem::new(2, "ラベル")).id();
+    let item = world.entity(item);
+    assert_eq!(item.get::<MenuItem>().unwrap().index(), 2);
+    assert_eq!(item.get::<MenuItem>().unwrap().label(), "ラベル");
+    assert!(item.contains::<Text>());
+    assert_eq!(item.get::<TextColor>().unwrap().0, NORMAL_COLOR);
 }

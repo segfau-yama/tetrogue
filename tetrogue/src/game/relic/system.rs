@@ -2,11 +2,12 @@ use crate::game::board::component::Colored;
 use crate::game::hold::component::Hold;
 use crate::game::mino::component::{Ghost, LockDownRule, Srs};
 use crate::game::next::component::{NextCount, SevenBag};
-use crate::game::relic::component::{Decision, Offer, RewardMenu};
+use crate::game::relic::component::{Offer, Take};
 use crate::game::run::component::Relics;
 use crate::game::shared::component::Player;
 use crate::game::shared::config::{ControlConfig, RelicConfig, RelicKind};
 use crate::game::shared::schedule::AppState;
+use crate::game::shared::ui::component::{Menu, MenuItem};
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -44,7 +45,7 @@ fn set_flag<T: Component>(player: &mut EntityCommands, on: bool, flag: T) {
     }
 }
 
-/// 獲得画面(`OnEnter(Reward)`)で、取れるレリックから、ランダムに1つ選んで提示する(`Offer`)。選択の `RewardMenu` と一緒に、画面の Entity に付ける。
+/// 獲得画面(`OnEnter(Reward)`)で、取れるレリックから、ランダムに1つ選んで提示する(`Offer`)。選択の `Menu` と一緒に、画面の Entity に付ける。
 /// 候補が空なら、提示を作らずに戦闘へ進む(`reward_setup_system` は、提示がなければ画面を作らない)。
 pub fn offer_system(
     mut commands: Commands,
@@ -60,17 +61,18 @@ pub fn offer_system(
     let offer = candidates[rand::random_range(0..candidates.len())];
     commands.spawn((
         Offer::new(offer),
-        RewardMenu::default(),
+        Menu::new(2),
         DespawnOnExit(AppState::Reward),
     ));
 }
 
 /// 上下のキーで項目を選び、決定キーで実行する。上のキーが先に効く。
-/// 「取る」は、提示されたレリックを `Relics` に足す。どちらも、戦闘(次の階)へ進む。
+/// 「取る」(`Take` の項目)は、提示されたレリックを `Relics` に足す。どちらも、戦闘(次の階)へ進む。
 pub fn reward_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
-    mut screen: Single<(&mut RewardMenu, &Offer)>,
+    mut screen: Single<(&mut Menu, &Offer)>,
+    takes: Query<&MenuItem, With<Take>>,
     mut relics: ResMut<Relics>,
     mut next: ResMut<NextState<AppState>>,
 ) {
@@ -84,7 +86,7 @@ pub fn reward_system(
         menu.set_if_neq(moved);
     }
     if pressed(&control.menu_confirm) {
-        if menu.selected() == Decision::Take {
+        if takes.iter().any(|item| menu.selects(item)) {
             *relics = relics.clone().add(offer.kind());
         }
         next.set(AppState::Battle);

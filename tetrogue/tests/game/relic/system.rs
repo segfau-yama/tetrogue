@@ -13,12 +13,13 @@ use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::hold::component::{Hold, HoldPanel};
 use tetrogue::game::mino::component::{Ghost, LockDownRule, Srs};
 use tetrogue::game::next::component::{NextCount, NextPanel, SevenBag};
-use tetrogue::game::relic::component::{Offer, RewardItem, RewardMenu};
+use tetrogue::game::relic::component::Offer;
 use tetrogue::game::relic::system::relic_apply_system;
 use tetrogue::game::run::component::Relics;
 use tetrogue::game::shared::component::{BoardSize, Player};
 use tetrogue::game::shared::config::{RelicConfig, RelicKind};
 use tetrogue::game::shared::schedule::AppState;
+use tetrogue::game::shared::ui::component::{Menu, MenuItem};
 
 /// レリックが持ち主のルールの値。能力の印は、あるかどうか。`default()` は古典ルール(印なし、ロックダウンなし、Next 表示なし)。
 #[derive(Debug, Default, PartialEq)]
@@ -362,26 +363,21 @@ fn 獲得画面で選ぶ項目は_上下のキーで変わり_戦闘の操作の
     win(&mut app, 100);
     let selected = |app: &mut App| {
         let world = app.world_mut();
-        world
-            .query::<&RewardMenu>()
-            .single(world)
-            .unwrap()
-            .selected()
+        world.query::<&Menu>().single(world).unwrap().selected()
     };
-    use tetrogue::game::relic::component::Decision;
-    assert_eq!(selected(&mut app), Decision::Take);
+    assert_eq!(selected(&mut app), 0);
     // 戦闘で連打するキー(ソフトドロップ、ハードドロップ)では動かない。
     tap(&mut app, KeyCode::KeyS);
     tap(&mut app, KeyCode::KeyW);
     tap(&mut app, KeyCode::Space);
-    assert_eq!(selected(&mut app), Decision::Take);
+    assert_eq!(selected(&mut app), 0);
     assert_eq!(state_of(&app), AppState::Reward);
     tap(&mut app, KeyCode::ArrowDown);
-    assert_eq!(selected(&mut app), Decision::Skip);
+    assert_eq!(selected(&mut app), 1);
     tap(&mut app, KeyCode::ArrowUp);
-    assert_eq!(selected(&mut app), Decision::Take);
+    assert_eq!(selected(&mut app), 0);
     tap(&mut app, KeyCode::ArrowUp);
-    assert_eq!(selected(&mut app), Decision::Skip);
+    assert_eq!(selected(&mut app), 1);
 }
 
 #[test]
@@ -407,7 +403,7 @@ fn 獲得画面を出ると_画面の_entity_が消える() {
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(count::<Offer>(&mut app), 0);
-    assert_eq!(count::<RewardMenu>(&mut app), 0);
+    assert_eq!(count::<Menu>(&mut app), 0);
 }
 
 #[test]
@@ -430,8 +426,8 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
     assert_eq!(count::<Offer>(&mut app), 0);
-    assert_eq!(count::<RewardMenu>(&mut app), 0);
-    assert_eq!(count::<RewardItem>(&mut app), 0);
+    assert_eq!(count::<Menu>(&mut app), 0);
+    assert_eq!(count::<MenuItem>(&mut app), 0);
     // 遷移の更新(3回目): 次の階の戦闘が始まる。
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);

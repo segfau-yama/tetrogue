@@ -5,9 +5,9 @@ use bevy::prelude::*;
 use tetrogue::game::run::component::Run;
 use tetrogue::game::shared::component::Player;
 use tetrogue::game::shared::schedule::AppState;
-use tetrogue::game::title::component::{Choice, Menu};
+use tetrogue::game::shared::ui::component::Menu;
 
-fn selected(app: &mut App) -> Choice {
+fn selected(app: &mut App) -> usize {
     let world = app.world_mut();
     world.query::<&Menu>().single(world).unwrap().selected()
 }
@@ -23,23 +23,23 @@ fn exits(app: &App) -> usize {
 fn 起動するとタイトルで_ラン開始が選ばれている() {
     let mut app = title_app();
     assert_eq!(state_of(&app), AppState::Title);
-    assert_eq!(selected(&mut app), Choice::Start);
+    assert_eq!(selected(&mut app), 0);
 }
 
 #[test]
 fn 上下のキーで項目を選ぶ() {
     let mut app = title_app();
     tap(&mut app, KeyCode::ArrowDown);
-    assert_eq!(selected(&mut app), Choice::Quit);
+    assert_eq!(selected(&mut app), 1);
     tap(&mut app, KeyCode::ArrowDown);
-    assert_eq!(selected(&mut app), Choice::Start);
+    assert_eq!(selected(&mut app), 0);
     tap(&mut app, KeyCode::ArrowUp);
-    assert_eq!(selected(&mut app), Choice::Quit);
+    assert_eq!(selected(&mut app), 1);
     // 押し続けても、1回しか動かない。
     frame(&mut app, 16, &[KeyCode::ArrowDown], &[]);
-    assert_eq!(selected(&mut app), Choice::Start);
+    assert_eq!(selected(&mut app), 0);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(selected(&mut app), Choice::Start);
+    assert_eq!(selected(&mut app), 0);
 }
 
 #[test]

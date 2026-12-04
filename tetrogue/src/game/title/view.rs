@@ -1,22 +1,14 @@
-//! タイトル画面の描画(UI)。タイトルと、メニューの項目。選んでいる項目は、色と「>」で示す。
+//! タイトル画面の描画(UI)。タイトルと、メニューの項目。メニューの描画は `shared/ui`(`menu_view_system`)。
 use crate::game::save::component::Profile;
-use crate::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR, text_font};
+use crate::game::shared::layout::text_font;
 use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::Screen;
-use crate::game::title::component::{Choice, Menu, MenuItem};
+use crate::game::shared::ui::component::{Menu, MenuItem};
+use crate::game::title::component::{Quit, Start};
 use bevy::prelude::*;
 
-/// タイトルとメニューの文字の大きさ。
+/// タイトルの文字の大きさ。
 const TITLE_FONT: f32 = 120.0;
-const ITEM_FONT: f32 = 48.0;
-
-/// 項目の表示名。
-fn label(choice: Choice) -> &'static str {
-    match choice {
-        Choice::Start => "ラン開始",
-        Choice::Quit => "終了",
-    }
-}
 
 /// 四隅の表示の文字の大きさと、画面の端からの余白。
 const CORNER_FONT: f32 = 36.0;
@@ -54,17 +46,11 @@ fn corner(top: bool) -> Node {
 /// タイトル画面(UI)。`OnEnter(Title)` で作り、タイトルを出るときに消える。選択の `Menu` は、ここで作る。
 pub fn title_setup_system(mut commands: Commands, profile: Res<Profile>) {
     commands
-        .spawn((Menu::default(), Screen, DespawnOnExit(AppState::Title)))
+        .spawn((Menu::new(2), Screen, DespawnOnExit(AppState::Title)))
         .with_children(|screen| {
             screen.spawn((Text::new("TETROGUE"), text_font(TITLE_FONT)));
-            for choice in Choice::ALL {
-                screen.spawn((
-                    MenuItem(choice),
-                    Text::new(label(choice)),
-                    text_font(ITEM_FONT),
-                    TextColor(NORMAL_COLOR),
-                ));
-            }
+            screen.spawn((MenuItem::new(0, "ラン開始"), Start));
+            screen.spawn((MenuItem::new(1, "終了"), Quit));
             // 右上にゴールド、右下に最高到達階。
             screen.spawn((
                 Text::new(gold_text(&profile)),
@@ -77,27 +63,4 @@ pub fn title_setup_system(mut commands: Commands, profile: Res<Profile>) {
                 corner(false),
             ));
         });
-}
-
-/// 選択が変わったとき(作った直後を含む)、項目の色と「>」を更新する。
-pub fn menu_view_system(
-    menu: Single<&Menu, Changed<Menu>>,
-    mut items: Query<(&MenuItem, &mut Text, &mut TextColor)>,
-) {
-    for (item, mut text, mut color) in &mut items {
-        let selected = item.0 == menu.selected();
-        let shown = if selected {
-            format!("> {}", label(item.0))
-        } else {
-            label(item.0).to_string()
-        };
-        if text.0 != shown {
-            text.0 = shown;
-        }
-        color.set_if_neq(TextColor(if selected {
-            SELECTED_COLOR
-        } else {
-            NORMAL_COLOR
-        }));
-    }
 }

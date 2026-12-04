@@ -3,22 +3,22 @@ use crate::fixtures::{
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-use tetrogue::game::relic::component::{Decision, RewardItem};
 use tetrogue::game::relic::view::{relic_change, relic_description, relic_name};
 use tetrogue::game::shared::config::{RelicConfig, RelicKind};
 use tetrogue::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR};
 use tetrogue::game::shared::schedule::AppState;
+use tetrogue::game::shared::ui::component::MenuItem;
 
 fn has(texts: &[String], text: &str) -> bool {
     texts.iter().any(|shown| shown == text)
 }
 
-fn item(app: &mut App, decision: Decision) -> (String, Color) {
+fn item(app: &mut App, index: usize) -> (String, Color) {
     let world = app.world_mut();
     world
-        .query::<(&RewardItem, &Text, &TextColor)>()
+        .query::<(&MenuItem, &Text, &TextColor)>()
         .iter(world)
-        .find(|(item, _, _)| item.0 == decision)
+        .find(|(item, _, _)| item.index() == index)
         .map(|(_, text, color)| (text.0.clone(), color.0))
         .expect("項目がある")
 }
@@ -47,22 +47,13 @@ fn 獲得画面に見出しと名前と説明と変化と項目が出る() {
 #[test]
 fn 選んでいる項目だけ色と矢印が違い_選択が変わると更新される() {
     let mut app = reward_app(RelicKind::Hold, 0);
-    assert_eq!(
-        item(&mut app, Decision::Take),
-        ("> 取る".to_string(), SELECTED_COLOR)
-    );
-    assert_eq!(
-        item(&mut app, Decision::Skip),
-        ("取らない".to_string(), NORMAL_COLOR)
-    );
+    assert_eq!(item(&mut app, 0), ("> 取る".to_string(), SELECTED_COLOR));
+    assert_eq!(item(&mut app, 1), ("取らない".to_string(), NORMAL_COLOR));
     tap(&mut app, KeyCode::ArrowDown);
     frame(&mut app, 16, &[], &[]);
+    assert_eq!(item(&mut app, 0), ("取る".to_string(), NORMAL_COLOR));
     assert_eq!(
-        item(&mut app, Decision::Take),
-        ("取る".to_string(), NORMAL_COLOR)
-    );
-    assert_eq!(
-        item(&mut app, Decision::Skip),
+        item(&mut app, 1),
         ("> 取らない".to_string(), SELECTED_COLOR)
     );
 }

@@ -3,14 +3,14 @@ use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetrogue::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR};
 use tetrogue::game::shared::schedule::AppState;
-use tetrogue::game::title::component::{Choice, MenuItem};
+use tetrogue::game::shared::ui::component::MenuItem;
 
-fn item(app: &mut App, choice: Choice) -> (String, Color) {
+fn item(app: &mut App, index: usize) -> (String, Color) {
     let world = app.world_mut();
     world
         .query::<(&MenuItem, &Text, &TextColor)>()
         .iter(world)
-        .find(|(item, _, _)| item.0 == choice)
+        .find(|(item, _, _)| item.index() == index)
         .map(|(_, text, color)| (text.0.clone(), color.0))
         .expect("項目がある")
 }
@@ -21,26 +21,20 @@ fn タイトルとメニューの項目が出る() {
     let shown = texts(&mut app);
     assert!(shown.contains(&"TETROGUE".to_string()));
     assert_eq!(count::<MenuItem>(&mut app), 2);
-    assert_eq!(item(&mut app, Choice::Start).0, "> ラン開始");
-    assert_eq!(item(&mut app, Choice::Quit).0, "終了");
+    assert_eq!(item(&mut app, 0).0, "> ラン開始");
+    assert_eq!(item(&mut app, 1).0, "終了");
 }
 
 #[test]
 fn 選んでいる項目だけ色が違う() {
     let mut app = title_app();
-    assert_eq!(item(&mut app, Choice::Start).1, SELECTED_COLOR);
-    assert_eq!(item(&mut app, Choice::Quit).1, NORMAL_COLOR);
+    assert_eq!(item(&mut app, 0).1, SELECTED_COLOR);
+    assert_eq!(item(&mut app, 1).1, NORMAL_COLOR);
     tap(&mut app, KeyCode::ArrowDown);
     // 次の更新で、描画に反映される。
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(
-        item(&mut app, Choice::Start),
-        ("ラン開始".to_string(), NORMAL_COLOR)
-    );
-    assert_eq!(
-        item(&mut app, Choice::Quit),
-        ("> 終了".to_string(), SELECTED_COLOR)
-    );
+    assert_eq!(item(&mut app, 0), ("ラン開始".to_string(), NORMAL_COLOR));
+    assert_eq!(item(&mut app, 1), ("> 終了".to_string(), SELECTED_COLOR));
 }
 
 #[test]
@@ -53,7 +47,7 @@ fn タイトルに戻ると_メニューが作り直される() {
     frame(&mut app, 16, &[], &[]);
     assert_eq!(count::<MenuItem>(&mut app), 2);
     // 選択は、先頭から。
-    assert_eq!(item(&mut app, Choice::Start).0, "> ラン開始");
+    assert_eq!(item(&mut app, 0).0, "> ラン開始");
 }
 
 #[test]

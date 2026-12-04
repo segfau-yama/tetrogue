@@ -114,7 +114,7 @@ mod states {
     use tetrogue::game::shared::config::RelicKind;
     use tetrogue::game::shared::message::{Attacked, LockResult, Locked};
     use tetrogue::game::shared::schedule::AppState;
-    use tetrogue::game::title::component::{Menu, MenuItem};
+    use tetrogue::game::shared::ui::component::{Menu, MenuItem};
 
     /// 戦闘の Entity の数。階が変わっても、同じ数になる。
     fn battle_entities(app: &mut App) -> [usize; 18] {

@@ -1,17 +1,16 @@
 //! レリック獲得画面の描画(UI)。見出し、レリックの名前・説明・数の変化、「取る」「取らない」のメニュー。選んでいる項目は、色と「>」で示す。
 //! 文字は、フォントのサブセットに入っている字だけを使う。
-use crate::game::relic::component::{Decision, Offer, RewardItem, RewardMenu};
+use crate::game::relic::component::{Offer, Skip, Take};
 use crate::game::run::component::Relics;
 use crate::game::shared::config::{RelicConfig, RelicKind};
-use crate::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR, text_font};
-use crate::game::shared::ui::component::Screen;
+use crate::game::shared::layout::{SELECTED_COLOR, text_font};
+use crate::game::shared::ui::component::{MenuItem, Screen};
 use bevy::prelude::*;
 
-/// 見出し、名前、説明、変化、項目の文字の大きさ。
+/// 見出し、名前、説明、変化の文字の大きさ。
 const TITLE_FONT: f32 = 72.0;
 const NAME_FONT: f32 = 60.0;
 const TEXT_FONT: f32 = 36.0;
-const ITEM_FONT: f32 = 48.0;
 /// 項目の上の余白。
 const MENU_MARGIN: f32 = 40.0;
 
@@ -67,14 +66,6 @@ pub fn relic_change(kind: RelicKind, owned: u32, config: &RelicConfig) -> String
     }
 }
 
-/// 項目の表示名。
-fn label(decision: Decision) -> &'static str {
-    match decision {
-        Decision::Take => "取る",
-        Decision::Skip => "取らない",
-    }
-}
-
 /// 獲得画面(UI)。`OnEnter(Reward)` で、提示(`Offer`)のある Entity を、画面にする。提示がなければ(候補がなく、すぐ戦闘へ進むとき)、何も作らない。出るときは Entity ごと消える。
 pub fn reward_setup_system(
     mut commands: Commands,
@@ -100,40 +91,14 @@ pub fn reward_setup_system(
             ] {
                 screen.spawn((Text::new(line), text_font(TEXT_FONT)));
             }
-            for (index, decision) in Decision::ALL.into_iter().enumerate() {
-                screen.spawn((
-                    RewardItem(decision),
-                    Text::new(label(decision)),
-                    text_font(ITEM_FONT),
-                    TextColor(NORMAL_COLOR),
-                    Node {
-                        margin: UiRect::top(Val::Px(if index == 0 { MENU_MARGIN } else { 0.0 })),
-                        ..default()
-                    },
-                ));
-            }
+            screen.spawn((
+                MenuItem::new(0, "取る"),
+                Take,
+                Node {
+                    margin: UiRect::top(Val::Px(MENU_MARGIN)),
+                    ..default()
+                },
+            ));
+            screen.spawn((MenuItem::new(1, "取らない"), Skip));
         });
-}
-
-/// 選択が変わったとき(作った直後を含む)、項目の色と「>」を更新する。
-pub fn reward_view_system(
-    menu: Single<&RewardMenu, Changed<RewardMenu>>,
-    mut items: Query<(&RewardItem, &mut Text, &mut TextColor)>,
-) {
-    for (item, mut text, mut color) in &mut items {
-        let selected = item.0 == menu.selected();
-        let shown = if selected {
-            format!("> {}", label(item.0))
-        } else {
-            label(item.0).to_string()
-        };
-        if text.0 != shown {
-            text.0 = shown;
-        }
-        color.set_if_neq(TextColor(if selected {
-            SELECTED_COLOR
-        } else {
-            NORMAL_COLOR
-        }));
-    }
 }
