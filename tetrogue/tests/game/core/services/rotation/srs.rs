@@ -158,7 +158,34 @@ const I: [(Direction, Direction, Kicks); 8] = {
     ]
 };
 
-/// 表のすべての組・候補について、その候補だけが空いている盤面で、その候補の位置に回ることを確かめる。
+/// 回転後のミノ `rotated` を、候補 `(x, y)` だけずらしたミノ。行は下が正なので、y は引く。
+fn kicked(kind: MinoKind, rotated: &Mino, (x, y): (i32, i32)) -> Mino {
+    Mino::new(
+        kind,
+        Index {
+            i: rotated.index().i - y,
+            j: rotated.index().j + x,
+        },
+        rotated.direction(),
+        rotated.state(),
+    )
+}
+
+/// `open` のセルだけを空けた盤面(ほかはすべてふさぐ)。
+fn open_only(open: &[Index]) -> Board {
+    edited(&empty_board(), |i, j, _| {
+        if open.contains(&Index { i, j }) {
+            Complex::ZERO
+        } else {
+            block()
+        }
+    })
+}
+
+/// 表のすべての組について、候補の順番どおりに選ばれることを確かめる。
+/// - 各候補 k について、k 番目と、それより後ろの候補のセルを空け、前の候補はふさぐ(前の候補が置けないことも確かめる)。
+///   前の候補は、k 番目と重ならないセルを1つふさぐ(後ろの候補と重なるセルが空いたままだと、前の候補が置けてしまうため)。
+/// - 各組の候補の組 a < b について、a と b のセルだけを空けて、置ける最初の候補(普通は a)が選ばれる(順番の入れ替えを見逃さない)。
 fn check_table(kind: MinoKind, table: &[(Direction, Direction, Kicks)]) {
     for &(from, to, kicks) in table {
         let m = mino(kind, 30, 4, from);
@@ -170,26 +197,11 @@ fn check_table(kind: MinoKind, table: &[(Direction, Direction, Kicks)]) {
             <Mino as MinoModel>::rotate_ccw(m)
         };
         assert_eq!(rotated.direction(), to);
-        for (k, &(x, y)) in kicks.iter().enumerate() {
-            // 行は下が正なので、y は引く。
-            let target = Index {
-                i: rotated.index().i - y,
-                j: rotated.index().j + x,
-            };
-            // k 番目と、それより後の候補のセルを空け、前の候補はふさぐ(置けないことを確かめる)。
-            let candidate = |&(x, y): &(i32, i32)| {
-                Mino::new(
-                    kind,
-                    Index {
-                        i: rotated.index().i - y,
-                        j: rotated.index().j + x,
-                    },
-                    to,
-                    rotated.state(),
-                )
-            };
-            // 前の候補は、k 番目と重ならないセルを1つふさぐ(後の候補と重なるセルが空いたままだと、前の候補が置けてしまうため)。
-            let target_cells = candidate(&(x, y)).cells();
+        let turn = |b: &Board| if clockwise { cw(m, b) } else { ccw(m, b) };
+        let candidate = |&kick: &(i32, i32)| kicked(kind, &rotated, kick);
+        for (k, &kick) in kicks.iter().enumerate() {
+            let target = candidate(&kick);
+            let target_cells = target.cells();
             let blocked = kicks[..k]
                 .iter()
                 .map(|earlier| {
@@ -205,13 +217,7 @@ fn check_table(kind: MinoKind, table: &[(Direction, Direction, Kicks)]) {
                 .flat_map(|kick| candidate(kick).cells())
                 .filter(|cell| !blocked.contains(cell))
                 .collect::<Vec<_>>();
-            let b = edited(&empty_board(), |i, j, _| {
-                if open.contains(&Index { i, j }) {
-                    Complex::ZERO
-                } else {
-                    block()
-                }
-            });
+            let b = open_only(&open);
             for earlier in &kicks[..k] {
                 assert!(
                     Collision::check_collide(&candidate(earlier), &b),
@@ -219,14 +225,36 @@ fn check_table(kind: MinoKind, table: &[(Direction, Direction, Kicks)]) {
                     k + 1
                 );
             }
-            let result = if clockwise { cw(m, &b) } else { ccw(m, &b) };
+            let result = turn(&b);
             assert_eq!(
                 result.index(),
-                target,
-                "{kind:?} {from:?}->{to:?} の {}番目の候補 ({x}, {y})",
+                target.index(),
+                "{kind:?} {from:?}->{to:?} の {}番目の候補 {kick:?}",
                 k + 1
             );
             assert_eq!(result.direction(), to);
+        }
+        for (a, ka) in kicks.iter().enumerate() {
+            for (b, kb) in kicks.iter().enumerate().skip(a + 1) {
+                let open = [candidate(ka), candidate(kb)]
+                    .iter()
+                    .flat_map(|mino| mino.cells())
+                    .collect::<Vec<_>>();
+                let board = open_only(&open);
+                // 前の候補のセルが、a と b のセルの和に収まることがある(I の横向きなど)。その場合は、前の候補が選ばれる。
+                let expected = kicks
+                    .iter()
+                    .map(candidate)
+                    .find(|mino| !Collision::check_collide(mino, &board))
+                    .expect("a は置ける");
+                assert_eq!(
+                    turn(&board).index(),
+                    expected.index(),
+                    "{kind:?} {from:?}->{to:?} の {}番目と {}番目だけが空いているとき",
+                    a + 1,
+                    b + 1
+                );
+            }
         }
     }
 }
@@ -249,22 +277,11 @@ fn i_の壁蹴りは表のすべての候補どおり() {
     check_table(MinoKind::I, &I);
 }
 
-/// 指定したセルをふさいだ空の盤面。
-fn tst_board(blocks: &[(i32, i32)]) -> Board {
-    edited(&empty_board(), |i, j, cell| {
-        if blocks.contains(&(i, j)) {
-            block()
-        } else {
-            cell
-        }
-    })
-}
-
 #[test]
 fn tst_は北から東へ回して_5番目の候補で穴に入る() {
     // 左の壁(列 3、行 33〜37)、かぶさり (33, 4)、出っ張り側の (35, 5)・(37, 5)。縦穴は列 4(行 35〜37)。
     // 北→東の候補 (0,0)・(-1,0)・(-1,+1)・(0,-2) は、順にふさがれ、5番目 (-1,-2)(左へ1、下へ2)で入る。
-    let b = tst_board(&[
+    let b = blocked(&[
         (33, 3),
         (34, 3),
         (35, 3),
@@ -277,15 +294,7 @@ fn tst_は北から東へ回して_5番目の候補で穴に入る() {
     let t = mino(MinoKind::T, 33, 4, Direction::North);
     let east = <Mino as MinoModel>::rotate_cw(t);
     for (x, y) in [(0, 0), (-1, 0), (-1, 1), (0, -2)] {
-        let candidate = Mino::new(
-            MinoKind::T,
-            Index {
-                i: east.index().i - y,
-                j: east.index().j + x,
-            },
-            Direction::East,
-            east.state(),
-        );
+        let candidate = kicked(MinoKind::T, &east, (x, y));
         assert!(Collision::check_collide(&candidate, &b), "({x}, {y})");
     }
     let rotated = cw(t, &b);
@@ -296,9 +305,9 @@ fn tst_は北から東へ回して_5番目の候補で穴に入る() {
 
 #[test]
 fn tst_の左右反転は北から西へ回して_5番目の候補で穴に入る() {
-    // 右の壁(列 7、行 33〜37)、かぶさり (33, 6)、出っ張り側の (35, 5)。縦穴は列 6(行 35〜37)。
+    // 右の壁(列 7、行 33〜37)、かぶさり (33, 6)、出っ張り側の (35, 5)・(37, 5)。縦穴は列 6(行 35〜37)。
     // 北→西の候補 (0,0)・(+1,0)・(+1,+1)・(0,-2) は、順にふさがれ、5番目 (+1,-2)(右へ1、下へ2)で入る。
-    let b = tst_board(&[
+    let b = blocked(&[
         (33, 7),
         (34, 7),
         (35, 7),
@@ -306,19 +315,12 @@ fn tst_の左右反転は北から西へ回して_5番目の候補で穴に入�
         (37, 7),
         (33, 6),
         (35, 5),
+        (37, 5),
     ]);
     let t = mino(MinoKind::T, 33, 4, Direction::North);
     let west = <Mino as MinoModel>::rotate_ccw(t);
     for (x, y) in [(0, 0), (1, 0), (1, 1), (0, -2)] {
-        let candidate = Mino::new(
-            MinoKind::T,
-            Index {
-                i: west.index().i - y,
-                j: west.index().j + x,
-            },
-            Direction::West,
-            west.state(),
-        );
+        let candidate = kicked(MinoKind::T, &west, (x, y));
         assert!(Collision::check_collide(&candidate, &b), "({x}, {y})");
     }
     let rotated = ccw(t, &b);
