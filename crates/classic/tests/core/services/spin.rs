@@ -14,11 +14,7 @@ fn a_boxed_in_rotated_mino_is_a_spin() {
     for kind in MinoKind::ALL {
         let rotated = <Mino as MinoModel>::rotate_cw(at(kind));
         let board = filled_except(8, 8, &rotated.cells());
-        assert_eq!(
-            BevySpinService::check_spin(&rotated, &board),
-            Some(rotated),
-            "{kind:?}"
-        );
+        assert!(BevySpinService::check_spin(&rotated, &board), "{kind:?}");
     }
 }
 
@@ -26,7 +22,7 @@ fn a_boxed_in_rotated_mino_is_a_spin() {
 fn without_a_rotation_it_is_not_a_spin() {
     let boxed = at(MinoKind::T);
     let board = filled_except(8, 8, &boxed.cells());
-    assert_eq!(BevySpinService::check_spin(&boxed, &board), None);
+    assert!(!BevySpinService::check_spin(&boxed, &board));
 }
 
 #[test]
@@ -34,7 +30,7 @@ fn a_move_after_the_rotation_clears_the_spin() {
     let rotated = <Mino as MinoModel>::rotate_cw(at(MinoKind::T));
     let moved = <Mino as MinoModel>::right_shift(rotated);
     let board = filled_except(8, 8, &moved.cells());
-    assert_eq!(BevySpinService::check_spin(&moved, &board), None);
+    assert!(!BevySpinService::check_spin(&moved, &board));
 }
 
 #[test]
@@ -59,11 +55,7 @@ fn a_rotated_mino_that_can_move_in_any_direction_is_not_a_spin() {
     ] {
         let open = [cells.clone(), shifted(di, dj)].concat();
         let board = filled_except(8, 8, &open);
-        assert_eq!(
-            BevySpinService::check_spin(&rotated, &board),
-            None,
-            "{name}"
-        );
+        assert!(!BevySpinService::check_spin(&rotated, &board), "{name}");
     }
 }
 
@@ -71,10 +63,7 @@ fn a_rotated_mino_that_can_move_in_any_direction_is_not_a_spin() {
 fn walls_and_floor_count_as_blocked() {
     let rotated = <Mino as MinoModel>::rotate_cw(mino(MinoKind::O, 6, 6));
     // 盤面 8x8 の右下の角に O を置くと、右・下は壁、上と左は空きなので、スピンではない。
-    assert_eq!(
-        BevySpinService::check_spin(&rotated, &Board::new(8, 8, 0)),
-        None
-    );
+    assert!(!BevySpinService::check_spin(&rotated, &Board::new(8, 8, 0)));
 }
 
 #[test]
@@ -87,5 +76,5 @@ fn only_a_moving_mino_can_spin() {
         rotated.direction(),
         MinoState::Hold { locked: false },
     );
-    assert_eq!(BevySpinService::check_spin(&held, &board), None);
+    assert!(!BevySpinService::check_spin(&held, &board));
 }

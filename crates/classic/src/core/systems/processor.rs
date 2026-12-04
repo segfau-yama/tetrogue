@@ -114,7 +114,8 @@ pub fn lock_system(
         .filter(|(_, line)| !line.contains(&Complex::ZERO))
         .map(|(row, _)| row)
         .collect();
-    let (cleared, scored) = BevyPlacementService::clear(locked, *score_board, spin.as_ref());
+    let (cleared, scored) =
+        BevyPlacementService::clear(locked, *score_board, spin.then_some(&mino));
     locked_messages.write(Locked {
         mino,
         cells: mino.cells(),

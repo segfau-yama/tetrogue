@@ -7,7 +7,7 @@ use tetris_core::services::placement::PlacementService;
 use tetris_core::services::spawn::SpawnService;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
-use tetrogue::game::core::models::score_board::ScoreBoard;
+use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::core::services::placement::Placement;
 use tetrogue::game::core::services::spawn::random::RandomSpawn;
 
@@ -203,7 +203,7 @@ fn clear_はスピンとパーフェクトクリアを記録する() {
 #[test]
 fn clear_は得点板のテーブルと倍率を引き継ぐ() {
     let b = board(&["....", "####"], 1);
-    let base = ScoreBoard::default().with_table(
+    let table = ScoreTable::new(
         [0, 250, 300, 500, 800],
         [400, 800, 1200, 1600],
         [1000, 1200, 1800, 2000],
@@ -211,8 +211,8 @@ fn clear_は得点板のテーブルと倍率を引き継ぐ() {
         50,
         150,
     );
+    let base = ScoreBoard::default().with_table(table);
     let (_, sb) = <Placement as PlacementService>::clear(b, base, None);
     assert_eq!(sb.score(), 250 + 1000);
-    assert_eq!(sb.line_points(), [0, 250, 300, 500, 800]);
-    assert_eq!(sb.perfect_clear_points(), [1000, 1200, 1800, 2000]);
+    assert_eq!(sb.table(), table);
 }

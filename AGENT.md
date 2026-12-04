@@ -197,7 +197,7 @@ crates/classic/tests/
 | | `next(minos, board)` | move 状態のミノがなければ、next 状態でカウントが 0 のミノを、盤面から決めた出現位置(`spawn_index(board)`)で move 状態にする |
 | `HoldService`(`type Minos`、`type Board`) | `hold(minos, board)` | hold 状態のミノが lock されていなければ、move 状態のミノを hold 状態にして lock する。hold 状態のミノがあれば、そのミノを、盤面から決めた出現位置で move 状態にする。lock されているときは、配列をそのまま返す |
 | | `unlock_hold` | hold 状態のミノの lock を解除する |
-| `SpinService` | `check_spin` | 直前の操作が回転で、ミノが上下左右に動けないとき、`Some(mino)` を返す(そうでなければ `None`。Mini の区別なし。すべてのミノを同じに扱う) |
+| `SpinService` | `check_spin` | 直前の操作が回転で、ミノが上下左右に動けないとき、スピンと判定する(Mini の区別なし。すべてのミノを同じに扱う) |
 | `GameOverService` | `check_block_out` | 出現したミノが盤面と重なるか |
 | | `check_lock_out` | 固定したミノのセルがすべて表示領域より上にあるか |
 
@@ -809,7 +809,8 @@ config/           control.toml に hold = ["ShiftLeft", "KeyC"]
 - **Hold(`Hold`、`MinoState::Hold { locked }`):** 初回は操作中のミノを `Hold { locked: true }` にし、次のミノは Next から出る。ホールド中のミノがあれば入れ替え、出るミノは盤面から決めた出現位置に北向きで置く(`lock_time` などは 0。ルールの値は呼ぶ側が適用する)。`locked` の間は何もしない。固定(`Locked`)のとき `unlock_hold` で解除する。
 - **ロックダウンの適用は1か所:** `LockDown::apply(mino)` が、出たミノ(move 状態)を `LockDown` の値で作り直す(`timer` は `time` で始め、`last_rotation` は残す)。Next から出るとき(`spawn_system`)も、Hold から出るとき(`hold_system`)も、これを使う。
 - **`hold/` の system:** `hold_system`(`Set::Lock` の中で `lock_system` の後ろ。`control.hold` のキー、`HoldEnabled` が真のとき。ホールドしたら `Shift::cut`(DCD)を呼ぶ。ハードドロップと同時押しなら、`lock_system` がミノを消すので、ホールドは起きない(ハードドロップ優先)。入れ替えて出たミノは、操作と重力のあとに出るので、そのフレームでは動かず、DCD もそのフレームの時間で削られない)、`unlock_system`(`Set::Next`。`Locked` を読む)。`Without<Defeated>`。出たミノのブロックアウトは、`Set::FallCheck` の `defeat_system` が確かめる(`SpawnCheck`・`OperateCheck` も同じ system)。`gravity_system` は `MinoState::Move` が存在するときだけ重力タイマーを進める。
-- **得点テーブルと盤面の補助:** `ScoreBoard` は `spin: Option<MinoKind>` と基礎点・スピン点・パーフェクトクリア点・コンボ点・B2B 倍率(`b2b_percent`)を内部データとして保持し(`Default` は既定定数で初期化)、`with_table` で差し替えられる(`Placement::clear` は元のテーブル・倍率を引き継ぐ)。
+- **点数表(`ScoreTable`):** 基礎点・スピン点・パーフェクトクリア点・コンボ点・B2B 倍率(`b2b_percent`)の6つの値を、`ScoreTable`(`core/models/score_board.rs`。Copy。フィールドは非公開で、`ScoreTable::new` とアクセサ。`Default` は既定定数)にまとめた。`ScoreBoard` は `table: ScoreTable` を持ち(`Default` は `ScoreTable::default()`)、`with_table(table)` で差し替え、`table()` で読む。`Placement::clear` は `table` を丸ごと引き継ぐ。`ScoreBoard` は `spin: Option<MinoKind>` も持つ(`PlacementService::clear` の `spin: Option<&Mino>` から記録する。`check_spin` は bool で、`lock_system` が `is_spin.then_some(&mino)` で渡す)。
+  - プレイヤーのルールの値として `ScoreTable` を持つ(`board/` の `rule_setup_system` が、`Player` の追加で既定値を付ける)。得点板を作り直すのが `board/` の `reset_system` なので、ルールの値は、そのデータを戦闘ごとに作る関心事に置くので `board/` に置いた(盤面の `BoardSize` と同じ。`score/` は HUD の描画だけで、`board/` を見る側ではないが、得点板を作らない。`board` から `score` への依存を増やさない)。`reset_system` が戦闘の開始時に `ScoreBoard::default().with_table(*table)` で作る。点数表を変えるカードは、`ScoreTable` の値を書き換える(段階5c)。
 - **消える行(`Board` の `clear_threshold`):** 行が消える条件は盤面のデータで持つ。行の 0 以外のセルの数が `clear_threshold` 以上なら、その行が消える(既定は幅。`Board::new`・`from_rows` が幅にする。`with_clear_threshold` で値から値に変える。範囲は 1 以上、幅以下で、外れたら `assert!`)。判定は `Board::clear_rows`(消える行の番号を返すアクセサ)の1か所だけで、`BoardModel::clear_line`(消去)、`Placement::clear`(ライン数)、`lock_system`(`Locked::rows`)が使う。閾値は `clear_line`・`add_line` で保たれ、`Placement::lock` も引き継ぐ。閾値を変えるカードは段階5c。
 - **HOLD の枠(`hold/view.rs`):** 盤面の左、被弾予定のゲージの左に、盤面の上端にそろえて置く(`layout::left_panel`。ゲージの幅は `GAUGE_SPACE`)。`HoldEnabled` が偽なら、`OnEnter(Battle)` の `EnterSet::View` で作らない。枠の見出しの定数(`HEADER` など)と `MINI_CELL` は、`next/` と共有するので `shared/layout.rs` に移した。ホールド中のミノの描画は `hold_mino_system`。`look.update(*mino, 0)` を呼ぶ: `mino_system`・`next_system` と同じ `Look` で変化を見るため。呼ばないと、出現位置から動かさずにホールドして戻したとき、`mino_system` が「前と同じ」と見なして、枠の位置のまま戻らない(テストあり)。
 - **ゴースト:** `GhostVisible` が偽なら `ghost_system` が隠す(Entity は作る)。

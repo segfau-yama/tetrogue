@@ -1,7 +1,7 @@
 use std::time::Duration;
 use tetris_core::models::score_board::ScoreBoardModel;
 use tetrogue::game::core::models::mino::MinoKind;
-use tetrogue::game::core::models::score_board::ScoreBoard;
+use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 
 /// 直前の消去を記録した得点板(得点 0、レベル 1、コンボなし)。
 fn recorded(lines: u32, spin: Option<MinoKind>, perfect_clear: bool) -> ScoreBoard {
@@ -118,36 +118,23 @@ fn パーフェクトクリアの加点() {
 }
 
 #[test]
-fn with_table_で基礎点_スピン点_コンボ点_b2b倍率を変えられる() {
+fn 点数表で基礎点_スピン点_コンボ点_b2b倍率を変えられる() {
     let line_points = [0, 200, 500, 900, 1200];
     let spin_points = [600, 1000, 1500, 2000];
     let pc_points = [1000, 1500, 2000, 2500];
-    let sb = ScoreBoard::new(0, 0, 1, true, 4, None, true).with_table(
-        line_points,
-        spin_points,
-        pc_points,
-        5000,
-        100,
-        200,
-    );
-    assert_eq!(sb.line_points(), line_points);
-    assert_eq!(sb.spin_points(), spin_points);
-    assert_eq!(sb.perfect_clear_points(), pc_points);
-    assert_eq!(sb.perfect_clear_b2b_quad_points(), 5000);
-    assert_eq!(sb.combo_points(), 100);
-    assert_eq!(sb.b2b_percent(), 200);
+    let table = ScoreTable::new(line_points, spin_points, pc_points, 5000, 100, 200);
+    let sb = ScoreBoard::new(0, 0, 1, true, 4, None, true).with_table(table);
+    assert_eq!(sb.table().line_points(), line_points);
+    assert_eq!(sb.table().spin_points(), spin_points);
+    assert_eq!(sb.table().perfect_clear_points(), pc_points);
+    assert_eq!(sb.table().perfect_clear_b2b_quad_points(), 5000);
+    assert_eq!(sb.table().combo_points(), 100);
+    assert_eq!(sb.table().b2b_percent(), 200);
     // B2B 4ライン: 1200 * 200 / 100 = 2400, コンボ(2回目=1REN): +100, PC B2B Quad: +5000
     let cleared = <ScoreBoard as ScoreBoardModel>::add_clear(sb);
     assert_eq!(cleared.score(), 2400 + 100 + 5000);
 
-    let spin_sb = ScoreBoard::new(0, 0, 0, false, 2, Some(MinoKind::S), true).with_table(
-        line_points,
-        spin_points,
-        pc_points,
-        5000,
-        100,
-        200,
-    );
+    let spin_sb = ScoreBoard::new(0, 0, 0, false, 2, Some(MinoKind::S), true).with_table(table);
     // 2ラインスピン(1500) + 2ラインPC(1500)
     let spin_cleared = <ScoreBoard as ScoreBoardModel>::add_clear(spin_sb);
     assert_eq!(spin_cleared.score(), 1500 + 1500);
@@ -191,4 +178,11 @@ fn 落下間隔はレベルが上がると短くなり_上限で止まる() {
     assert!(interval(10) < interval(0));
     assert!(interval(190) < interval(100));
     assert_eq!(interval(190), interval(1000));
+}
+
+#[test]
+fn 既定の得点板は既定の点数表を持つ() {
+    assert_eq!(ScoreBoard::default().table(), ScoreTable::default());
+    assert_eq!(ScoreTable::default().line_points(), [0, 100, 300, 500, 800]);
+    assert_eq!(ScoreTable::default().b2b_percent(), 150);
 }

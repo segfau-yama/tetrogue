@@ -258,7 +258,7 @@ pub fn lock_system(
             .insert(Defeated::new(DefeatCause::LockOut));
     }
     let rows = locked.clear_rows();
-    let (cleared, scored) = Placement::clear(locked, *score_board, spin.as_ref());
+    let (cleared, scored) = Placement::clear(locked, *score_board, spin.then_some(&mino));
     locked_messages.write(Locked {
         mino,
         cells: mino.cells(),

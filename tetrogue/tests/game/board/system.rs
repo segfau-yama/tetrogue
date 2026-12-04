@@ -1,10 +1,10 @@
 use crate::fixtures::{
-    app, block, block_spawn, edited, empty_board, frame, frame_held, is_defeated, moving,
-    remove_moving, set_board,
+    app, battle_app_with_rules, block, block_spawn, edited, empty_board, frame, frame_held,
+    is_defeated, moving, remove_moving, score_of, set_board,
 };
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::Mino;
-use tetrogue::game::core::models::score_board::ScoreBoard;
+use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::shared::config::BoardConfig;
 
 #[test]
@@ -20,6 +20,33 @@ fn プレイヤーの_entity_に盤面とスコアが付く() {
     assert_eq!(board.hidden_rows(), config.hidden_rows);
     assert_eq!(board.rows().len(), config.hidden_rows + config.visible_rows);
     assert_eq!(*score_board, ScoreBoard::default());
+}
+
+#[test]
+fn プレイヤーに点数表の既定値が付く() {
+    let mut app = app();
+    let world = app.world_mut();
+    assert_eq!(
+        *world.query::<&ScoreTable>().single(world).unwrap(),
+        ScoreTable::default()
+    );
+}
+
+#[test]
+fn 戦闘の開始時に_プレイヤーの点数表から得点板を作り直す() {
+    let table = ScoreTable::new(
+        [0, 200, 400, 600, 900],
+        [400, 800, 1200, 1600],
+        [800, 1200, 1800, 2000],
+        3200,
+        80,
+        200,
+    );
+    let mut app = battle_app_with_rules(|player| {
+        player.insert(table);
+    });
+    assert_eq!(score_of(&mut app).table(), table);
+    assert_eq!(score_of(&mut app), ScoreBoard::default().with_table(table));
 }
 
 #[test]

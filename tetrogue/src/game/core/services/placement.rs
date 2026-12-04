@@ -78,14 +78,7 @@ impl PlacementService for Placement {
             spin.map(Mino::kind),
             <Board as BoardModel>::check_perfect_clear(&cleared),
         )
-        .with_table(
-            score_board.line_points(),
-            score_board.spin_points(),
-            score_board.perfect_clear_points(),
-            score_board.perfect_clear_b2b_quad_points(),
-            score_board.combo_points(),
-            score_board.b2b_percent(),
-        );
+        .with_table(score_board.table());
         (
             cleared,
             <ScoreBoard as ScoreBoardModel>::add_clear(recorded),
