@@ -1,11 +1,8 @@
-//! 共通の UI の部品の描画と操作。メニュー(`Menu`。選択の操作と、項目の描画)、ゲージ(`Gauge`)、枠(`Frame`)。
-use crate::game::shared::config::ControlConfig;
+//! 共通の UI の部品の描画。メニュー(`Menu`。項目の描画)、ゲージ(`Gauge`)、枠(`Frame`)。
 use crate::game::shared::layout::{
     FRAME_COLOR, FRAME_THICKNESS, NORMAL_COLOR, PANEL_COLOR, SELECTED_COLOR, Z_GRID, Z_PANEL,
 };
 use crate::game::shared::ui::component::{Frame, Gauge, Menu, MenuItem};
-use bevy::input::ButtonInput;
-use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 
 /// 選択が変わったとき(作った直後を含む)、メニューの項目の文字と色を更新する。選んでいる項目は、「> 」と選択色。
@@ -33,30 +30,6 @@ pub fn menu_view_system(
                 NORMAL_COLOR
             }));
         }
-    }
-}
-
-/// 上下のキーで、すべてのメニューの選択を動かす。上のキーが先に効く。項目の数は、メニューの子の数。
-pub fn menu_input_system(
-    keys: Res<ButtonInput<KeyCode>>,
-    control: Res<ControlConfig>,
-    mut menus: Query<(&mut Menu, &Children)>,
-) {
-    let pressed = |codes: &[KeyCode]| keys.any_just_pressed(codes.iter().copied());
-    let (up, down) = (pressed(&control.menu_up), pressed(&control.menu_down));
-    if !up && !down {
-        return;
-    }
-    for (mut menu, children) in &mut menus {
-        if children.is_empty() {
-            continue;
-        }
-        let moved = if up {
-            menu.up(children.len())
-        } else {
-            menu.down(children.len())
-        };
-        menu.set_if_neq(moved);
     }
 }
 

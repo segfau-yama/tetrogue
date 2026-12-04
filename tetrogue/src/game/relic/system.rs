@@ -1,13 +1,10 @@
 use crate::game::relic::component::{Offer, Take};
 use crate::game::save::component::Profile;
 use crate::game::shared::component::{Instances, Limit, Player, Relic};
-use crate::game::shared::config::ControlConfig;
+use crate::game::shared::message::MenuChosen;
 use crate::game::shared::schedule::AppState;
 use crate::game::shared::system::Grant;
-use crate::game::shared::ui::component::Menu;
 use bevy::ecs::relationship::RelationshipTarget;
-use bevy::input::ButtonInput;
-use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 
 /// `Player` ができたとき(`On<Add<Player>>`)、永続のレリック(`Profile`)を、`Player` に戻す。保存名ごとに、定義の `Name` が合うものへ、数だけ `Grant` を積む(上限は `Grant` が守る)。
@@ -56,33 +53,22 @@ pub fn offer_system(
     commands.spawn((Offer::new(offer), DespawnOnExit(AppState::Reward)));
 }
 
-/// 決定キーで、選んでいる項目を実行する。選択を動かすのは `menu_input_system`。
-/// 「取る」(`Take` の項目)は、提示された定義に `Grant` を積む。どちらも、戦闘(次の階)へ進む。
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Bevy の system の引数は、部品ごとに分ける"
-)]
+/// 項目が決定されたら(`MenuChosen`)、その項目を実行する。選択と決定を見るのは `menu_input_system`。
+/// 「取る」(`Take` の項目)は、提示された定義に `Grant` を積む。どの項目も、戦闘(次の階)へ進む。
 pub fn reward_system(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
-    control: Res<ControlConfig>,
-    menu: Single<(&Menu, &Children)>,
+    mut chosen: MessageReader<MenuChosen>,
     offer: Single<&Offer>,
     takes: Query<(), With<Take>>,
     player: Single<Entity, With<Player>>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if !keys.any_just_pressed(control.menu_confirm.iter().copied()) {
-        return;
+    for MenuChosen(item) in chosen.read() {
+        if takes.contains(*item) {
+            commands
+                .entity(offer.definition())
+                .queue(Grant::new(*player));
+        }
+        next.set(AppState::Battle);
     }
-    let (menu, children) = *menu;
-    if menu
-        .chosen(children)
-        .is_some_and(|item| takes.contains(item))
-    {
-        commands
-            .entity(offer.definition())
-            .queue(Grant::new(*player));
-    }
-    next.set(AppState::Battle);
 }

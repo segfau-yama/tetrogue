@@ -19,7 +19,7 @@ impl Offer {
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Take;
 
-/// 「取らない」の項目の印。決定すると、何も取らずに次の階へ進む。
+/// 「取らない」の項目の印。ラベルとしてだけ付ける(どの system も読まない。`Take` 以外の項目は、すべて何も取らずに次の階へ進む)。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Skip;
 

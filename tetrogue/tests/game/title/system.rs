@@ -87,3 +87,23 @@ fn タイトルでは_メニューの操作が戦闘に効かない() {
     frame(&mut app, 16, &[KeyCode::KeyW, KeyCode::Space], &[]);
     assert_eq!(state_of(&app), AppState::Title);
 }
+
+#[test]
+fn 決定キーで_選んでいる項目が通知される() {
+    use tetrogue::game::shared::message::MenuChosen;
+    let mut app = title_app();
+    tap(&mut app, KeyCode::ArrowDown);
+    let quit = {
+        let world = app.world_mut();
+        let (menu, children) = world.query::<(&Menu, &Children)>().single(world).unwrap();
+        menu.chosen(children).unwrap()
+    };
+    frame(&mut app, 16, &[KeyCode::Enter], &[]);
+    let chosen: Vec<_> = app
+        .world()
+        .resource::<Messages<MenuChosen>>()
+        .iter_current_update_messages()
+        .copied()
+        .collect();
+    assert_eq!(chosen, vec![MenuChosen(quit)]);
+}

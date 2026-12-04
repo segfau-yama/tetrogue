@@ -1,7 +1,7 @@
 use super::system::{offer_system, restore_relics_system, reward_system};
 use super::view::{relic_bar_setup_system, reward_setup_system};
 use crate::game::shared::schedule::{AppState, EnterSet};
-use crate::game::shared::ui::view::menu_input_system;
+use crate::game::shared::ui::system::menu_input_system;
 use bevy::prelude::*;
 
 /// `Player` ができたとき、永続のレリックを戻す(`restore_relics_system`。observer)。戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に、持っているレリックの行(`RelicBar`)を作る。

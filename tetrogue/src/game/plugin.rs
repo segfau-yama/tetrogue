@@ -3,7 +3,7 @@ use super::shared::config::{
     BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
 };
 use super::shared::layout::{camera_setup_system, install_font, ui_scale_system};
-use super::shared::message::{Attacked, Locked};
+use super::shared::message::{Attacked, Locked, MenuChosen};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
 use super::shared::ui;
 use super::{battle, board, enemy, hold, mino, next, relic, run, save, score, title};
@@ -22,6 +22,7 @@ impl bevy::prelude::Plugin for Plugin {
             .add_computed_state::<InRun>()
             .add_message::<Locked>()
             .add_message::<Attacked>()
+            .add_message::<MenuChosen>()
             .init_resource::<UiScale>()
             .insert_resource(ClearColor(Color::BLACK))
             .add_systems(Startup, camera_setup_system)

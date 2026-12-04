@@ -1,7 +1,7 @@
 use super::system::{menu_system, quit_system};
 use super::view::title_setup_system;
 use crate::game::shared::schedule::AppState;
-use crate::game::shared::ui::view::menu_input_system;
+use crate::game::shared::ui::system::menu_input_system;
 use bevy::prelude::*;
 
 /// タイトル画面の作成(`OnEnter(Title)`)、メニューの決定(タイトルの間だけ。選択と描画は `shared/ui`)、終了キー(どの State でも)。
