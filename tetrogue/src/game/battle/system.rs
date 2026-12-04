@@ -114,21 +114,18 @@ pub fn rise_system(
 pub fn judge_system(
     mut commands: Commands,
     mut next: ResMut<NextState<AppState>>,
-    player: Single<(Entity, &ScoreBoard, Has<BattleJudged>), With<Player>>,
+    player: Single<(Entity, &ScoreBoard), (With<Player>, Without<BattleJudged>)>,
     defeated: Option<Single<&Defeated, With<Player>>>,
     mut run: Single<&mut Run, With<Player>>,
     enemy: Single<(&Health, &Bounty), With<Enemy>>,
 ) {
-    let (entity, score_board, judged) = *player;
-    if judged {
-        return;
-    }
-    let (health, reward) = *enemy;
+    let (entity, score_board) = *player;
+    let (health, bounty) = *enemy;
     if health.is_dead() {
         commands.entity(entity).insert(BattleJudged);
-        **run = run.won(score_board.score(), reward.gold());
+        **run = run.won(score_board.score(), bounty.gold());
         commands.trigger(BattleWon {
-            gold: reward.gold(),
+            gold: bounty.gold(),
             reached_floor: run.floor(),
         });
         next.set(AppState::Reward);
