@@ -136,10 +136,25 @@ fn 解除すればもう一度ホールドできる() {
     let with_next = [first, vec![mino(MinoKind::I, 25, 3, Direction::North)]].concat();
     assert_eq!(hold(with_next.clone()), with_next);
     let again = hold(<Hold as HoldService>::unlock_hold(with_next));
-    assert_eq!(again[0].kind(), MinoKind::T);
-    assert!(matches!(again[0].state(), MinoState::Move { .. }));
-    assert_eq!(again[1].kind(), MinoKind::I);
-    assert_eq!(again[1].state(), MinoState::Hold { locked: true });
+    let spawn = |kind: MinoKind| kind.spawn_index(&empty_board());
+    assert_eq!(
+        again[0],
+        mino(
+            MinoKind::T,
+            spawn(MinoKind::T).i,
+            spawn(MinoKind::T).j,
+            Direction::North
+        )
+    );
+    assert_eq!(
+        again[1],
+        Mino::new(
+            MinoKind::I,
+            spawn(MinoKind::I),
+            Direction::North,
+            MinoState::Hold { locked: true }
+        )
+    );
 }
 
 #[test]

@@ -1,8 +1,8 @@
-use crate::fixtures::{block, board, cells, edited, empty_board, mino};
-use num_complex::Complex;
+use crate::fixtures::{board, cells, empty_board, mino, open_only};
+use std::time::Duration;
 use tetris_core::services::rotation::RotationService;
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind};
+use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::rotation::normal::NormalRotation;
 use tetrogue::game::core::services::rotation::srs::SrsRotation;
 
@@ -88,14 +88,19 @@ fn 半回転は_4分の1回転を2回したものと同じ() {
 
 #[test]
 fn 置けるところがなければどの回転も元のミノを返す() {
-    let start = mino(MinoKind::T, 30, 3, Direction::North);
-    let b = edited(&empty_board(), |i, j, _| {
-        if start.cells().contains(&Index { i, j }) {
-            Complex::ZERO
-        } else {
-            block()
-        }
-    });
+    // ロックダウンの状態と直前の回転を持つミノが、状態ごと変わらない。
+    let start = Mino::new(
+        MinoKind::T,
+        Index { i: 30, j: 3 },
+        Direction::North,
+        MinoState::Move {
+            count: 3,
+            timer: Duration::from_millis(120),
+            lock_time: Duration::from_millis(500),
+            last_rotation: Some(Direction::West),
+        },
+    );
+    let b = open_only(&start.cells());
     assert_eq!(
         <NormalRotation as RotationService>::rotate_cw(start, &b),
         start

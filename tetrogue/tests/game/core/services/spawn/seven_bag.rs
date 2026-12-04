@@ -77,9 +77,9 @@ fn 最初から7個ごとに全種がそろう() {
 fn counts(minos: &[Mino]) -> Vec<u32> {
     minos
         .iter()
-        .filter_map(|mino| match mino.state() {
-            MinoState::Next { count } => Some(count),
-            _ => None,
+        .map(|mino| match mino.state() {
+            MinoState::Next { count } => count,
+            state => panic!("next 状態ではない: {state:?}"),
         })
         .collect()
 }
@@ -118,9 +118,7 @@ fn next_は先頭を出現位置に出して待ち行列を進める() {
     ];
     let result = <SevenBagSpawn as SpawnService>::next(queue, &board);
     assert_eq!(result[0], waiting(MinoKind::O, 0));
-    assert_eq!(result[1].kind(), MinoKind::T);
-    assert_eq!(result[1].index(), Index { i: 19, j: 3 });
-    assert!(matches!(result[1].state(), MinoState::Move { .. }));
+    assert_eq!(result[1], mino(MinoKind::T, 19, 3, Direction::North));
     assert_eq!(result[2], waiting(MinoKind::I, 1));
 }
 
@@ -157,6 +155,7 @@ fn 出現したミノは空の盤面に収まり_形の上端が隠し行の最�
             &board,
         )[0];
         assert_eq!(spawned.index().i, 19, "{kind:?}");
+        assert_eq!(spawned.index().j, (10 - kind.shape().len() as i32) / 2);
         assert_eq!(spawned.direction(), Direction::North);
         assert!(!<Collision as CollisionService>::check_collide(
             spawned, &board

@@ -1,5 +1,4 @@
-use crate::fixtures::{BOTTOM, block, cells, edited, empty_board, mino};
-use num_complex::Complex;
+use crate::fixtures::{BOTTOM, block, cells, edited, empty_board, mino, open_only};
 use std::time::Duration;
 use tetris_core::models::mino::MinoModel;
 use tetris_core::services::collision::CollisionService;
@@ -153,13 +152,7 @@ fn キックの表は逆向きの回転で符号が反転している() {
 #[test]
 fn o_はまわりがすべてふさがれていてもその場で回る() {
     let o = mino(MinoKind::O, 30, 3, Direction::North);
-    let b = edited(&empty_board(), |i, j, _| {
-        if o.cells().contains(&Index { i, j }) {
-            Complex::ZERO
-        } else {
-            block()
-        }
-    });
+    let b = open_only(&o.cells());
     for rotated in [cw(o, &b), ccw(o, &b)] {
         assert_eq!(rotated.index(), o.index());
         assert_ne!(rotated.direction(), o.direction());
@@ -179,13 +172,7 @@ fn どの回転も置けるところがなければ元のミノを返す() {
             last_rotation: Some(Direction::West),
         },
     );
-    let b = edited(&empty_board(), |i, j, _| {
-        if start.cells().contains(&Index { i, j }) {
-            Complex::ZERO
-        } else {
-            block()
-        }
-    });
+    let b = open_only(&start.cells());
     assert_eq!(cw(start, &b), start);
     assert_eq!(ccw(start, &b), start);
     assert_eq!(
@@ -271,20 +258,10 @@ fn kicked(kind: MinoKind, rotated: &Mino, (x, y): (i32, i32)) -> Mino {
     )
 }
 
-/// `open` のセルだけを空けた盤面(ほかはすべてふさぐ)。
-fn open_only(open: &[Index]) -> Board {
-    edited(&empty_board(), |i, j, _| {
-        if open.contains(&Index { i, j }) {
-            Complex::ZERO
-        } else {
-            block()
-        }
-    })
-}
-
 /// 表のすべての組について、候補の順番どおりに選ばれることを確かめる。
 /// - 各候補 k について、k 番目と、それより後ろの候補のセルを空け、前の候補はふさぐ(前の候補が置けないことも確かめる)。
 ///   前の候補は、k 番目と重ならないセルを1つふさぐ(後ろの候補と重なるセルが空いたままだと、前の候補が置けてしまうため)。
+/// - I の 東→北・東→南・西→南・西→北 の2・3番目は、両方置けるときは必ず1番目が選ばれるため、順番が結果に出ない(区別できない)。
 /// - 各組の候補の組 a < b について、a と b のセルだけを空けて、置ける最初の候補(普通は a)が選ばれる(順番の入れ替えを見逃さない)。
 fn check_table(kind: MinoKind, table: &[(Direction, Direction, Kicks)]) {
     for &(from, to, kicks) in table {

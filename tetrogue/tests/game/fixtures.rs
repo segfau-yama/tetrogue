@@ -115,6 +115,17 @@ pub fn edited(board: &Board, edit: impl Fn(i32, i32, Complex<i32>) -> Complex<i3
     Board::from_rows(rows, board.hidden_rows())
 }
 
+/// `open` のセルだけを空けた盤面(ほかはすべてふさぐ)。
+pub fn open_only(open: &[Index]) -> Board {
+    edited(&empty_board(), |i, j, _| {
+        if open.contains(&Index { i, j }) {
+            Complex::ZERO
+        } else {
+            block()
+        }
+    })
+}
+
 /// 固定済みのブロックのセル。
 pub fn block() -> Complex<i32> {
     Complex::new(MinoKind::Z.id(), 0)
