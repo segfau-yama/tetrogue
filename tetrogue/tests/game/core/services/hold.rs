@@ -2,7 +2,7 @@ use crate::fixtures::{empty_board, mino, next_mino};
 use std::time::Duration;
 use tetris_core::services::hold::HoldService;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
-use tetrogue::game::core::services::hold::Hold;
+use tetrogue::game::core::services::hold::HoldSwap;
 
 fn held(kind: MinoKind, locked: bool) -> Mino {
     Mino::new(
@@ -14,7 +14,7 @@ fn held(kind: MinoKind, locked: bool) -> Mino {
 }
 
 fn hold(minos: Vec<Mino>) -> Vec<Mino> {
-    <Hold as HoldService>::hold(minos, &empty_board())
+    <HoldSwap as HoldService>::hold(minos, &empty_board())
 }
 
 fn states(minos: &[Mino]) -> Vec<(MinoKind, MinoState)> {
@@ -56,7 +56,7 @@ fn hold_があれば入れ替えて_出たミノは出現位置の北向き() {
         mino(MinoKind::T, 25, 2, Direction::East),
         held(MinoKind::S, false),
     ];
-    let result = <Hold as HoldService>::hold(minos, &board);
+    let result = <HoldSwap as HoldService>::hold(minos, &board);
     assert_eq!(
         result[0].state(),
         MinoState::Hold { locked: true },
@@ -95,7 +95,7 @@ fn unlock_hold_は_lock_を解除する() {
         held(MinoKind::S, true),
         mino(MinoKind::T, 25, 2, Direction::North),
     ];
-    let result = <Hold as HoldService>::unlock_hold(minos);
+    let result = <HoldSwap as HoldService>::unlock_hold(minos);
     assert_eq!(result[0].state(), MinoState::Hold { locked: false });
     assert_eq!(result[1], mino(MinoKind::T, 25, 2, Direction::North));
 }
@@ -103,7 +103,7 @@ fn unlock_hold_は_lock_を解除する() {
 #[test]
 fn unlock_hold_は_hold_がなければ何もしない() {
     let minos = vec![mino(MinoKind::T, 25, 2, Direction::North)];
-    assert_eq!(<Hold as HoldService>::unlock_hold(minos.clone()), minos);
+    assert_eq!(<HoldSwap as HoldService>::unlock_hold(minos.clone()), minos);
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn 解除すればもう一度ホールドできる() {
     let first = hold(vec![mino(MinoKind::T, 25, 2, Direction::East)]);
     let with_next = [first, vec![mino(MinoKind::I, 25, 3, Direction::North)]].concat();
     assert_eq!(hold(with_next.clone()), with_next);
-    let again = hold(<Hold as HoldService>::unlock_hold(with_next));
+    let again = hold(<HoldSwap as HoldService>::unlock_hold(with_next));
     let spawn = |kind: MinoKind| kind.spawn_index(&empty_board());
     assert_eq!(
         again[0],
@@ -166,7 +166,7 @@ fn unlock_hold_は_hold_以外のミノを変えない() {
         mino(MinoKind::T, 25, 2, Direction::North),
         next_mino(MinoKind::I, Index { i: 0, j: 0 }, 0),
     ];
-    let result = <Hold as HoldService>::unlock_hold(queue.clone());
+    let result = <HoldSwap as HoldService>::unlock_hold(queue.clone());
     assert_eq!(result[0], held(MinoKind::S, false));
     assert_eq!(result[1..], queue[1..]);
 }

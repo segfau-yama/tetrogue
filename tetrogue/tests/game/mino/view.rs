@@ -9,7 +9,7 @@ use tetrogue::game::board::component::{Display, MinoColors};
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::placement::Placement;
-use tetrogue::game::mino::component::{Ghost, GhostVisible, Look};
+use tetrogue::game::mino::component::{GhostMino, GhostVisible, Look};
 use tetrogue::game::shared::config::RelicKind;
 use tetrogue::game::shared::layout::{Z_ACTIVE, Z_GHOST, cell_center};
 
@@ -137,7 +137,7 @@ fn ゴーストは既定では出ない() {
     frame(&mut app, 16, &[], &[]);
     let world = app.world_mut();
     let visibility = *world
-        .query_filtered::<&Visibility, With<Ghost>>()
+        .query_filtered::<&Visibility, With<GhostMino>>()
         .single(world)
         .unwrap();
     assert_eq!(visibility, Visibility::Hidden);
@@ -151,7 +151,7 @@ fn ゴーストの表示は値で切り替わる() {
     let visibility = |app: &mut App| {
         let world = app.world_mut();
         *world
-            .query_filtered::<&Visibility, With<Ghost>>()
+            .query_filtered::<&Visibility, With<GhostMino>>()
             .single(world)
             .unwrap()
     };
@@ -177,7 +177,7 @@ fn ゴーストの色は_色ありなら種類の色_色なしなら灰色() {
         frame(&mut app, 16, &[], &[]);
         let world = app.world_mut();
         let children = world
-            .query_filtered::<&Children, With<Ghost>>()
+            .query_filtered::<&Children, With<GhostMino>>()
             .single(world)
             .unwrap()
             .to_vec();
@@ -201,7 +201,7 @@ fn ゴーストは着地位置に薄い色で出る() {
     let landed = Placement::ghost(m, &board);
     let world = app.world_mut();
     let (children, visibility) = world
-        .query_filtered::<(&Children, &Visibility), With<Ghost>>()
+        .query_filtered::<(&Children, &Visibility), With<GhostMino>>()
         .single(world)
         .map(|(c, v)| (c.to_vec(), *v))
         .unwrap();
@@ -234,7 +234,7 @@ fn 敗北するとゴーストは隠れる() {
     wait(&mut app, 100);
     let world = app.world_mut();
     let visibility = *world
-        .query_filtered::<&Visibility, With<Ghost>>()
+        .query_filtered::<&Visibility, With<GhostMino>>()
         .single(world)
         .unwrap();
     assert_eq!(visibility, Visibility::Hidden);

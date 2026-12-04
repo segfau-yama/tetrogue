@@ -4,7 +4,7 @@ use crate::game::board::component::{Defeated, Display, MinoColors, Textures};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use crate::game::core::services::placement::Placement;
-use crate::game::mino::component::{Ghost, GhostVisible, Look};
+use crate::game::mino::component::{GhostMino, GhostVisible, Look};
 use crate::game::shared::layout::{CELL, Z_ACTIVE, Z_GHOST, cell_center};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -49,7 +49,7 @@ pub fn mino_spawn_system(
 pub fn ghost_setup_system(mut commands: Commands, textures: Res<Textures>) {
     commands
         .spawn((
-            Ghost,
+            GhostMino,
             Transform::default(),
             Visibility::Hidden,
             DespawnOnExit(AppState::Battle),
@@ -161,8 +161,8 @@ type GhostRules = (
 pub fn ghost_system(
     player: Single<GhostRules>,
     minos: Query<&Mino>,
-    ghost: Single<(&Children, &mut Visibility), With<Ghost>>,
-    mut blocks: Query<(&mut Transform, &mut Sprite, &mut Visibility), Without<Ghost>>,
+    ghost: Single<(&Children, &mut Visibility), With<GhostMino>>,
+    mut blocks: Query<(&mut Transform, &mut Sprite, &mut Visibility), Without<GhostMino>>,
     mut last: Local<Option<Option<(MinoKind, Index, Direction)>>>,
 ) {
     let (board, ghost_visible, colors, defeated) = player.into_inner();

@@ -377,7 +377,7 @@ fn 敵の_hp_が_0_になると_レリック獲得画面を経て次の階の戦
     assert_eq!(run_of(&app).total_score(), 100);
     assert_eq!(state_of(&app), AppState::Battle);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::RelicReward);
+    assert_eq!(state_of(&app), AppState::Reward);
     // 獲得画面の間も、プレイヤーの Entity は同じ。決定すると、次の階の戦闘に入る。
     assert_eq!(player(&mut app), before);
     crate::fixtures::tap(&mut app, KeyCode::Enter);
@@ -495,7 +495,7 @@ fn 敵を倒したのと敗北が同時なら_敵を倒したほうを優先す�
     assert_eq!(run_of(&app).floor(), 2);
     assert_eq!(run_of(&app).cause(), None);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::RelicReward);
+    assert_eq!(state_of(&app), AppState::Reward);
 }
 
 #[test]

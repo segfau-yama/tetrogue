@@ -2,7 +2,7 @@ use crate::game::battle::component::{AttackQueue, BattleJudged, CountedScore, Of
 use crate::game::board::component::{DefeatCause, Defeated, Player};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::score_board::ScoreBoard;
-use crate::game::enemy::component::{Enemy, Health, Reward};
+use crate::game::enemy::component::{Bounty, Enemy, Health};
 use crate::game::run::component::{Relics, Run};
 use crate::game::shared::config::{BattleConfig, RelicConfig};
 use crate::game::shared::message::{Attacked, BattleWon, Locked, RunEnded};
@@ -108,7 +108,7 @@ pub fn rise_system(
     }
 }
 
-/// 勝敗を決める。敵の HP が 0 なら、次の階へ進む。取れるレリックがあれば獲得画面(`RelicReward`)を挟み、なければ直接戦闘をやり直す(`Battle`)。そうでなく、プレイヤーが敗北していれば、ラン終了へ進む。
+/// 勝敗を決める。敵の HP が 0 なら、次の階へ進む。取れるレリックがあれば獲得画面(`Reward`)を挟み、なければ直接戦闘をやり直す(`Battle`)。そうでなく、プレイヤーが敗北していれば、ラン終了へ進む。
 /// 両方が同時に起きたときは、敵を倒したほうを優先する。どちらも、そのときのスコアを `Run` の合計に足し、保存のための通知(`BattleWon`・`RunEnded`)を出す。
 pub fn judge_system(
     mut commands: Commands,
@@ -117,7 +117,7 @@ pub fn judge_system(
     relic_config: Res<RelicConfig>,
     mut next: ResMut<NextState<AppState>>,
     player: Single<(Entity, &ScoreBoard, Option<&Defeated>), Without<BattleJudged>>,
-    enemy: Single<(&Health, &Reward), With<Enemy>>,
+    enemy: Single<(&Health, &Bounty), With<Enemy>>,
 ) {
     let (entity, score_board, defeated) = *player;
     let (health, reward) = *enemy;
@@ -131,7 +131,7 @@ pub fn judge_system(
         next.set(if relics.candidates(&relic_config).is_empty() {
             AppState::Battle
         } else {
-            AppState::RelicReward
+            AppState::Reward
         });
     } else if let Some(defeated) = defeated {
         commands.entity(entity).insert(BattleJudged);

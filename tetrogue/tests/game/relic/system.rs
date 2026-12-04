@@ -265,7 +265,7 @@ fn 永続のレリックを持っていれば_獲得画面の候補に出ない(
     app.insert_resource(profile_with_relics(&all_but(RelicKind::Hold, 0)));
     go(&mut app, AppState::Battle);
     win(&mut app, 100);
-    assert_eq!(state_of(&app), AppState::RelicReward);
+    assert_eq!(state_of(&app), AppState::Reward);
     assert_eq!(offer_of(&mut app), RelicKind::Hold);
 }
 
@@ -273,7 +273,7 @@ fn 永続のレリックを持っていれば_獲得画面の候補に出ない(
 fn 取れるレリックが1つだけなら_その1つが提示される() {
     let mut app = battle_app_with_relics(&all_but(RelicKind::Color, 0));
     win(&mut app, 100);
-    assert_eq!(state_of(&app), AppState::RelicReward);
+    assert_eq!(state_of(&app), AppState::Reward);
     assert_eq!(count::<Offer>(&mut app), 1);
     assert_eq!(offer_of(&mut app), RelicKind::Color);
 }
@@ -296,7 +296,7 @@ fn 取るを決めると_持ち物に増えて_次の階で効く() {
     for kind in RelicKind::ALL {
         let mut app = battle_app(1);
         win(&mut app, 100);
-        assert_eq!(state_of(&app), AppState::RelicReward);
+        assert_eq!(state_of(&app), AppState::Reward);
         set_offer(&mut app, kind);
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
@@ -338,7 +338,7 @@ fn 取るを2回続けると_重ねられるレリックは数が増える() {
 fn 取らないを決めると_持ち物もルールも変わらない() {
     let mut app = battle_app(1);
     win(&mut app, 100);
-    assert_eq!(state_of(&app), AppState::RelicReward);
+    assert_eq!(state_of(&app), AppState::Reward);
     frame(
         &mut app,
         16,
@@ -370,7 +370,7 @@ fn 獲得画面で選ぶ項目は_上下のキーで変わり_戦闘の操作の
     tap(&mut app, KeyCode::KeyW);
     tap(&mut app, KeyCode::Space);
     assert_eq!(selected(&mut app), Decision::Take);
-    assert_eq!(state_of(&app), AppState::RelicReward);
+    assert_eq!(state_of(&app), AppState::Reward);
     tap(&mut app, KeyCode::ArrowDown);
     assert_eq!(selected(&mut app), Decision::Skip);
     tap(&mut app, KeyCode::ArrowUp);
@@ -436,7 +436,7 @@ fn 獲得画面に入ったとき候補が空なら_画面を作らず戦闘へ�
         .map(|kind| (kind, RelicConfig::load().limit(kind)))
         .collect::<Vec<_>>();
     let mut app = battle_app_with_relics(&full);
-    go(&mut app, AppState::RelicReward);
+    go(&mut app, AppState::Reward);
     assert_eq!(count::<Offer>(&mut app), 0);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);

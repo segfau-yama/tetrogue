@@ -1,7 +1,7 @@
 use crate::game::board::component::{Defeated, Player};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
-use crate::game::core::services::hold::Hold;
+use crate::game::core::services::hold::HoldSwap;
 use crate::game::hold::component::HoldEnabled;
 use crate::game::mino::component::{LockDown, Shift};
 use crate::game::shared::config::{ControlConfig, HandlingConfig};
@@ -11,7 +11,7 @@ use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetris_core::services::hold::HoldService;
 
-/// ホールドのキーが押されたとき、`HoldEnabled` が真なら、`Hold::hold` で操作中のミノをホールドする(ホールド中のミノがあれば入れ替える)。
+/// ホールドのキーが押されたとき、`HoldEnabled` が真なら、`HoldSwap::hold` で操作中のミノをホールドする(ホールド中のミノがあれば入れ替える)。
 /// 入れ替えて出たミノのロックダウンは、プレイヤーの `LockDown` の値で始める。ホールドしたら、自動移動を止める(DCD)。
 /// ホールドできなければ(ルールがない、ロック中、操作中のミノがない)、何もしない。
 /// `Set::Lock` の中で `lock_system` のあとに動くので、ハードドロップと同時に押されたら、ミノは固定で消えていて、ホールドは起きない(ハードドロップ優先)。
@@ -31,7 +31,7 @@ pub fn hold_system(
         return;
     }
     let before = minos.iter().copied().collect::<Vec<_>>();
-    let after = Hold::hold(before.clone(), board);
+    let after = HoldSwap::hold(before.clone(), board);
     if after == before {
         return;
     }
@@ -52,7 +52,7 @@ pub fn unlock_system(mut locked: MessageReader<Locked>, mut minos: Query<&mut Mi
         return;
     }
     let before = minos.iter().copied().collect::<Vec<_>>();
-    let after = Hold::unlock_hold(before.clone());
+    let after = HoldSwap::unlock_hold(before.clone());
     for ((mut mino, old), new) in minos.iter_mut().zip(before).zip(after) {
         if old != new {
             mino.set_if_neq(new);

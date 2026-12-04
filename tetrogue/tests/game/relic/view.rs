@@ -27,7 +27,7 @@ fn item(app: &mut App, decision: Decision) -> (String, Color) {
 fn reward_app(kind: RelicKind, owned: u32) -> App {
     let mut app = battle_app_with_relics(&all_but(kind, owned));
     win(&mut app, 100);
-    assert_eq!(state_of(&app), AppState::RelicReward);
+    assert_eq!(state_of(&app), AppState::Reward);
     app
 }
 

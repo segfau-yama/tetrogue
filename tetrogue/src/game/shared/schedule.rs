@@ -4,21 +4,21 @@ use bevy::prelude::{States, SystemSet};
 use bevy::state::state::ComputedStates;
 
 /// 画面の State。タイトル → 戦闘 → (勝てば、取れるレリックがあるときはレリック獲得 → 次の階の戦闘 / なければ直接次の階の戦闘 / 負ければラン終了) → タイトル。
-/// 戦闘の Entity は `OnEnter(Battle)` で作り、`DespawnOnExit(Battle)` で消す。次の階へは、`RelicReward` から `Battle`、または `Battle` から `Battle` への遷移で進む。
-/// カード選択(段階5c。`RelicReward` と統合する予定)とショップは、段階5で足す。
+/// 戦闘の Entity は `OnEnter(Battle)` で作り、`DespawnOnExit(Battle)` で消す。次の階へは、`Reward` から `Battle`、または `Battle` から `Battle` への遷移で進む。
+/// カード選択(段階5c。`Reward` と統合する予定)とショップは、段階5で足す。
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AppState {
     #[default]
     Title,
     Battle,
     /// 戦闘に勝ったあとのレリック獲得画面。取る / 取らないを選んで `Battle` へ進む。
-    RelicReward,
+    Reward,
     RunEnd,
 }
 
-/// ラン中(`Battle` と `RelicReward` のとき)。
+/// ラン中(`Battle` と `Reward` のとき)。
 /// プレイヤーの Entity は、ランの間だけ残し(`DespawnOnExit(InRun)`)、戦闘をまたいで同じものを使う。
-/// `Battle` と `RelicReward` の間の遷移(次の階)では、ラン中のまま変わらないので、遷移の処理は走らない。
+/// `Battle` と `Reward` の間の遷移(次の階)では、ラン中のまま変わらないので、遷移の処理は走らない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InRun;
 
@@ -29,7 +29,7 @@ impl ComputedStates for InRun {
 
     fn compute(source: AppState) -> Option<Self> {
         match source {
-            AppState::Battle | AppState::RelicReward => Some(Self),
+            AppState::Battle | AppState::Reward => Some(Self),
             AppState::Title | AppState::RunEnd => None,
         }
     }

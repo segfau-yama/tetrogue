@@ -101,7 +101,7 @@ mod states {
     use tetrogue::game::core::models::score_board::ScoreBoard;
     use tetrogue::game::core::services::spawn::NEXT_LEN;
     use tetrogue::game::enemy::component::{AttackFill, Enemy, EnemyPanel, HealthFill};
-    use tetrogue::game::mino::component::Ghost;
+    use tetrogue::game::mino::component::GhostMino;
     use tetrogue::game::mino::component::{Gravity, GravityInterval, LockDown};
     use tetrogue::game::next::component::NextPanel;
     use tetrogue::game::next::component::NextVisible;
@@ -125,7 +125,7 @@ mod states {
             count::<PendingFill>(app),
             count::<Cell>(app),
             count::<Mino>(app),
-            count::<Ghost>(app),
+            count::<GhostMino>(app),
             count::<NextPanel>(app),
             count::<DefeatedCover>(app),
         ]
@@ -479,7 +479,7 @@ mod states {
         // この更新で、勝ちが優先され、`Defeated` が付いたまま、獲得画面へ進む。
         assert!(is_defeated(&mut app));
         frame(&mut app, 16, &[], &[]);
-        assert_eq!(state_of(&app), AppState::RelicReward);
+        assert_eq!(state_of(&app), AppState::Reward);
         assert!(is_defeated(&mut app));
         // 獲得画面で決めると、次の戦闘が始まり、`Defeated` は外れる。
         tap(&mut app, KeyCode::Enter);

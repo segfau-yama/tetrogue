@@ -98,9 +98,9 @@ impl Enemy {
 
 /// 敵を倒したときに得るゴールド。敵を作るときに、`EnemyStats::gold` から付ける。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Reward(u64);
+pub struct Bounty(u64);
 
-impl Reward {
+impl Bounty {
     pub fn new(gold: u64) -> Self {
         Self(gold)
     }

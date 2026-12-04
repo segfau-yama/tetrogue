@@ -254,7 +254,7 @@ impl Shift {
 
 /// ゴースト(着地位置)。4マスぶんの子のスプライトを持つ、持続する Entity。
 #[derive(Component)]
-pub struct Ghost;
+pub struct GhostMino;
 
 /// 最後に反映した `Mino`(ロックダウンの残りと接地のタイマーを除く)と、呼び出し側が決める見た目の値。
 /// 描画が、見た目に関わる変化だけを処理するために使う。

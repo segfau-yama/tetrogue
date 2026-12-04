@@ -7,9 +7,9 @@ use tetris_core::services::hold::HoldService;
 ///
 /// 入れ替えて出るミノは、盤面から決めた出現位置に、北向きで置く。
 /// ロックダウンの回数と猶予は、古典ルール(0)で作る。ルールの値(`LockDown`)で作り直すのは、呼ぶ側の system。
-pub struct Hold;
+pub struct HoldSwap;
 
-impl HoldService for Hold {
+impl HoldService for HoldSwap {
     type Minos = Vec<Mino>;
     type Board = Board;
 
