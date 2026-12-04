@@ -43,6 +43,20 @@ pub fn queue_system(
     queue.set_if_neq(ticked);
 }
 
+/// 戦闘の記録(`Bout`)を進める。経過時間は、盤面が止まっていない間(`Defeated` が付いていない間)だけ進める。最大の REN は、固定の通知(`Locked`)から取る。
+pub fn record_system(
+    time: Res<Time>,
+    mut locked: MessageReader<Locked>,
+    _field: Single<(), (With<Field>, Without<Defeated>)>,
+    mut bout: Single<&mut Bout>,
+) {
+    let ren = locked.read().map(|locked| locked.result.ren).max();
+    let recorded = ren
+        .map_or(**bout, |ren| bout.with_ren(ren))
+        .ticked(time.delta());
+    bout.set_if_neq(recorded);
+}
+
 /// スコアの増分(ドロップの点も含む)で、キューを打ち消し、余りを敵の HP へのダメージにする。
 /// ミスの止まっている間も動く(ロックアウトの固定の得点で敵を倒したときも、勝ちにするため。得点を書く system は、止まる)。
 /// 増分は、`ScoreBoard::score()` と `CountedScore` の差。固定1回の得点(`LockResult::points`)は使わない。
@@ -139,24 +153,26 @@ pub fn miss_system(
     commands.entity(entity).remove::<Defeated>();
 }
 
-/// 勝敗を決める(`Bout` に `BattleJudged` を付けて、一度だけ)。敵の HP が 0 なら、獲得画面(`Reward`。レリック → カードの順)へ進む。
+/// 勝敗を決める(`Bout` に `BattleJudged` を付けて、一度だけ)。敵の HP が 0 なら、獲得画面(`Reward`)へ進む。
 /// そうでなく、ミスの止まる時間が終わっていて、ライフがなければ(最後のミス)、ラン終了へ進む。ライフが残っているミスは、`miss_system` が続ける。
-/// 両方が同時に起きたときは、敵を倒したほうを優先する。どちらも、そのときのスコアを `Run` の合計に足し、保存のための通知(`BattleWon`・`RunEnded`)を出す。
+/// 両方が同時に起きたときは、敵を倒したほうを優先する。どちらも、そのときのスコアと、戦闘の記録(経過時間、最大の REN)を `Run` に足し、保存のための通知(`BattleWon`・`RunEnded`)を出す。
 pub fn judge_system(
     mut commands: Commands,
     mut next: ResMut<NextState<AppState>>,
-    bout: Single<Entity, (With<Bout>, Without<BattleJudged>)>,
+    bout: Single<(Entity, &Bout), Without<BattleJudged>>,
     score_board: Single<&ScoreBoard>,
     defeated: Option<Single<&Defeated>>,
     player: Single<(&mut Run, &Life), With<Player>>,
     enemy: Single<(&Health, &Bounty), With<Enemy>>,
 ) {
-    let entity = *bout;
+    let (entity, bout) = *bout;
     let (mut run, life) = player.into_inner();
     let (health, bounty) = *enemy;
     if health.is_dead() {
         commands.entity(entity).insert(BattleJudged);
-        *run = run.won(score_board.score(), bounty.gold());
+        *run = run
+            .record(bout.elapsed(), bout.max_ren())
+            .won(score_board.score(), bounty.gold());
         commands.trigger(BattleWon {
             gold: bounty.gold(),
             reached_floor: run.floor(),
@@ -166,7 +182,9 @@ pub fn judge_system(
         defeated.filter(|defeated| defeated.finished() && life.get() == 0)
     {
         commands.entity(entity).insert(BattleJudged);
-        *run = run.lost(score_board.score(), defeated.cause());
+        *run = run
+            .record(bout.elapsed(), bout.max_ren())
+            .lost(score_board.score(), defeated.cause());
         commands.trigger(RunEnded { floor: run.floor() });
         next.set(AppState::RunEnd);
     }

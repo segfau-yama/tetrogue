@@ -1,5 +1,6 @@
 use crate::game::board::component::DefeatCause;
 use bevy::prelude::Component;
+use std::time::Duration;
 
 /// 戦闘の上端の帯の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、FLOOR・LIFE・GOLD・ボスまでの階数の文字を子に持つ。
 /// LIFE の文字だけは、ライフが変わるたびに書き換える(`LifeText`)。
@@ -36,7 +37,7 @@ impl Life {
 /// ボスが出る階の間隔。この倍数の階がボス。
 pub const BOSS_EVERY: u32 = 10;
 
-/// 1回のラン(プレイヤーの Entity が持つ)。階、倒した敵の数、合計スコア、終わった原因を持つ。
+/// 1回のラン(プレイヤーの Entity が持つ)。階、倒した敵の数、合計スコア、プレイ時間、最大の REN、終わった原因を持つ。
 /// 階が進む・ランが終わるときは、`won`・`lost` で新しい値を作る。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Run {
@@ -50,6 +51,10 @@ pub struct Run {
     gold_earned: u64,
     /// 直前に勝った戦闘で得たゴールド(獲得画面の見出しに出す)。
     last_gold: u64,
+    /// 戦闘の経過時間の合計(止まっている間と、獲得画面は含まない)。
+    play_time: Duration,
+    /// このランでの最大の REN。
+    max_ren: u32,
     /// ランが終わった原因。続いている間は `None`。
     cause: Option<DefeatCause>,
 }
@@ -63,6 +68,8 @@ impl Default for Run {
             total_score: 0,
             gold_earned: 0,
             last_gold: 0,
+            play_time: Duration::ZERO,
+            max_ren: 0,
             cause: None,
         }
     }
@@ -90,6 +97,16 @@ impl Run {
         self.last_gold
     }
 
+    /// 戦闘の経過時間の合計。
+    pub fn play_time(&self) -> Duration {
+        self.play_time
+    }
+
+    /// このランでの最大の REN。
+    pub fn max_ren(&self) -> u32 {
+        self.max_ren
+    }
+
     /// ランが終わった原因。続いている間は `None`。
     pub fn cause(&self) -> Option<DefeatCause> {
         self.cause
@@ -103,6 +120,15 @@ impl Run {
     /// ボスの階までの階数。ボスの階では 0。
     pub fn floors_to_boss(&self) -> u32 {
         (BOSS_EVERY - self.floor % BOSS_EVERY) % BOSS_EVERY
+    }
+
+    /// 戦闘の記録を足す。`elapsed` は、その戦闘の経過時間、`max_ren` は、その戦闘での最大の REN。勝ち・負けの前に呼ぶ(`judge_system`)。
+    pub fn record(self, elapsed: Duration, max_ren: u32) -> Self {
+        Self {
+            play_time: self.play_time.saturating_add(elapsed),
+            max_ren: self.max_ren.max(max_ren),
+            ..self
+        }
     }
 
     /// 敵を倒して次の階へ進む。`score` は、その戦闘のスコア、`gold` は、倒して得たゴールド。
@@ -126,3 +152,11 @@ impl Run {
         }
     }
 }
+
+/// ラン終了画面の「ショップへ」の項目の印。決定すると、ショップへ進む。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ToShop;
+
+/// ラン終了画面の「タイトルへ」の項目の印。決定すると、タイトルへ戻る。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ToTitle;

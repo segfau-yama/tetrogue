@@ -1,5 +1,5 @@
 use std::time::Duration;
-use tetrogue::game::battle::component::{AttackQueue, CountedScore, OffsetRate};
+use tetrogue::game::battle::component::{AttackQueue, Bout, CountedScore, OffsetRate};
 
 /// 1ラインを打ち消す点数(`battle.toml` の値と同じ。`config` のテストで確かめる)。
 const POINTS_PER_LINE: u64 = 200;
@@ -169,4 +169,13 @@ fn 打ち消しの基準は_offset_rate_の値で決まる() {
 #[should_panic(expected = "1ラインの点数")]
 fn offset_rate_は_0_を拒否する() {
     OffsetRate::new(0);
+}
+
+#[test]
+fn 戦闘の記録は_時間を足し_最大の_ren_だけを残す() {
+    let bout = Bout::default();
+    assert_eq!((bout.elapsed(), bout.max_ren()), (Duration::ZERO, 0));
+    let bout = bout.ticked(ms(300)).ticked(ms(200)).with_ren(3).with_ren(1);
+    assert_eq!(bout.elapsed(), ms(500));
+    assert_eq!(bout.max_ren(), 3);
 }

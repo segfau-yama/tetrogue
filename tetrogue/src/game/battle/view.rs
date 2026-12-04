@@ -41,7 +41,7 @@ pub fn bout_setup_system(mut commands: Commands, board: Single<&BoardSize, With<
     let (center, size) = incoming(*board);
     commands
         .spawn((
-            Bout,
+            Bout::default(),
             AttackQueue::default(),
             CountedScore::default(),
             Sprite::from_color(PANEL_COLOR, size),

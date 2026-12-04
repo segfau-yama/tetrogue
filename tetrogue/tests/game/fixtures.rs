@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 use tetrogue::game;
 use tetrogue::game::battle::component::AttackQueue;
+use tetrogue::game::battle::component::Bout;
 use tetrogue::game::board::component::MISS_PAUSE;
 use tetrogue::game::board::component::{Defeated, Field};
 use tetrogue::game::core::models::board::Board;
@@ -591,6 +592,12 @@ pub fn lose_run(app: &mut App) {
     block_spawn(app);
     wait(app, MISS_PAUSE.as_millis() as u64 + 100);
     frame(app, 16, &[], &[]);
+}
+
+/// 戦闘の記録(経過時間、最大の REN)。
+pub fn bout_of(app: &mut App) -> Bout {
+    let world = app.world_mut();
+    *world.query::<&Bout>().single(world).unwrap()
 }
 
 /// 画面のすべての文字(UI の `Text` と、戦闘画面の `Text2d`)。

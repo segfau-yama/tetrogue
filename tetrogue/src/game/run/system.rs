@@ -1,9 +1,7 @@
-use crate::game::run::component::{Life, Run, START_LIFE};
+use crate::game::run::component::{Life, Run, START_LIFE, ToShop, ToTitle};
 use crate::game::shared::component::Player;
-use crate::game::shared::config::ControlConfig;
+use crate::game::shared::message::MenuChosen;
 use crate::game::shared::schedule::{AppState, InRun};
-use bevy::input::ButtonInput;
-use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 
 /// プレイヤーの Entity を作る(`OnEnter(Battle)`)。ランの最初の戦闘でだけ作り、あとの戦闘では、あるものを使う。持つのは `Player` と、新しい `Run`、ラン開始時の `Life`(`START_LIFE`)。
@@ -17,13 +15,22 @@ pub fn player_spawn_system(mut commands: Commands) {
     ));
 }
 
-/// ラン終了画面で、決定キーが押されたら、ショップへ進む(ラン中でなくなるので、`Player` が消える)。
+/// ラン終了画面で項目が決定されたら(`MessageReader<MenuChosen>`)、「ショップへ」(`ToShop`)ならショップへ、「タイトルへ」(`ToTitle`)ならタイトルへ進む(どちらも、ラン中でなくなるので、`Player` が消える)。
+/// 動くのは、この2つの印を持つ項目だけ(古い `MenuChosen` は無視する)。
 pub fn run_end_system(
-    keys: Res<ButtonInput<KeyCode>>,
-    control: Res<ControlConfig>,
+    mut chosen: MessageReader<MenuChosen>,
+    to_shop: Query<(), With<ToShop>>,
+    to_title: Query<(), With<ToTitle>>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if keys.any_just_pressed(control.menu_confirm.iter().copied()) {
-        next.set(AppState::Shop);
+    for MenuChosen(item) in chosen.read() {
+        if to_shop.contains(*item) {
+            next.set(AppState::Shop);
+            return;
+        }
+        if to_title.contains(*item) {
+            next.set(AppState::Title);
+            return;
+        }
     }
 }

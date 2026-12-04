@@ -82,3 +82,17 @@ fn ライフは_ミスで1減り_0より下がらない() {
     assert_eq!(life.missed().get(), 2);
     assert_eq!(Life::new(0).missed().get(), 0);
 }
+
+#[test]
+fn 戦闘の記録は_時間を足し_最大の_ren_だけを残す() {
+    use std::time::Duration;
+    let run = Run::default()
+        .record(Duration::from_secs(30), 2)
+        .won(0, 0)
+        .record(Duration::from_secs(45), 1)
+        .lost(0, DefeatCause::TopOut);
+    assert_eq!(run.play_time(), Duration::from_secs(75));
+    assert_eq!(run.max_ren(), 2);
+    assert_eq!(Run::default().play_time(), Duration::ZERO);
+    assert_eq!(Run::default().max_ren(), 0);
+}

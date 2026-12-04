@@ -19,10 +19,42 @@ impl OffsetRate {
     }
 }
 
-/// 戦闘の進行の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、被弾予定のキュー(`AttackQueue`)、ダメージにしたスコア(`CountedScore`)、
+/// 戦闘の進行の Entity。戦闘ごとに作り(`DespawnOnExit(Battle)`)、その戦闘の記録(経過時間、最大の REN)と、被弾予定のキュー(`AttackQueue`)、ダメージにしたスコア(`CountedScore`)、
 /// 判定後の `BattleJudged`、被弾予定のゲージ(見た目)を持つ。
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Bout;
+/// 経過時間は、盤面が止まっていない間(`Defeated` が付いていない間)だけ進む。勝敗が決まったとき、`judge_system` が `Run` に写す。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Bout {
+    elapsed: Duration,
+    max_ren: u32,
+}
+
+impl Bout {
+    /// 戦闘の経過時間。
+    pub fn elapsed(&self) -> Duration {
+        self.elapsed
+    }
+
+    /// この戦闘での最大の REN。
+    pub fn max_ren(&self) -> u32 {
+        self.max_ren
+    }
+
+    /// 経過時間を `delta` 進めた記録。
+    pub fn ticked(self, delta: Duration) -> Self {
+        Self {
+            elapsed: self.elapsed.saturating_add(delta),
+            ..self
+        }
+    }
+
+    /// REN が `ren` の固定があったときの記録。最大を更新する。
+    pub fn with_ren(self, ren: u32) -> Self {
+        Self {
+            max_ren: self.max_ren.max(ren),
+            ..self
+        }
+    }
+}
 
 /// 積まれた攻撃1つぶん。送り込むラインの数と、盤面へせり上がるまでの残り時間。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

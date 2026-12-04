@@ -1,5 +1,5 @@
 use crate::fixtures::{
-    app, battle_app, battle_app_with_relics, block, block_spawn, board_of, cells, edited,
+    app, battle_app, battle_app_with_relics, block, block_spawn, board_of, bout_of, cells, edited,
     empty_board, enemy_of, frame, frame_held, go, grounded_t, health_of, is_defeated, kill_enemy,
     life_of, locked, player, put, queue_of, remove_moving, run_of, score_of, set_bar, set_board,
     set_life, set_queue, set_score, state_of, wait, win_and_skip,
@@ -747,4 +747,85 @@ fn stats(floor: u32, boss: bool) -> EnemyStats {
         floor,
         boss,
     )
+}
+
+fn ren_locked(ren: u32) -> Locked {
+    Locked {
+        mino: grounded_t(),
+        cells: Vec::new(),
+        rows: Vec::new(),
+        result: LockResult {
+            ren,
+            ..LockResult::default()
+        },
+    }
+}
+
+#[test]
+fn 経過時間は_盤面が止まっていない間だけ進む() {
+    let mut app = battle_app(1);
+    let start = bout_of(&mut app).elapsed();
+    wait(&mut app, 160);
+    assert_eq!(bout_of(&mut app).elapsed() - start, ms(160));
+    // ミスで止まっている間は進まない。
+    let field = crate::fixtures::field(&mut app);
+    app.world_mut()
+        .entity_mut(field)
+        .insert(Defeated::new(DefeatCause::TopOut));
+    let stopped = bout_of(&mut app).elapsed();
+    wait(&mut app, 160);
+    assert_eq!(bout_of(&mut app).elapsed(), stopped);
+    // 止まる時間が終わって続けると、また進む。
+    wait(&mut app, 1600);
+    assert!(!is_defeated(&mut app));
+    let resumed = bout_of(&mut app).elapsed();
+    wait(&mut app, 160);
+    assert_eq!(bout_of(&mut app).elapsed() - resumed, ms(160));
+}
+
+#[test]
+fn 最大の_ren_は_固定の通知から取り_下がらない() {
+    let mut app = battle_app(1);
+    assert_eq!(bout_of(&mut app).max_ren(), 0);
+    for ren in [2, 5, 1] {
+        app.world_mut().write_message(ren_locked(ren));
+        frame(&mut app, 16, &[], &[]);
+    }
+    assert_eq!(bout_of(&mut app).max_ren(), 5);
+}
+
+#[test]
+fn 勝つと_戦闘の記録が_ランに足され_次の戦闘は0から始まる() {
+    let mut app = battle_app(1);
+    app.world_mut().write_message(ren_locked(4));
+    wait(&mut app, 500);
+    let elapsed = bout_of(&mut app).elapsed();
+    win_and_skip(&mut app, 100);
+    let run = run_of(&mut app);
+    assert!(
+        run.play_time() >= elapsed,
+        "{:?} {:?}",
+        run.play_time(),
+        elapsed
+    );
+    assert_eq!(run.max_ren(), 4);
+    // 次の戦闘の記録は新しい。獲得画面の間は、ランの時間は進まない。
+    assert_eq!(bout_of(&mut app).max_ren(), 0);
+    assert!(bout_of(&mut app).elapsed() < run.play_time());
+    let before = run.play_time();
+    win_and_skip(&mut app, 100);
+    let run = run_of(&mut app);
+    assert!(run.play_time() > before);
+    assert_eq!(run.max_ren(), 4);
+}
+
+#[test]
+fn 敗北でも_戦闘の記録が_ランに足される() {
+    let mut app = battle_app(1);
+    app.world_mut().write_message(ren_locked(3));
+    crate::fixtures::lose_run(&mut app);
+    assert_eq!(state_of(&app), AppState::RunEnd);
+    let run = run_of(&mut app);
+    assert_eq!(run.max_ren(), 3);
+    assert!(run.play_time() > Duration::ZERO);
 }

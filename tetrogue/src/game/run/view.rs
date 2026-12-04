@@ -1,13 +1,13 @@
 //! 戦闘の上部の帯(FLOOR・LIFE・GOLD と、ボスまでの階数)と、ラン終了画面。帯の LIFE の文字だけ、ライフが変わるたびに書き換える。ほかは、作ったあとは書き換えない(ランが進むときは作り直す)。
 use crate::game::board::component::DefeatCause;
-use crate::game::run::component::{Banner, Life, LifeText, Run};
+use crate::game::run::component::{Banner, Life, LifeText, Run, ToShop, ToTitle};
 use crate::game::save::component::Profile;
 use crate::game::shared::component::Player;
 use crate::game::shared::layout::{
     BANNER_HEIGHT, DESIGN, FRAME_COLOR, REWARD_HEADER, Z_PANEL, Z_TEXT, text_font, ui_node,
 };
 use crate::game::shared::schedule::AppState;
-use crate::game::shared::ui::component::Screen;
+use crate::game::shared::ui::component::{Menu, MenuItem, Screen};
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
@@ -100,7 +100,7 @@ pub fn banner_setup_system(
         });
 }
 
-/// ラン終了画面(UI)。敗因、到達した階、倒した敵の数、合計スコア、このランで得たゴールド、ショップへ進む案内。
+/// ラン終了画面(UI)。敗因、到達した階、倒した敵の数、合計スコア、このランで得たゴールドと、「ショップへ」「タイトルへ」のメニュー。
 pub fn run_end_setup_system(mut commands: Commands, run: Single<&Run, With<Player>>) {
     let cause = run.cause().map_or("-", cause_label);
     commands
@@ -113,10 +113,13 @@ pub fn run_end_setup_system(mut commands: Commands, run: Single<&Run, With<Playe
                 format!("倒した敵  {}", run.defeated_enemies()),
                 format!("合計スコア  {}", run.total_score()),
                 format!("残るもの  +{} GOLD", run.gold_earned()),
-                "Enter でショップへ".to_string(),
             ] {
                 screen.spawn((Text::new(line), text_font(LINE_FONT)));
             }
+            screen.spawn(Menu::default()).with_children(|menu| {
+                menu.spawn((MenuItem::new("ショップへ"), ToShop));
+                menu.spawn((MenuItem::new("タイトルへ"), ToTitle));
+            });
         });
 }
 
