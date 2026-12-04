@@ -678,8 +678,22 @@ fn 敵を倒したのと敗北が同時なら_敵を倒したほうを優先す�
 }
 
 #[test]
+fn ミスで止まっている間は_重力とソフトドロップを続けても得点板が変わらない() {
+    let mut app = app();
+    set_life(&mut app, 1);
+    block_spawn(&mut app);
+    frame_held(&mut app, 16, &[], &[]);
+    assert!(is_defeated(&mut app));
+    let score = score_of(&mut app);
+    (0..10).for_each(|_| frame_held(&mut app, 250, &[KeyCode::KeyS], &[]));
+    (0..10).for_each(|_| frame_held(&mut app, 250, &[], &[]));
+    assert_eq!(score_of(&mut app), score);
+}
+
+#[test]
 fn 敵を倒すロックアウトの固定は_勝ちになり_ライフは減らない() {
     let mut app = app_with_lockout();
+    // `kill_enemy` が、スコアを先に入れておく。ダメージは、スコアと反映済みのスコアの差だけで決まる(止まっている間も計算する)。
     kill_enemy(&mut app, 100);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(run_of(&mut app).floor(), 2);
