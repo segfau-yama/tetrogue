@@ -1,7 +1,7 @@
 use crate::game::shared::config::ControlConfig;
 use crate::game::shared::message::MenuChosen;
 use crate::game::shared::schedule::AppState;
-use crate::game::title::component::{Quit, Start};
+use crate::game::title::component::{Quit, Shop, Start};
 use bevy::app::AppExit;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
@@ -18,11 +18,12 @@ pub fn quit_system(
     }
 }
 
-/// 項目が決定されたら(`MenuChosen`)、その項目の印(`Start`・`Quit`)の動作を行う。選択と決定を見るのは `menu_input_system`。
-/// 「ラン開始」は、戦闘へ進む(ランの最初の戦闘で、`run` がプレイヤーと新しい `Run` を作る)。「終了」はアプリを終了する。
+/// 項目が決定されたら(`MenuChosen`)、その項目の印(`Start`・`Shop`・`Quit`)の動作を行う。選択と決定を見るのは `menu_input_system`。
+/// 「ラン開始」は、戦闘へ進む(ランの最初の戦闘で、`run` がプレイヤーと新しい `Run` を作る)。「ショップ」はショップを開く。「終了」はアプリを終了する。
 pub fn menu_system(
     mut chosen: MessageReader<MenuChosen>,
     starts: Query<(), With<Start>>,
+    shops: Query<(), With<Shop>>,
     quits: Query<(), With<Quit>>,
     mut next: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
@@ -30,6 +31,9 @@ pub fn menu_system(
     for MenuChosen(item) in chosen.read() {
         if starts.contains(*item) {
             next.set(AppState::Battle);
+        }
+        if shops.contains(*item) {
+            next.set(AppState::Shop);
         }
         if quits.contains(*item) {
             exit.write(AppExit::Success);

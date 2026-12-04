@@ -72,7 +72,7 @@ pub fn banner_setup_system(
         });
 }
 
-/// ラン終了画面(UI)。敗因、到達した階、倒した敵の数、合計スコア、このランで得たゴールド、タイトルへ戻る案内。
+/// ラン終了画面(UI)。敗因、到達した階、倒した敵の数、合計スコア、このランで得たゴールド、ショップへ進む案内。
 pub fn run_end_setup_system(mut commands: Commands, run: Single<&Run, With<Player>>) {
     let cause = run.cause().map_or("-", cause_label);
     commands
@@ -85,7 +85,7 @@ pub fn run_end_setup_system(mut commands: Commands, run: Single<&Run, With<Playe
                 format!("倒した敵  {}", run.defeated_enemies()),
                 format!("合計スコア  {}", run.total_score()),
                 format!("残るもの  +{} GOLD", run.gold_earned()),
-                "Enter でタイトルへ".to_string(),
+                "Enter でショップへ".to_string(),
             ] {
                 screen.spawn((Text::new(line), text_font(LINE_FONT)));
             }

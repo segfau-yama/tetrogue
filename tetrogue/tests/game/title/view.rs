@@ -20,9 +20,10 @@ fn タイトルとメニューの項目が出る() {
     let mut app = title_app();
     let shown = texts(&mut app);
     assert!(shown.contains(&"TETROGUE".to_string()));
-    assert_eq!(count::<MenuItem>(&mut app), 2);
+    assert_eq!(count::<MenuItem>(&mut app), 3);
     assert_eq!(item(&mut app, 0).0, "> ラン開始");
-    assert_eq!(item(&mut app, 1).0, "終了");
+    assert_eq!(item(&mut app, 1).0, "ショップ");
+    assert_eq!(item(&mut app, 2).0, "終了");
 }
 
 #[test]
@@ -30,11 +31,15 @@ fn 選んでいる項目だけ色が違う() {
     let mut app = title_app();
     assert_eq!(item(&mut app, 0).1, SELECTED_COLOR);
     assert_eq!(item(&mut app, 1).1, NORMAL_COLOR);
+    assert_eq!(item(&mut app, 2).1, NORMAL_COLOR);
     tap(&mut app, KeyCode::ArrowDown);
     // 次の更新で、描画に反映される。
     frame(&mut app, 16, &[], &[]);
     assert_eq!(item(&mut app, 0), ("ラン開始".to_string(), NORMAL_COLOR));
-    assert_eq!(item(&mut app, 1), ("> 終了".to_string(), SELECTED_COLOR));
+    assert_eq!(
+        item(&mut app, 1),
+        ("> ショップ".to_string(), SELECTED_COLOR)
+    );
 }
 
 #[test]
@@ -45,7 +50,7 @@ fn タイトルに戻ると_メニューが作り直される() {
     assert_eq!(count::<MenuItem>(&mut app), 0);
     go(&mut app, AppState::Title);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(count::<MenuItem>(&mut app), 2);
+    assert_eq!(count::<MenuItem>(&mut app), 3);
     // 選択は、先頭から。
     assert_eq!(item(&mut app, 0).0, "> ラン開始");
 }

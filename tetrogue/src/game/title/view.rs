@@ -4,7 +4,7 @@ use crate::game::shared::layout::text_font;
 use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::Screen;
 use crate::game::shared::ui::component::{Menu, MenuItem};
-use crate::game::title::component::{Quit, Start};
+use crate::game::title::component::{Quit, Shop, Start};
 use bevy::prelude::*;
 
 /// タイトルの文字の大きさ。
@@ -53,6 +53,7 @@ pub fn title_setup_system(mut commands: Commands, profile: Res<Profile>) {
                 Menu::default(),
                 children![
                     (MenuItem::new("ラン開始"), Start),
+                    (MenuItem::new("ショップ"), Shop),
                     (MenuItem::new("終了"), Quit)
                 ],
             ));

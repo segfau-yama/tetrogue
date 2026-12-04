@@ -3,9 +3,9 @@
 use bevy::prelude::{States, SubStates, SystemSet};
 use bevy::state::state::ComputedStates;
 
-/// 画面の State。タイトル → 戦闘 → (勝てば獲得画面(レリック → カード) → 次の階の戦闘 / 負ければラン終了) → タイトル。
+/// 画面の State。タイトル → 戦闘 → (勝てば獲得画面(レリック → カード) → 次の階の戦闘 / 負ければラン終了 → ショップ) → タイトル。タイトルからもショップを開ける(タイトル → ショップ → タイトル)。
 /// 戦闘の Entity は `OnEnter(Battle)` で作り、`DespawnOnExit(Battle)` で消す。次の階へは、`Reward` から `Battle` への遷移で進むので、戦闘は勝つたびに必ず出る。
-/// 獲得画面の中の段は `RewardStep`(レリック → カード。取れるものがなければ、その段はすぐ次へ進む)。ショップは、段階5dで足す。
+/// 獲得画面の中の段は `RewardStep`(レリック → カード。取れるものがなければ、その段はすぐ次へ進む)。ショップ(`Shop`)はラン中ではない(`Player` がない)。
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AppState {
     #[default]
@@ -14,6 +14,8 @@ pub enum AppState {
     /// 戦闘に勝ったあとの獲得画面。`RewardStep` の順に、レリック(取る / 取らない)、カード(1枚選ぶ)を済ませて `Battle` へ進む。
     Reward,
     RunEnd,
+    /// ショップ。ラン終了のあと、またはタイトルから入り、出るとタイトルへ戻る。ラン中ではない(`InRun` にならない)。
+    Shop,
 }
 
 /// 獲得画面(`AppState::Reward`)の中の段。`Reward` に入るたびに、`Relic` から始まる。
@@ -26,7 +28,7 @@ pub enum RewardStep {
     Card,
 }
 
-/// ラン中(`Battle`・`Reward`・`RunEnd` のとき)。
+/// ラン中(`Battle`・`Reward`・`RunEnd` のとき。`Title`・`Shop` はラン中ではない)。
 /// プレイヤーの Entity は、ランの間だけ残し(`DespawnOnExit(InRun)`)、戦闘をまたいで同じものを使う。
 /// `Battle`・`Reward`・`RunEnd` の間の遷移では、ラン中のまま変わらないので、遷移の処理は走らない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -40,7 +42,7 @@ impl ComputedStates for InRun {
     fn compute(source: AppState) -> Option<Self> {
         match source {
             AppState::Battle | AppState::Reward | AppState::RunEnd => Some(Self),
-            AppState::Title => None,
+            AppState::Title | AppState::Shop => None,
         }
     }
 }

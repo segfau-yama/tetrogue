@@ -1,4 +1,6 @@
-use crate::fixtures::{battle_app, count, frame, go, run_of, set_run, state_of, tap, title_app};
+use crate::fixtures::{
+    battle_app, count, frame, go, leave_shop, run_of, set_run, state_of, tap, title_app,
+};
 use bevy::app::AppExit;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -32,9 +34,10 @@ fn 上下のキーで項目を選ぶ() {
     tap(&mut app, KeyCode::ArrowDown);
     assert_eq!(selected(&mut app), 1);
     tap(&mut app, KeyCode::ArrowDown);
+    tap(&mut app, KeyCode::ArrowDown);
     assert_eq!(selected(&mut app), 0);
     tap(&mut app, KeyCode::ArrowUp);
-    assert_eq!(selected(&mut app), 1);
+    assert_eq!(selected(&mut app), 2);
     // 押し続けても、1回しか動かない。
     frame(&mut app, 16, &[KeyCode::ArrowDown], &[]);
     assert_eq!(selected(&mut app), 0);
@@ -59,11 +62,25 @@ fn ラン開始を決定すると_新しいランで戦闘が始まる() {
 #[test]
 fn 終了を決定すると_アプリが終了する() {
     let mut app = title_app();
-    tap(&mut app, KeyCode::ArrowDown);
+    tap(&mut app, KeyCode::ArrowUp);
     assert_eq!(exits(&app), 0);
     frame(&mut app, 16, &[KeyCode::Enter], &[]);
     assert_eq!(exits(&app), 1);
     assert_eq!(state_of(&app), AppState::Title);
+}
+
+#[test]
+fn ショップを決定すると_ショップへ進み_もどるでタイトルへ戻る() {
+    let mut app = title_app();
+    tap(&mut app, KeyCode::ArrowDown);
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Shop);
+    // ラン中ではないので、`Player` はない。
+    assert_eq!(count::<Player>(&mut app), 0);
+    leave_shop(&mut app);
+    assert_eq!(state_of(&app), AppState::Title);
+    assert_eq!(exits(&app), 0);
 }
 
 #[test]
@@ -92,7 +109,7 @@ fn タイトルでは_メニューの操作が戦闘に効かない() {
 fn 決定キーで_選んでいる項目が通知される() {
     use tetrogue::game::shared::message::MenuChosen;
     let mut app = title_app();
-    tap(&mut app, KeyCode::ArrowDown);
+    tap(&mut app, KeyCode::ArrowUp);
     let quit = {
         let world = app.world_mut();
         let (menu, children) = world.query::<(&Menu, &Children)>().single(world).unwrap();

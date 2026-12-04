@@ -1,6 +1,6 @@
 use crate::fixtures::{
-    TempDir, battle_app, block_spawn, frame, go, health_of, is_defeated, kill_enemy, run_of,
-    state_of, tap, title_app_with, win_and_skip,
+    TempDir, battle_app, block_spawn, frame, go, health_of, is_defeated, kill_enemy,
+    run_end_to_title, run_of, state_of, tap, title_app_with, win_and_skip,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -61,8 +61,7 @@ fn 最高到達階は下がらない() {
     lose(&mut app);
     assert_eq!(profile(&app).best_floor(), 5);
     // 新しいランを1階から始めて負けても、下がらない。
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
+    run_end_to_title(&mut app);
     assert_eq!(state_of(&app), AppState::Title);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
@@ -75,8 +74,7 @@ fn 二回目のランでも_ゴールドは累積し_ランの獲得は数え直
     let mut app = battle_app(1);
     win(&mut app);
     lose(&mut app);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
+    run_end_to_title(&mut app);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);

@@ -86,8 +86,9 @@ fn 重力で落ち続けると接地して固定され_次のミノが出る() {
 mod states {
     use crate::fixtures::{
         battle_app, battle_app_with, battle_app_with_relics, block_spawn, board_of, count,
-        drop_relics, frame, go, grounded_t, is_defeated, kill_enemy, player, queue_of, run_of,
-        score_of, set_queue, state_of, tap, texts, title_app, win_and_skip,
+        drop_relics, frame, go, grounded_t, is_defeated, kill_enemy, leave_shop, player, queue_of,
+        run_end_to_title, run_of, score_of, set_queue, state_of, tap, texts, title_app,
+        win_and_skip,
     };
     use bevy::input::keyboard::KeyCode;
     use bevy::prelude::*;
@@ -147,7 +148,7 @@ mod states {
         let mut app = title_app();
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Menu>(&mut app), 1);
-        assert_eq!(count::<MenuItem>(&mut app), 2);
+        assert_eq!(count::<MenuItem>(&mut app), 3);
         assert_eq!(battle_entities(&mut app), [0; 18]);
         assert_eq!(camera(&mut app), 1);
     }
@@ -214,12 +215,14 @@ mod states {
         assert!(shown.contains(&"到達した階  2".to_string()));
         assert!(shown.contains(&"倒した敵  1".to_string()));
         assert!(shown.contains(&"合計スコア  100".to_string()));
-        // タイトルへ戻る。
+        // ショップへ進み、タイトルへ戻る。
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::Shop);
+        leave_shop(&mut app);
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Menu>(&mut app), 1);
-        assert_eq!(count::<MenuItem>(&mut app), 2);
+        assert_eq!(count::<MenuItem>(&mut app), 3);
         assert_eq!(battle_entities(&mut app), [0; 18]);
         // もう一度ラン開始すると、1階から。
         tap(&mut app, KeyCode::Enter);
@@ -376,9 +379,12 @@ mod states {
         // ラン終了画面の間は、プレイヤーが残る(結果を読むため)。
         assert_eq!(state_of(&app), AppState::RunEnd);
         assert_eq!(count::<Player>(&mut app), 1);
-        // タイトルへ戻ると消える。
+        // ショップへ進むと消える。
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::Shop);
+        assert_eq!(count::<Player>(&mut app), 0);
+        leave_shop(&mut app);
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Player>(&mut app), 0);
         assert_eq!(count::<BoardSize>(&mut app), 0);
@@ -401,8 +407,7 @@ mod states {
         block_spawn(&mut app);
         frame(&mut app, 16, &[], &[]);
         frame(&mut app, 16, &[], &[]);
-        tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
+        run_end_to_title(&mut app);
         assert_eq!(state_of(&app), AppState::Title);
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);

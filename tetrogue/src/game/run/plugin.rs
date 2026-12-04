@@ -4,7 +4,7 @@ use crate::game::shared::schedule::{AppState, EnterSet};
 use bevy::prelude::*;
 
 /// ランの最初の戦闘(`OnEnter(Battle)` の `EnterSet::Run`)で、プレイヤーの Entity(`Player` と `Run`)を作る。
-/// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に上部の帯の Entity(`Banner`)を作り、ラン終了(`OnEnter(RunEnd)`)に結果の画面を作る。ラン終了画面では、決定キーでタイトルへ戻る。
+/// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に上部の帯の Entity(`Banner`)を作り、ラン終了(`OnEnter(RunEnd)`)に結果の画面を作る。ラン終了画面では、決定キーでショップへ進む。
 pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {

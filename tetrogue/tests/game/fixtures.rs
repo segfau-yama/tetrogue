@@ -622,6 +622,20 @@ pub fn tap(app: &mut App, key: KeyCode) {
     frame(app, 16, &[key], &[key]);
 }
 
+/// ラン終了画面から、決定キーでショップへ進み、「もどる」(最後の項目)を決めて、タイトルへ戻る。
+pub fn run_end_to_title(app: &mut App) {
+    tap(app, KeyCode::Enter);
+    frame(app, 16, &[], &[]);
+    leave_shop(app);
+}
+
+/// ショップで「もどる」(最後の項目。上キーで先頭から末尾へ回る)を決めて、タイトルへ戻る。
+pub fn leave_shop(app: &mut App) {
+    tap(app, KeyCode::ArrowUp);
+    tap(app, KeyCode::Enter);
+    frame(app, 16, &[], &[]);
+}
+
 /// 一時フォルダ(`std::env::temp_dir()` 配下の一意な名前)。テストが panic しても、落とすときに中身ごと消す。
 pub struct TempDir(std::path::PathBuf);
 

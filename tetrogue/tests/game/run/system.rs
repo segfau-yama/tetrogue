@@ -15,12 +15,12 @@ fn run_end_app() -> bevy::app::App {
 }
 
 #[test]
-fn ラン終了画面で決定キーを押すと_タイトルへ戻る() {
+fn ラン終了画面で決定キーを押すと_ショップへ進む() {
     let mut app = run_end_app();
     assert_eq!(state_of(&app), AppState::RunEnd);
     frame(&mut app, 16, &[KeyCode::Enter], &[]);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::Title);
+    assert_eq!(state_of(&app), AppState::Shop);
 }
 
 #[test]
@@ -38,12 +38,12 @@ fn ラン終了画面は_ほかのキーでは戻らない() {
 }
 
 #[test]
-fn ランの記録は_ラン終了画面の間は残り_タイトルへ戻ると消える() {
+fn ランの記録は_ラン終了画面の間は残り_ショップへ進むと消える() {
     let mut app = run_end_app();
     frame(&mut app, 16, &[], &[]);
     assert_eq!(run_of(&mut app).total_score(), 120);
     frame(&mut app, 16, &[KeyCode::Enter], &[]);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::Title);
+    assert_eq!(state_of(&app), AppState::Shop);
     assert_eq!(count::<Run>(&mut app), 0);
 }

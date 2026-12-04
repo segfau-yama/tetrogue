@@ -12,13 +12,13 @@ pub fn player_spawn_system(mut commands: Commands) {
     commands.spawn((Player, Run::default(), DespawnOnExit(InRun)));
 }
 
-/// ラン終了画面で、決定キーが押されたら、タイトルへ戻る。
+/// ラン終了画面で、決定キーが押されたら、ショップへ進む(ラン中でなくなるので、`Player` が消える)。
 pub fn run_end_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     if keys.any_just_pressed(control.menu_confirm.iter().copied()) {
-        next.set(AppState::Title);
+        next.set(AppState::Shop);
     }
 }
