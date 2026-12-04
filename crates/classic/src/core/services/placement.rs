@@ -61,7 +61,7 @@ impl PlacementService for BevyPlacementService {
         Some(Board::from_rows(rows, board.hidden_rows()))
     }
 
-    fn clear(board: Board, score_board: ScoreBoard, spin: bool) -> (Board, ScoreBoard) {
+    fn clear(board: Board, score_board: ScoreBoard, spin: Option<&Mino>) -> (Board, ScoreBoard) {
         let lines = board
             .rows()
             .iter()
@@ -74,7 +74,7 @@ impl PlacementService for BevyPlacementService {
             score_board.combo(),
             score_board.back_to_back(),
             lines,
-            spin,
+            spin.is_some(),
             <Board as BoardModel>::check_perfect_clear(&cleared),
         );
         (

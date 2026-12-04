@@ -63,12 +63,8 @@ impl PlacementService for Placement {
         Some(Board::from_rows(rows, board.hidden_rows()))
     }
 
-    fn clear(board: Board, score_board: ScoreBoard, spin: bool) -> (Board, ScoreBoard) {
-        let lines = board
-            .rows()
-            .iter()
-            .filter(|line| !line.contains(&Complex::ZERO))
-            .count() as u32;
+    fn clear(board: Board, score_board: ScoreBoard, spin: Option<&Mino>) -> (Board, ScoreBoard) {
+        let lines = board.full_rows().len() as u32;
         let cleared = <Board as BoardModel>::clear_line(board);
         let recorded = ScoreBoard::new(
             score_board.score(),
@@ -76,8 +72,16 @@ impl PlacementService for Placement {
             score_board.combo(),
             score_board.back_to_back(),
             lines,
-            spin,
+            spin.map(Mino::kind),
             <Board as BoardModel>::check_perfect_clear(&cleared),
+        )
+        .with_table(
+            score_board.line_points(),
+            score_board.spin_points(),
+            score_board.perfect_clear_points(),
+            score_board.perfect_clear_b2b_quad_points(),
+            score_board.combo_points(),
+            score_board.b2b_percent(),
         );
         (
             cleared,

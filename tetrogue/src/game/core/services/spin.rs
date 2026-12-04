@@ -12,7 +12,7 @@ impl SpinService for Spin {
     type Mino = Mino;
     type Board = Board;
 
-    fn check_spin(mino: &Mino, board: &Board) -> bool {
+    fn check_spin(mino: &Mino, board: &Board) -> Option<Mino> {
         let raised = Mino::new(
             mino.kind(),
             Index {
@@ -22,7 +22,7 @@ impl SpinService for Spin {
             mino.direction(),
             mino.state(),
         );
-        matches!(
+        let is_spin = matches!(
             mino.state(),
             MinoState::Move {
                 last_rotation: Some(_),
@@ -35,6 +35,7 @@ impl SpinService for Spin {
             raised,
         ]
         .iter()
-        .all(|moved| Collision::check_collide(moved, board))
+        .all(|moved| Collision::check_collide(moved, board));
+        is_spin.then_some(*mino)
     }
 }

@@ -350,7 +350,7 @@ pub fn floating_t() -> Mino {
 pub fn set_score(app: &mut App, score: u64) {
     let world = app.world_mut();
     *world.query::<&mut ScoreBoard>().single_mut(world).unwrap() =
-        ScoreBoard::new(score, 0, 0, false, 0, false, false);
+        ScoreBoard::new(score, 0, 0, false, 0, None, false);
 }
 
 /// プレイヤーの Entity。

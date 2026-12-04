@@ -1,7 +1,7 @@
 use crate::fixtures::{
-    app, battle_app, block, block_spawn, board_of, cells, edited, empty_board, enemy_of, frame, go,
-    grounded_t, health_of, kill_enemy, locked, player, put, queue_of, run_of, score_of, set_bar,
-    set_board, set_queue, set_score, state_of,
+    app, battle_app, block, block_spawn, board_of, cells, edited, empty_board, enemy_of, frame,
+    frame_held, go, grounded_t, health_of, kill_enemy, locked, player, put, queue_of, run_of,
+    score_of, set_bar, set_board, set_queue, set_score, state_of,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -11,7 +11,7 @@ use tetrogue::game::board::component::{DefeatCause, Defeated};
 use tetrogue::game::core::models::board::{Board, GARBAGE};
 use tetrogue::game::core::models::mino::{Direction, MinoKind};
 use tetrogue::game::enemy::component::{AttackBar, EnemyStats};
-use tetrogue::game::shared::message::Attacked;
+use tetrogue::game::shared::message::{Attacked, BattleWon};
 use tetrogue::game::shared::schedule::AppState;
 
 const POINTS: u64 = 200;
@@ -486,6 +486,32 @@ fn 勝つたびに階とスコアの合計が積み上がる() {
     assert_eq!(run_of(&app).total_score(), 300);
     assert_eq!(state_of(&app), AppState::Battle);
     go(&mut app, AppState::Battle);
+}
+
+#[test]
+fn 勝利確定後に_battle_に留まって追加フレームを進めても二重に勝敗判定されない() {
+    #[derive(Resource, Default)]
+    struct WonCount(usize);
+
+    let mut app = app();
+    app.init_resource::<WonCount>();
+    app.add_observer(|_: On<BattleWon>, mut count: ResMut<WonCount>| {
+        count.0 += 1;
+    });
+    kill_enemy(&mut app, 100);
+    frame_held(&mut app, 16, &[], &[]);
+    frame_held(&mut app, 16, &[], &[]);
+    frame_held(&mut app, 16, &[], &[]);
+    assert_eq!(app.world().resource::<WonCount>().0, 1);
+    assert_eq!(run_of(&app).floor(), 2);
+    assert_eq!(run_of(&app).defeated_enemies(), 1);
+    assert_eq!(run_of(&app).total_score(), 100);
+    go(&mut app, AppState::Battle);
+    kill_enemy(&mut app, 200);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(app.world().resource::<WonCount>().0, 2);
+    assert_eq!(run_of(&app).floor(), 3);
+    assert_eq!(run_of(&app).defeated_enemies(), 2);
 }
 
 fn stats(floor: u32, boss: bool) -> EnemyStats {

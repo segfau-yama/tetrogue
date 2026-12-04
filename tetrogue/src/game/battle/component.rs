@@ -164,3 +164,7 @@ pub struct DueFill;
 /// 被弾予定のゲージのうち、まだ時間が来ていないライン(橙)。
 #[derive(Component)]
 pub struct PendingFill;
+
+/// その戦闘の勝敗を判定済みであることを示すマーカー。同じ戦闘で `judge_system` が二重に発火するのを防ぐ。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BattleJudged;

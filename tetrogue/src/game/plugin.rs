@@ -4,7 +4,7 @@ use super::shared::config::{
 };
 use super::shared::layout::{camera_setup_system, install_font, ui_scale_system};
 use super::shared::message::{Attacked, Locked};
-use super::shared::schedule::{AppState, EnterSet, InRun, Set};
+use super::shared::schedule::{AppState, EnterSet, HoldConsumed, InRun, Set};
 use super::{battle, board, enemy, hold, mino, next, run, save, score, title};
 use bevy::prelude::*;
 
@@ -22,6 +22,7 @@ impl bevy::prelude::Plugin for Plugin {
             .add_message::<Locked>()
             .add_message::<Attacked>()
             .init_resource::<UiScale>()
+            .init_resource::<HoldConsumed>()
             .insert_resource(ClearColor(Color::BLACK))
             .add_systems(Startup, camera_setup_system)
             .add_systems(Update, ui_scale_system)
@@ -48,6 +49,8 @@ impl bevy::prelude::Plugin for Plugin {
                 Update,
                 (
                     Set::SpawnCheck,
+                    Set::Hold,
+                    Set::HoldCheck,
                     Set::Operate,
                     Set::OperateCheck,
                     Set::Fall,
@@ -60,6 +63,10 @@ impl bevy::prelude::Plugin for Plugin {
                 )
                     .chain()
                     .run_if(in_state(AppState::Battle)),
+            )
+            .configure_sets(
+                Update,
+                Set::Operate.run_if(|consumed: Res<HoldConsumed>| !consumed.is_consumed()),
             )
             .add_plugins((
                 board::Plugin,

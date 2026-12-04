@@ -1,3 +1,4 @@
+use crate::game::core::models::mino::MinoKind;
 use bevy::prelude::Component;
 use std::time::Duration;
 use tetris_core::models::score_board::ScoreBoardModel;
@@ -12,6 +13,8 @@ const PERFECT_CLEAR_POINTS: [u64; 4] = [800, 1200, 1800, 2000];
 const PERFECT_CLEAR_B2B_QUAD_POINTS: u64 = 3200;
 /// コンボ(REN)1 あたりの加点。
 const COMBO_POINTS: u64 = 50;
+/// Back-to-Back 時の倍率(パーセント)。
+const B2B_PERCENT: u64 = 150;
 /// 1 セルあたりの、ソフトドロップ / ハードドロップの点。
 const SOFT_DROP_POINTS: u64 = 1;
 const HARD_DROP_POINTS: u64 = 2;
@@ -21,7 +24,7 @@ const LINES_PER_LEVEL: u32 = 10;
 const MAX_LEVEL: u32 = 20;
 
 /// 得点板。フィールドは非公開。読み取りはアクセサ、変更は `ScoreBoardModel` か、`ScoreBoard::new` で新しい値を作る。
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScoreBoard {
     /// 得点。加算は上限で止まる。
     score: u64,
@@ -33,10 +36,22 @@ pub struct ScoreBoard {
     back_to_back: bool,
     /// 直前の固定で消したライン数。`add_clear` の前に記録する。
     last_lines: u32,
-    /// 直前の固定がスピンだったとき真。`add_clear` の前に記録する。
-    spin: bool,
+    /// 直前の固定がスピンだったときのミノの種類。`add_clear` の前に記録する。
+    spin: Option<MinoKind>,
     /// 直前の固定がパーフェクトクリアだったとき真。`add_clear` の前に記録する。
     perfect_clear: bool,
+    line_points: [u64; 5],
+    spin_points: [u64; 4],
+    perfect_clear_points: [u64; 4],
+    perfect_clear_b2b_quad_points: u64,
+    combo_points: u64,
+    b2b_percent: u64,
+}
+
+impl Default for ScoreBoard {
+    fn default() -> Self {
+        Self::new(0, 0, 0, false, 0, None, false)
+    }
 }
 
 impl ScoreBoard {
@@ -47,7 +62,7 @@ impl ScoreBoard {
         combo: u32,
         back_to_back: bool,
         last_lines: u32,
-        spin: bool,
+        spin: Option<MinoKind>,
         perfect_clear: bool,
     ) -> Self {
         Self {
@@ -58,6 +73,33 @@ impl ScoreBoard {
             last_lines,
             spin,
             perfect_clear,
+            line_points: LINE_POINTS,
+            spin_points: SPIN_POINTS,
+            perfect_clear_points: PERFECT_CLEAR_POINTS,
+            perfect_clear_b2b_quad_points: PERFECT_CLEAR_B2B_QUAD_POINTS,
+            combo_points: COMBO_POINTS,
+            b2b_percent: B2B_PERCENT,
+        }
+    }
+
+    /// 基礎点・スピン点・パーフェクトクリア点・コンボ点・B2B 倍率を指定した得点板を返す。
+    pub fn with_table(
+        self,
+        line_points: [u64; 5],
+        spin_points: [u64; 4],
+        perfect_clear_points: [u64; 4],
+        perfect_clear_b2b_quad_points: u64,
+        combo_points: u64,
+        b2b_percent: u64,
+    ) -> Self {
+        Self {
+            line_points,
+            spin_points,
+            perfect_clear_points,
+            perfect_clear_b2b_quad_points,
+            combo_points,
+            b2b_percent,
+            ..self
         }
     }
 
@@ -81,12 +123,36 @@ impl ScoreBoard {
         self.last_lines
     }
 
-    pub fn spin(&self) -> bool {
+    pub fn spin(&self) -> Option<MinoKind> {
         self.spin
     }
 
     pub fn perfect_clear(&self) -> bool {
         self.perfect_clear
+    }
+
+    pub fn line_points(&self) -> [u64; 5] {
+        self.line_points
+    }
+
+    pub fn spin_points(&self) -> [u64; 4] {
+        self.spin_points
+    }
+
+    pub fn perfect_clear_points(&self) -> [u64; 4] {
+        self.perfect_clear_points
+    }
+
+    pub fn perfect_clear_b2b_quad_points(&self) -> u64 {
+        self.perfect_clear_b2b_quad_points
+    }
+
+    pub fn combo_points(&self) -> u64 {
+        self.combo_points
+    }
+
+    pub fn b2b_percent(&self) -> u64 {
+        self.b2b_percent
     }
 
     /// レベル。消去ライン数の合計から求める(1 から始まる)。
@@ -103,7 +169,7 @@ impl ScoreBoardModel for ScoreBoard {
         let cleared = lines > 0;
         let level = u64::from(board.level());
         // Back-to-Back の対象は、4 ライン消去と、1 ライン以上を消したスピン。
-        let eligible = lines >= 4 || (board.spin && cleared);
+        let eligible = lines >= 4 || (board.spin.is_some() && cleared);
         let back_to_back = eligible && board.back_to_back;
         let combo = if cleared {
             board.combo.saturating_add(1)
@@ -111,18 +177,25 @@ impl ScoreBoardModel for ScoreBoard {
             0
         };
         // 表の `lines` 番目。表より大きければ最後の値。
-        let base = if board.spin {
-            SPIN_POINTS[(lines as usize).min(SPIN_POINTS.len() - 1)]
+        let base = if board.spin.is_some() {
+            board.spin_points[(lines as usize).min(board.spin_points.len() - 1)]
         } else {
-            LINE_POINTS[(lines as usize).min(LINE_POINTS.len() - 1)]
+            board.line_points[(lines as usize).min(board.line_points.len() - 1)]
         };
-        let line_points = if back_to_back { base + base / 2 } else { base };
-        let combo_points = COMBO_POINTS.saturating_mul(combo.saturating_sub(1).into());
+        let line_points = if back_to_back {
+            base.saturating_mul(board.b2b_percent) / 100
+        } else {
+            base
+        };
+        let combo_points = board
+            .combo_points
+            .saturating_mul(combo.saturating_sub(1).into());
         let perfect_clear_points = match (board.perfect_clear && cleared, lines) {
             (false, _) => 0,
-            (true, 4..) if back_to_back => PERFECT_CLEAR_B2B_QUAD_POINTS,
+            (true, 4..) if back_to_back => board.perfect_clear_b2b_quad_points,
             (true, lines) => {
-                PERFECT_CLEAR_POINTS[(lines as usize - 1).min(PERFECT_CLEAR_POINTS.len() - 1)]
+                board.perfect_clear_points
+                    [(lines as usize - 1).min(board.perfect_clear_points.len() - 1)]
             }
         };
         let points = line_points

@@ -138,7 +138,7 @@ fn lock_does_not_write_cells_outside_the_board() {
 #[test]
 fn clear_removes_lines_and_records_the_clear_in_the_score_board() {
     let board = board([[E; 4], [E, T, E, E], [I; 4], [I; 4]]);
-    let (cleared, score_board) = BevyPlacementService::clear(board, ScoreBoard::default(), false);
+    let (cleared, score_board) = BevyPlacementService::clear(board, ScoreBoard::default(), None);
     assert_eq!(cleared.rows()[3], vec![E, T, E, E]);
     assert_eq!(cleared.rows()[1], vec![E; 4]);
     assert_eq!(
@@ -150,7 +150,9 @@ fn clear_removes_lines_and_records_the_clear_in_the_score_board() {
 #[test]
 fn clear_records_spin_and_perfect_clear() {
     let board = board([[I; 4]]);
-    let (cleared, score_board) = BevyPlacementService::clear(board, ScoreBoard::default(), true);
+    let spin = mino(MinoKind::T, 0, 0);
+    let (cleared, score_board) =
+        BevyPlacementService::clear(board, ScoreBoard::default(), Some(&spin));
     assert_eq!(cleared, Board::new(4, 1, 0));
     assert!(score_board.spin() && score_board.perfect_clear());
     assert_eq!(score_board.last_lines(), 1);
@@ -160,7 +162,7 @@ fn clear_records_spin_and_perfect_clear() {
 #[test]
 fn clear_without_lines_resets_the_combo() {
     let before = ScoreBoard::new(0, 0, 3, false, 0, false, false);
-    let (_, after) = BevyPlacementService::clear(Board::new(4, 4, 0), before, false);
+    let (_, after) = BevyPlacementService::clear(Board::new(4, 4, 0), before, None);
     assert_eq!(
         (after.combo(), after.last_lines(), after.score()),
         (0, 0, 0)

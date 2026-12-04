@@ -41,9 +41,9 @@ impl LockResult {
         let lines = after.last_lines() as usize;
         let cleared = lines > 0;
         // Back-to-Back の対象は、4 ライン消去と、1 ライン以上を消したスピン。
-        let eligible = lines >= 4 || (after.spin() && cleared);
+        let eligible = lines >= 4 || (after.spin().is_some() && cleared);
         Self {
-            spin: after.spin(),
+            spin: after.spin().is_some(),
             lines,
             back_to_back: eligible && before.back_to_back(),
             ren: if cleared {

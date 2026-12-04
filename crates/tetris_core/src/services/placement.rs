@@ -21,6 +21,6 @@ pub trait PlacementService {
     fn clear(
         board: Self::Board,
         score_board: Self::ScoreBoard,
-        spin: bool,
+        spin: Option<&Self::Mino>,
     ) -> (Self::Board, Self::ScoreBoard);
 }

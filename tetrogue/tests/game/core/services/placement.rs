@@ -134,7 +134,7 @@ fn hard_drop_してそのまま固定できる() {
 #[test]
 fn clear_は揃った行を消して記録し_得点する() {
     let b = board(&["....", "####", "####", "#..#"], 1);
-    let (cleared, sb) = <Placement as PlacementService>::clear(b, ScoreBoard::default(), false);
+    let (cleared, sb) = <Placement as PlacementService>::clear(b, ScoreBoard::default(), None);
     assert_eq!(
         cleared.rows(),
         board(&["....", "....", "....", "#..#"], 1).rows()
@@ -149,11 +149,11 @@ fn clear_は揃った行を消して記録し_得点する() {
 fn clear_は幅を変えた盤面でもライン消去する() {
     let narrow = board(&["....", "####"], 1);
     let (cleared, sb) =
-        <Placement as PlacementService>::clear(narrow, ScoreBoard::default(), false);
+        <Placement as PlacementService>::clear(narrow, ScoreBoard::default(), None);
     assert_eq!(cleared.rows(), board(&["....", "...."], 1).rows());
     assert_eq!(sb.last_lines(), 1);
     let wide = board(&["...............", "###############"], 1);
-    let (_, sb) = <Placement as PlacementService>::clear(wide, ScoreBoard::default(), false);
+    let (_, sb) = <Placement as PlacementService>::clear(wide, ScoreBoard::default(), None);
     assert_eq!(sb.last_lines(), 1);
 }
 
@@ -161,7 +161,7 @@ fn clear_は幅を変えた盤面でもライン消去する() {
 fn clear_は全部埋まっていない行を消さない() {
     let b = board(&["....", "###."], 1);
     let (cleared, sb) =
-        <Placement as PlacementService>::clear(b.clone(), ScoreBoard::default(), false);
+        <Placement as PlacementService>::clear(b.clone(), ScoreBoard::default(), None);
     assert_eq!(cleared, b);
     assert_eq!(sb.last_lines(), 0);
     assert_eq!(sb.score(), 0);
@@ -170,8 +170,10 @@ fn clear_は全部埋まっていない行を消さない() {
 #[test]
 fn clear_はスピンとパーフェクトクリアを記録する() {
     let b = board(&["....", "####"], 1);
-    let (cleared, sb) = <Placement as PlacementService>::clear(b, ScoreBoard::default(), true);
-    assert!(sb.spin());
+    let spin = mino(MinoKind::T, 0, 0, Direction::North);
+    let (cleared, sb) =
+        <Placement as PlacementService>::clear(b, ScoreBoard::default(), Some(&spin));
+    assert_eq!(sb.spin(), Some(MinoKind::T));
     assert!(sb.perfect_clear());
     assert_eq!(sb.score(), 800 + 800);
     assert!(
@@ -180,4 +182,21 @@ fn clear_はスピンとパーフェクトクリアを記録する() {
             .iter()
             .all(|line| line.iter().all(|&c| c == Complex::ZERO))
     );
+}
+
+#[test]
+fn clear_は得点板のテーブルと倍率を引き継ぐ() {
+    let b = board(&["....", "####"], 1);
+    let base = ScoreBoard::default().with_table(
+        [0, 250, 300, 500, 800],
+        [400, 800, 1200, 1600],
+        [1000, 1200, 1800, 2000],
+        3200,
+        50,
+        150,
+    );
+    let (_, sb) = <Placement as PlacementService>::clear(b, base, None);
+    assert_eq!(sb.score(), 250 + 1000);
+    assert_eq!(sb.line_points(), [0, 250, 300, 500, 800]);
+    assert_eq!(sb.perfect_clear_points(), [1000, 1200, 1800, 2000]);
 }

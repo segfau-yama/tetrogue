@@ -6,6 +6,7 @@ use crate::game::hold::component::HoldEnabled;
 use crate::game::mino::component::{LockDown, Shift};
 use crate::game::shared::config::{ControlConfig, HandlingConfig};
 use crate::game::shared::message::Locked;
+use crate::game::shared::schedule::HoldConsumed;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -18,9 +19,11 @@ pub fn hold_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
     handling: Res<HandlingConfig>,
+    mut consumed: ResMut<HoldConsumed>,
     player: Single<(&Board, &HoldEnabled, &LockDown, &mut Shift), Without<Defeated>>,
     mut minos: Query<&mut Mino>,
 ) {
+    consumed.set(false);
     if !keys.any_just_pressed(control.hold.iter().copied()) {
         return;
     }
@@ -33,6 +36,7 @@ pub fn hold_system(
     if after == before {
         return;
     }
+    consumed.set(true);
     for ((mut mino, old), new) in minos.iter_mut().zip(before).zip(after) {
         let held = match (old.state(), new.state()) {
             (MinoState::Hold { .. }, MinoState::Move { .. }) => lock_down.apply(new),

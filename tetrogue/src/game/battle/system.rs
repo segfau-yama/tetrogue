@@ -1,4 +1,4 @@
-use crate::game::battle::component::{AttackQueue, CountedScore, OffsetRate};
+use crate::game::battle::component::{AttackQueue, BattleJudged, CountedScore, OffsetRate};
 use crate::game::board::component::{DefeatCause, Defeated, Player};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::score_board::ScoreBoard;
@@ -26,6 +26,7 @@ pub fn reset_system(
 ) {
     commands
         .entity(*player)
+        .remove::<BattleJudged>()
         .insert((AttackQueue::default(), CountedScore::default()));
     attacked.clear();
     locked.clear();
@@ -113,12 +114,13 @@ pub fn judge_system(
     mut commands: Commands,
     mut run: ResMut<Run>,
     mut next: ResMut<NextState<AppState>>,
-    player: Single<(&ScoreBoard, Option<&Defeated>)>,
+    player: Single<(Entity, &ScoreBoard, Option<&Defeated>), Without<BattleJudged>>,
     enemy: Single<(&Health, &Reward), With<Enemy>>,
 ) {
-    let (score_board, defeated) = *player;
+    let (entity, score_board, defeated) = *player;
     let (health, reward) = *enemy;
     if health.is_dead() {
+        commands.entity(entity).insert(BattleJudged);
         *run = run.won(score_board.score(), reward.gold());
         commands.trigger(BattleWon {
             gold: reward.gold(),
@@ -126,6 +128,7 @@ pub fn judge_system(
         });
         next.set(AppState::Battle);
     } else if let Some(defeated) = defeated {
+        commands.entity(entity).insert(BattleJudged);
         *run = run.lost(score_board.score(), defeated.cause());
         commands.trigger(RunEnded { floor: run.floor() });
         next.set(AppState::RunEnd);

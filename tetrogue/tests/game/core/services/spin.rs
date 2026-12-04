@@ -12,20 +12,20 @@ fn closed() -> Board {
 #[test]
 fn 回転の直後で動けなければスピン() {
     let t = rotated_mino(MinoKind::T, 1, 0, Direction::North);
-    assert!(<Spin as SpinService>::check_spin(&t, &closed()));
+    assert_eq!(<Spin as SpinService>::check_spin(&t, &closed()), Some(t));
 }
 
 #[test]
 fn 回転の記録がなければスピンではない() {
     let t = mino(MinoKind::T, 1, 0, Direction::North);
-    assert!(!<Spin as SpinService>::check_spin(&t, &closed()));
+    assert_eq!(<Spin as SpinService>::check_spin(&t, &closed()), None);
 }
 
 #[test]
 fn 動ける向きがあればスピンではない() {
     let open = board(&["....", "....", "...."], 1);
     let t = rotated_mino(MinoKind::T, 1, 0, Direction::North);
-    assert!(!<Spin as SpinService>::check_spin(&t, &open));
+    assert_eq!(<Spin as SpinService>::check_spin(&t, &open), None);
 }
 
 #[test]
@@ -33,5 +33,5 @@ fn すべてのミノを同じに扱う() {
     // O が、壁・ブロック・天井に囲まれて、4方向とも動けない。
     let o = rotated_mino(MinoKind::O, 0, -1, Direction::North);
     let boxed = board(&["..#.", "....", "#..."], 1);
-    assert!(<Spin as SpinService>::check_spin(&o, &boxed));
+    assert_eq!(<Spin as SpinService>::check_spin(&o, &boxed), Some(o));
 }

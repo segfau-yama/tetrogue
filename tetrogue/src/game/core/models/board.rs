@@ -71,6 +71,16 @@ impl Board {
     pub fn hidden_rows(&self) -> usize {
         self.hidden_rows
     }
+
+    /// すべてのセルが埋まっている行の番号(上から順)。
+    pub fn full_rows(&self) -> Vec<usize> {
+        self.cells
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| !line.contains(&Complex::ZERO))
+            .map(|(row, _)| row)
+            .collect()
+    }
 }
 
 impl BoardModel for Board {

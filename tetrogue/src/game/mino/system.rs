@@ -17,7 +17,6 @@ use crate::game::shared::message::{LockResult, Locked};
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-use num_complex::Complex;
 use tetris_core::models::mino::MinoModel;
 use tetris_core::models::score_board::ScoreBoardModel;
 use tetris_core::services::collision::CollisionService;
@@ -178,6 +177,12 @@ pub fn gravity_system(
     mut minos: Query<&mut Mino>,
 ) {
     let (board, mut score_board, mut gravity, soft_drop) = player.into_inner();
+    let Some(mut mino) = minos
+        .iter_mut()
+        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
+    else {
+        return;
+    };
     let soft_drop = soft_drop.pressed();
     let infinite = soft_drop && handling.sdf == 0.0;
     let delta = if soft_drop && !infinite {
@@ -186,12 +191,6 @@ pub fn gravity_system(
         time.delta()
     };
     let times = gravity.tick(delta);
-    let Some(mut mino) = minos
-        .iter_mut()
-        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
-    else {
-        return;
-    };
     let start = if infinite {
         Placement::ghost(*mino, board)
     } else {
@@ -258,14 +257,8 @@ pub fn lock_system(
             .entity(player)
             .insert(Defeated::new(DefeatCause::LockOut));
     }
-    let rows = locked
-        .rows()
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| !line.contains(&Complex::ZERO))
-        .map(|(row, _)| row)
-        .collect();
-    let (cleared, scored) = Placement::clear(locked, *score_board, spin);
+    let rows = locked.full_rows();
+    let (cleared, scored) = Placement::clear(locked, *score_board, spin.as_ref());
     locked_messages.write(Locked {
         mino,
         cells: mino.cells(),

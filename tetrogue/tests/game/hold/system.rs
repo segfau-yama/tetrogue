@@ -1,10 +1,11 @@
 use crate::fixtures::{
-    app, battle_app_with_rules, frame, held, mino, mino_where, moving, put, tap, wait,
+    app, battle_app_with_rules, frame, frame_held, held, is_defeated, mino, mino_where, moving,
+    put, tap, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
-use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::hold::component::HoldEnabled;
 use tetrogue::game::mino::component::LockDown;
 use tetrogue::game::shared::config::HandlingConfig;
@@ -177,4 +178,82 @@ fn ホールドのあとは_dcd_の間だけ自動移動が止まる() {
     // DCD が明けると、また動く。
     wait(&mut app, 300);
     assert!(moving(&mut app).index().j < spawned.j);
+}
+
+#[test]
+fn ホールドと他操作を同時押ししたフレームでは_入れ替わったミノが動かされず固定もされない() {
+    let mut app = hold_app();
+    let first = moving(&mut app);
+    tap(&mut app, KeyCode::KeyC);
+    tap(&mut app, KeyCode::Space);
+    let before_swap = moving(&mut app);
+    frame(
+        &mut app,
+        16,
+        &[KeyCode::KeyC, KeyCode::KeyA, KeyCode::KeyK, KeyCode::Space],
+        &[],
+    );
+    let swapped = moving(&mut app);
+    assert_eq!(swapped.kind(), first.kind());
+    assert_eq!(swapped.direction(), Direction::North);
+    assert_eq!(
+        swapped.index(),
+        first.kind().spawn_index(&crate::fixtures::board_of(&mut app))
+    );
+    assert_eq!(held(&mut app).unwrap().kind(), before_swap.kind());
+    assert_eq!(
+        held(&mut app).unwrap().state(),
+        MinoState::Hold { locked: true }
+    );
+}
+
+#[test]
+fn ホールド入れ替えで出現位置がふさがっていれば_他操作を同時押ししてもブロックアウト敗北する() {
+    let mut app = hold_app();
+    tap(&mut app, KeyCode::KeyC);
+    tap(&mut app, KeyCode::Space);
+    let kind = held(&mut app).unwrap().kind();
+    let index = kind.spawn_index(&crate::fixtures::board_of(&mut app));
+    let spawn_cells = Mino::new(
+        kind,
+        index,
+        Direction::North,
+        MinoState::Move {
+            count: 0,
+            timer: Duration::ZERO,
+            lock_time: Duration::ZERO,
+            last_rotation: None,
+        },
+    )
+    .cells()
+    .into_iter()
+    .map(|cell| (cell.i, cell.j))
+    .collect::<Vec<_>>();
+    crate::fixtures::set_board(
+        &mut app,
+        crate::fixtures::edited(&crate::fixtures::empty_board(), |i, j, cell| {
+            if spawn_cells.contains(&(i, j)) {
+                crate::fixtures::block()
+            } else {
+                cell
+            }
+        }),
+    );
+    frame_held(
+        &mut app,
+        16,
+        &[KeyCode::KeyC, KeyCode::KeyA, KeyCode::KeyK, KeyCode::Space],
+        &[],
+    );
+    assert!(is_defeated(&mut app));
+    assert!(crate::fixtures::locked(&mut app).is_empty());
+}
+
+#[test]
+fn ホールドできないルールでは_ホールドキーを同時押ししても通常操作が妨げられない() {
+    let mut app = app();
+    put(&mut app, mino(MinoKind::T, 2, 5, Direction::North));
+    frame(&mut app, 16, &[KeyCode::KeyC, KeyCode::KeyA], &[]);
+    assert_eq!(held(&mut app), None);
+    assert_eq!(moving(&mut app).index(), Index { i: 2, j: 4 });
 }

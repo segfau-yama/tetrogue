@@ -190,14 +190,14 @@ crates/classic/tests/
 | `PlacementService` | `ghost` | 着地位置のミノを返す |
 | | `hard_drop` | 着地位置に動かし、`lock_down` で確定したミノと、`add_hard_drop` で更新した得点板を返す |
 | | `lock` | move 状態で `count` が 0 のとき、盤面にミノを固定した盤面を返す。固定しないときは `None` |
-| | `clear` | ライン消去した盤面と、消去ライン数・スピン・パーフェクトクリアを記録して `add_clear` で更新した得点板を返す |
+| | `clear` | ライン消去した盤面と、消去ライン数・スピン(`Option<&Self::Mino>`)・パーフェクトクリアを記録して `add_clear` で更新した得点板を返す |
 | `RotationService` | `rotate_cw` / `rotate_ccw` / `rotate_half` | 回転後に接触しない位置を探したミノを返す。回転できなければ、受け取ったミノをそのまま返す。通常の回転(その場だけ)も SRS(壁蹴りの候補を順に試す)も、このトレイトを実装する |
 | `SpawnService`(`type Minos`、`type Board`) | `seven_bag` | 7種のミノを、シャッフルして next 状態の配列で返す |
 | | `fill_next` | next 状態のミノが表示数より少なければ、`seven_bag` で補充する |
 | | `next(minos, board)` | move 状態のミノがなければ、next 状態でカウントが 0 のミノを、盤面から決めた出現位置(`spawn_index(board)`)で move 状態にする |
 | `HoldService`(`type Minos`、`type Board`) | `hold(minos, board)` | hold 状態のミノが lock されていなければ、move 状態のミノを hold 状態にして lock する。hold 状態のミノがあれば、そのミノを、盤面から決めた出現位置で move 状態にする。lock されているときは、配列をそのまま返す |
 | | `unlock_hold` | hold 状態のミノの lock を解除する |
-| `SpinService` | `check_spin` | 直前の操作が回転で、ミノが上下左右に動けないとき、スピンと判定する(Mini の区別なし。すべてのミノを同じに扱う) |
+| `SpinService` | `check_spin` | 直前の操作が回転で、ミノが上下左右に動けないとき、`Some(mino)` を返す(そうでなければ `None`。Mini の区別なし。すべてのミノを同じに扱う) |
 | `GameOverService` | `check_block_out` | 出現したミノが盤面と重なるか |
 | | `check_lock_out` | 固定したミノのセルがすべて表示領域より上にあるか |
 
@@ -725,7 +725,7 @@ game/
   - **描画とルールの値:** ランの間ずっと残る Component を見る描画は、Entity を作るときにも値を読む(戦闘ごとに作り直す枠は、`Changed` を待たない。例: NEXT の枠は、作るときに `NextVisible` を読む)。
   - **`Run` とプレイヤー:** `Run`(Resource)は、進行と記録(階、倒した数、合計スコア、敗因)。プレイヤーの Entity は、ルールの値(`BoardSize` など)と、戦闘ごとの状態。ルールを `Run` に持たせない。
   - `game::Plugin` は `StatesPlugin`(`DefaultPlugins` に含まれる。Cargo の `bevy_state` を有効にしてある)が必要。テストは `MinimalPlugins` に `StatesPlugin` を足す。
-- **Update の system の実行順(戦闘中だけ動く。`Set` に `run_if(in_state(Battle))` を付けてある):** `SpawnCheck` → `Operate`(shift → rotate → hard_drop)→ `OperateCheck` → `Fall`(soft_drop → gravity)→ `Lock` → `Battle`(敵の `attack_system` → `queue_system` → `damage_system` → `rise_system`)→ `Next`(refill → spawn)→ `FallCheck` → `Judge`(`judge_system`)→ `Render`。タイトルとラン終了の system、`quit_system`、`ui_scale_system` は、`Set` の外(`run_if(in_state(..))` か、State によらず動く)。
+- **Update の system の実行順(戦闘中だけ動く。`Set` に `run_if(in_state(Battle))` を付けてある):** `SpawnCheck` → `Hold` → `HoldCheck` → `Operate`(shift → rotate → hard_drop。`HoldConsumed` が偽のときだけ動く)→ `OperateCheck` → `Fall`(soft_drop → gravity)→ `Lock` → `Battle`(敵の `attack_system` → `queue_system` → `damage_system` → `rise_system`)→ `Next`(refill → spawn)→ `FallCheck` → `Judge`(`judge_system`)→ `Render`。タイトルとラン終了の system、`quit_system`、`ui_scale_system` は、`Set` の外(`run_if(in_state(..))` か、State によらず動く)。
 - **ダメージ:** `ScoreBoard::score()` の増分(ドロップの点も含む)。`CountedScore`(反映済みのスコア)との差を、毎フレーム `damage_system` が読む。`LockResult::points` は使わない。
 - **相殺(`attack_queue`):**
   - 敵の攻撃バー(`AttackBar`)が満ちるたびに `Attacked { lines, delay }` が出る。`queue_system` が、キューの時間を進めてから、末尾に `(ライン数, 残り時間 = delay)` を積む。
@@ -735,7 +735,7 @@ game/
   - `rise_system` は、そのフレームに「ライン消去のない `Locked`」があったときだけ、時間が来た(残り時間 0)攻撃を取り出し、そのライン数だけ `BoardModel::add_line` で盤面へせり上がらせる(1 回の固定でのライン数に上限はない)。ライン消去のある固定では、せり上がらない(時間が来た攻撃は、次の消去のない固定まで残る)。穴の位置は、`add_line` が行ごとにランダムに決める。
   - せり上がりの前後で `BoardModel::check_top_out` が真(ブロックが最上段に届く、または押し出される)なら、`Defeated`(`DefeatCause::TopOut`)を付ける。せり上がりのあとに出たミノが置けなければ、いつもどおりブロックアウト(`DefeatCause::BlockOut`)。
   - 固定でミノの Entity は消えているので、せり上がりは、次のミノが出る `Set::Next` の前の `Set::Battle` で行う。
-- **敗北:** `Defeated` は原因(`DefeatCause`: `BlockOut`・`LockOut`・`TopOut`)を持つ。`judge_system` が `Run::lost` で、敗因とスコアを記録して `RunEnd` へ進む。勝ったときは `Run::won` で、階・倒した数・スコアの合計を進めて `Battle` へ進む。
+- **敗北:** `Defeated` は原因(`DefeatCause`: `BlockOut`・`LockOut`・`TopOut`)を持つ。`judge_system` は `Without<BattleJudged>` のプレイヤーを判定し、勝敗確定時に `BattleJudged` を付けて同じ戦闘での二重発火を防ぐ(`battle::reset_system` で外す)。敗北時は `Run::lost` で敗因とスコアを記録して `RunEnd` へ進む。勝ったときは `Run::won` で、階・倒した数・スコアの合計を進めて `Battle` へ進む。
 - **能力値の式(`enemy/component.rs` の `EnemyStats::of(&EnemyConfig, floor, boss)`。係数は `enemy.toml` の12個。せり上がりまでの時間も敵の能力値なので `enemy.toml`):** `step = floor - 1`。
   - HP = `(1000 + 300 * step + 20 * step^2)`。ボスは 300%。
   - 攻撃の間隔 = `max(3000ms, (12000ms - 300ms * step))`。ボスは、(12000ms - 300ms * step) を 70% にしてから、下限(3000ms)を適用する。
@@ -808,7 +808,8 @@ config/           control.toml に hold = ["ShiftLeft", "KeyC"]
 - **7種1巡(`SevenBagSpawn`):** `supply` が7種の袋(ランダムな鍵の `BTreeMap` で並べ替える。`mut` なし)、`fill_next` は `spawn::fill_with`(`spawn/mod.rs`) で袋ごとに足し、`next` は `RandomSpawn::next` に任せる。待ち行列は袋の連なりなので、先頭から7個ごとに全種がそろう。`refill_system`・`spawn_system` が `SpawnRule` を match して選ぶ。
 - **Hold(`Hold`、`MinoState::Hold { locked }`):** 初回は操作中のミノを `Hold { locked: true }` にし、次のミノは Next から出る。ホールド中のミノがあれば入れ替え、出るミノは盤面から決めた出現位置に北向きで置く(`lock_time` などは 0。ルールの値は呼ぶ側が適用する)。`locked` の間は何もしない。固定(`Locked`)のとき `unlock_hold` で解除する。
 - **ロックダウンの適用は1か所:** `LockDown::apply(mino)` が、出たミノ(move 状態)を `LockDown` の値で作り直す(`timer` は `time` で始め、`last_rotation` は残す)。Next から出るとき(`spawn_system`)も、Hold から出るとき(`hold_system`)も、これを使う。
-- **`hold/` の system:** `hold_system`(`Set::Operate` の先頭。`shift_system` の前。`control.hold` のキー、`HoldEnabled` が真のとき。ホールドしたら `Shift::cut`(DCD))、`unlock_system`(`Set::Next`。`Locked` を読む)。`Without<Defeated>`。出たミノのブロックアウトは、既存の `OperateCheck`・`FallCheck` の `defeat_system` が確かめる。
+- **`hold/` の system:** `hold_system`(`Set::Hold`。`control.hold` のキー、`HoldEnabled` が真のとき。ホールド成立時は `HoldConsumed` を真にして同フレームの `Set::Operate` を止め、`Shift::cut`(DCD)を呼ぶ)、`unlock_system`(`Set::Next`。`Locked` を読む)。`Without<Defeated>`。出たミノのブロックアウトは、`Set::HoldCheck`・`OperateCheck`・`FallCheck` の `defeat_system` が確かめる。`gravity_system` は `MinoState::Move` が存在するときだけ重力タイマーを進める。
+- **得点テーブルと盤面の補助:** `ScoreBoard` は `spin: Option<MinoKind>` と基礎点・スピン点・パーフェクトクリア点・コンボ点・B2B 倍率(`b2b_percent`)を内部データとして保持し(`Default` は既定定数で初期化)、`with_table` で差し替えられる(`Placement::clear` は元のテーブル・倍率を引き継ぐ)。`Board::full_rows` は揃った行の番号を返す(`Placement::clear` と `lock_system` で共通利用)。
 - **HOLD の枠(`hold/view.rs`):** 盤面の左、被弾予定のゲージの左に、盤面の上端にそろえて置く(`layout::left_panel`。ゲージの幅は `GAUGE_SPACE`)。`HoldEnabled` が偽なら、`OnEnter(Battle)` の `EnterSet::View` で作らない。枠の見出しの定数(`HEADER` など)と `MINI_CELL` は、`next/` と共有するので `shared/layout.rs` に移した。ホールド中のミノの描画は `hold_mino_system`。`look.update(*mino, 0)` を呼ぶ: `mino_system`・`next_system` と同じ `Look` で変化を見るため。呼ばないと、出現位置から動かさずにホールドして戻したとき、`mino_system` が「前と同じ」と見なして、枠の位置のまま戻らない(テストあり)。
 - **ゴースト:** `GhostVisible` が偽なら `ghost_system` が隠す(Entity は作る)。
 - **依存の向き:** `shared` ← `board` ← `mino` ← `next`、`mino` ← `hold`(`hold` は `next` を見ない。`next` も `hold` を見ない)。`hold` は `board`(`Player`・`Defeated`)、`mino`(`LockDown`・`Shift`・`Look`・描画の関数)、`core`、`shared` を使う。
