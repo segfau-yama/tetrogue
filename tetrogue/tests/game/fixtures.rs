@@ -47,6 +47,8 @@ pub fn mino_with_lock(
             timer: Duration::from_millis(timer_ms),
             lock_time: Duration::from_millis(lock_ms),
             last_rotation: None,
+            lowest: i,
+            count_max: count,
         },
     )
 }
@@ -62,6 +64,8 @@ pub fn rotated_mino(kind: MinoKind, i: i32, j: i32, direction: Direction) -> Min
             timer: Duration::ZERO,
             lock_time: Duration::ZERO,
             last_rotation: Some(Direction::North),
+            lowest: i,
+            count_max: 0,
         },
     )
 }

@@ -131,6 +131,12 @@ pub enum MinoState {
         lock_time: Duration,
         /// 直前の操作が回転だったとき、回転する前の向き。回転以外の操作で `None` に戻る。
         last_rotation: Option<Direction>,
+        /// これまでに到達した最下行(`Mino::index` の `i`。下が正なので、大きいほど下)。
+        /// ミノが下へ動いて、これより下の行に着いたとき(`fall`・`soft_drop`)、`count` を `count_max` に、`timer` を `lock_time` に戻して、最下行を更新する。
+        /// 回転(SRS の下向きの壁蹴りを含む)と、左右・上への動きでは、更新しない(ガイドラインとの差。AGENT.md 9章)。
+        lowest: i32,
+        /// `count` の出現時の値(最下行の更新で戻す先)。出現時の値と同じで、古典ルールでは 0。
+        count_max: u32,
     },
     /// ホールド中のミノ。1つだけ持てる。
     Hold {
@@ -219,10 +225,12 @@ impl MinoModel for Mino {
         shifted(mino, 0, 1)
     }
 
+    /// 1マス下げる。これまでの最下行より下の行に着いたら、ロックダウンの回数と猶予を出現時の値に戻す(`shifted`)。
     fn soft_drop(mino: Mino) -> Mino {
         shifted(mino, 1, 0)
     }
 
+    /// 1マス下げる。これまでの最下行より下の行に着いたら、ロックダウンの回数と猶予を出現時の値に戻す(`shifted`)。
     fn fall(mino: Mino) -> Mino {
         shifted(mino, 1, 0)
     }
@@ -257,6 +265,8 @@ impl MinoModel for Mino {
                 timer,
                 lock_time,
                 last_rotation,
+                lowest,
+                count_max,
                 ..
             } => Mino {
                 state: MinoState::Move {
@@ -264,6 +274,8 @@ impl MinoModel for Mino {
                     timer,
                     lock_time,
                     last_rotation,
+                    lowest,
+                    count_max,
                 },
                 ..mino
             },
@@ -278,6 +290,8 @@ impl MinoModel for Mino {
                 count,
                 lock_time,
                 last_rotation,
+                lowest,
+                count_max,
                 ..
             } => Mino {
                 state: MinoState::Move {
@@ -285,6 +299,8 @@ impl MinoModel for Mino {
                     timer: lock_time,
                     lock_time,
                     last_rotation,
+                    lowest,
+                    count_max,
                 },
                 ..mino
             },
@@ -299,6 +315,8 @@ impl MinoModel for Mino {
                 timer,
                 lock_time,
                 last_rotation,
+                lowest,
+                count_max,
             } => {
                 let timer = timer.saturating_sub(delta);
                 Mino {
@@ -307,6 +325,8 @@ impl MinoModel for Mino {
                         timer,
                         lock_time,
                         last_rotation,
+                        lowest,
+                        count_max,
                     },
                     ..mino
                 }
@@ -317,23 +337,43 @@ impl MinoModel for Mino {
 }
 
 /// 位置を動かす。操作中のミノは、回転の記録を解除する。
+/// 下へ動いて、これまでの最下行(`lowest`)より下の行に着いたら、最下行を更新し、ロックダウンの回数(`count_max`)と猶予(`lock_time`)を戻す(ガイドラインの、最下行を更新したらやり直しが戻る規則)。
+/// 下へ動く操作は、`fall` と `soft_drop` で、どちらもここを通る。ロックダウンなし(回数 0・猶予 0)なら、戻す値が同じなので、何も変わらない。
 fn shifted(mino: Mino, di: i32, dj: i32) -> Mino {
+    let index = Index {
+        i: mino.index.i + di,
+        j: mino.index.j + dj,
+    };
     Mino {
-        index: Index {
-            i: mino.index.i + di,
-            j: mino.index.j + dj,
-        },
+        index,
         state: match mino.state {
+            MinoState::Move {
+                lock_time,
+                lowest,
+                count_max,
+                ..
+            } if di > 0 && index.i > lowest => MinoState::Move {
+                count: count_max,
+                timer: lock_time,
+                lock_time,
+                last_rotation: None,
+                lowest: index.i,
+                count_max,
+            },
             MinoState::Move {
                 count,
                 timer,
                 lock_time,
+                lowest,
+                count_max,
                 ..
             } => MinoState::Move {
                 count,
                 timer,
                 lock_time,
                 last_rotation: None,
+                lowest,
+                count_max,
             },
             state => state,
         },
@@ -350,12 +390,16 @@ fn rotated(mino: Mino, direction: Direction) -> Mino {
                 count,
                 timer,
                 lock_time,
+                lowest,
+                count_max,
                 ..
             } => MinoState::Move {
                 count,
                 timer,
                 lock_time,
                 last_rotation: Some(mino.direction),
+                lowest,
+                count_max,
             },
             state => state,
         },

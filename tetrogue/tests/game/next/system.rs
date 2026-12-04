@@ -76,6 +76,8 @@ fn 古典ルールの出現は回数_0_猶予_0() {
             timer: Duration::ZERO,
             lock_time: Duration::ZERO,
             last_rotation: None,
+            lowest: 19,
+            count_max: 0,
         }
     );
 }
@@ -94,6 +96,8 @@ fn lock_down_の値を変えると次に出るミノの回数と猶予が変わ�
             timer: Duration::from_millis(500),
             lock_time: Duration::from_millis(500),
             last_rotation: None,
+            lowest: 19,
+            count_max: 3,
         }
     );
 }

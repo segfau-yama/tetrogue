@@ -115,6 +115,8 @@ fn next_は先頭を古典ルールのロックダウンで正しい位置に出
             timer: Duration::ZERO,
             lock_time: Duration::ZERO,
             last_rotation: None,
+            lowest: 1,
+            count_max: 0,
         }
     );
     assert_eq!(result[1].state(), MinoState::Next { count: 0 });

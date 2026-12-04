@@ -1,14 +1,16 @@
 use crate::fixtures::{
-    BOTTOM, app, battle_app_with_relics, block, board_of, edited, floating_t, frame, frame_held,
-    grounded_t, is_defeated, locked, mino, mino_with_lock, moving, next_count, put, score_of,
-    set_board, wait,
+    BOTTOM, app, battle_app_with, battle_app_with_relics, block, board_of, edited, floating_t,
+    frame, frame_held, grounded_t, is_defeated, locked, mino, mino_with_lock, moving, next_count,
+    put, score_of, set_board, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use num_complex::Complex;
 use std::time::Duration;
 use tetris_core::models::mino::MinoModel;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
-use tetrogue::game::mino::component::{Gravity, LockDown, RotationRule, Shift, SoftDrop};
+use tetrogue::game::mino::component::{
+    Gravity, GravityInterval, LockDown, RotationRule, Shift, SoftDrop,
+};
 use tetrogue::game::shared::config::{BoardConfig, RelicKind};
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
@@ -368,4 +370,117 @@ fn プレイヤーに回転のルールの既定値が付く() {
         *world.query::<&RotationRule>().single(world).unwrap(),
         RotationRule::Normal
     );
+}
+
+// 最下行を更新したときの、ロックダウンのやり直し(ガイドライン)
+
+/// やり直しを使った(機会 4 のうち 1 が残り、残りの猶予 120ms)、`i` 行目の空中の T。最下行は `lowest`。
+fn used_up_t(i: i32, lowest: i32) -> Mino {
+    Mino::new(
+        MinoKind::T,
+        Index { i, j: 3 },
+        Direction::North,
+        MinoState::Move {
+            count: 1,
+            timer: Duration::from_millis(120),
+            lock_time: Duration::from_millis(500),
+            last_rotation: None,
+            lowest,
+            count_max: 4,
+        },
+    )
+}
+
+fn fast_gravity_app() -> bevy::prelude::App {
+    battle_app_with(&[], |player| {
+        player.insert(GravityInterval::new(0.1));
+    })
+}
+
+#[test]
+fn 重力で最下行を更新すると_回数と猶予が戻る() {
+    let mut app = fast_gravity_app();
+    put(&mut app, used_up_t(10, 10));
+    frame(&mut app, 250, &[], &[]);
+    let fallen = moving(&mut app);
+    assert!(fallen.index().i > 10);
+    assert_eq!(state_of(&fallen), (4, 500, 500));
+    assert!(matches!(fallen.state(), MinoState::Move { lowest, .. } if lowest == fallen.index().i));
+}
+
+#[test]
+fn 重力で落ちても_最下行を更新しなければ戻らない() {
+    let mut app = fast_gravity_app();
+    put(&mut app, used_up_t(10, 30));
+    frame(&mut app, 250, &[], &[]);
+    let fallen = moving(&mut app);
+    assert!(fallen.index().i > 10 && fallen.index().i < 30);
+    assert_eq!(state_of(&fallen), (1, 120, 500));
+}
+
+#[test]
+fn ソフトドロップでも最下行を更新すると戻る() {
+    let mut app = app();
+    put(&mut app, used_up_t(10, 10));
+    (0..4).for_each(|_| frame(&mut app, 16, &[KeyCode::KeyS], &[]));
+    let fallen = moving(&mut app);
+    assert!(fallen.index().i > 10);
+    assert_eq!(state_of(&fallen), (4, 500, 500));
+}
+
+#[test]
+fn 回転では最下行を更新せず_回数も猶予も変わらない() {
+    let mut app = app();
+    put(&mut app, used_up_t(10, 10));
+    frame(&mut app, 16, &[KeyCode::KeyK], &[]);
+    let rotated = moving(&mut app);
+    assert_eq!(rotated.direction(), Direction::East);
+    assert_eq!(rotated.index().i, 10);
+    assert_eq!(state_of(&rotated), (1, 120, 500));
+}
+
+#[test]
+fn 足場から外れて下の行に落ちると_使い切ったやり直しが戻る() {
+    let mut app = battle_app_with_relics(&[(RelicKind::LockDown, 2)]);
+    // 行 30 の左5マスだけの足場。T は、足場の上(行 28・29)に、4回のやり直しを持って乗る。
+    set_board(
+        &mut app,
+        edited(&crate::fixtures::empty_board(), |i, j, cell| {
+            if i == 30 && j < 5 { block() } else { cell }
+        }),
+    );
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::T, 28, 3, Direction::North, 4, 500, 500),
+    );
+    frame(&mut app, 16, &[KeyCode::KeyD], &[]);
+    assert_eq!(state_of(&moving(&mut app)).0, 3);
+    frame(&mut app, 16, &[], &[KeyCode::KeyD]);
+    frame(&mut app, 16, &[KeyCode::KeyD], &[]);
+    // 足場の外へ出た(空中)。これまでに2回使った。
+    assert_eq!(moving(&mut app).index(), Index { i: 28, j: 5 });
+    assert_eq!(state_of(&moving(&mut app)).0, 2);
+    frame(&mut app, 16, &[], &[KeyCode::KeyD]);
+    wait(&mut app, 1000);
+    let fallen = moving(&mut app);
+    assert!(fallen.index().i > 28);
+    assert_eq!(state_of(&fallen), (4, 500, 500));
+}
+
+#[test]
+fn ロックダウンなしでは_落ちても回数と猶予は_0_のまま() {
+    let mut app = fast_gravity_app();
+    put(&mut app, mino(MinoKind::T, 10, 3, Direction::North));
+    frame(&mut app, 250, &[], &[]);
+    let fallen = moving(&mut app);
+    assert!(fallen.index().i > 10);
+    assert_eq!(state_of(&fallen), (0, 0, 0));
+    // 接地すれば、これまでどおりすぐに固定される。
+    let locks = (0..60)
+        .map(|_| {
+            frame(&mut app, 100, &[], &[]);
+            locked(&mut app).len()
+        })
+        .sum::<usize>();
+    assert!(locks >= 1);
 }

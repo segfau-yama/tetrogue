@@ -98,6 +98,8 @@ fn 置けるところがなければどの回転も元のミノを返す() {
             timer: Duration::from_millis(120),
             lock_time: Duration::from_millis(500),
             last_rotation: Some(Direction::West),
+            lowest: 30,
+            count_max: 3,
         },
     );
     let b = open_only(&start.cells());

@@ -47,6 +47,8 @@ fn lock_down_は出たミノに値を適用し_回転の記録は残す() {
             timer: Duration::ZERO,
             lock_time: Duration::ZERO,
             last_rotation: Some(Direction::East),
+            lowest: 19,
+            count_max: 0,
         },
     );
     assert_eq!(
@@ -56,6 +58,8 @@ fn lock_down_は出たミノに値を適用し_回転の記録は残す() {
             timer: Duration::from_millis(500),
             lock_time: Duration::from_millis(500),
             last_rotation: Some(Direction::East),
+            lowest: 19,
+            count_max: 3,
         }
     );
     // 位置・向き・種類は変えない。

@@ -170,6 +170,8 @@ fn どの回転も置けるところがなければ元のミノを返す() {
             timer: Duration::from_millis(120),
             lock_time: Duration::from_millis(500),
             last_rotation: Some(Direction::West),
+            lowest: 30,
+            count_max: 3,
         },
     );
     let b = open_only(&start.cells());
@@ -404,4 +406,49 @@ fn tst_の左右反転は北から西へ回して_5番目の候補で穴に入�
     assert_eq!(rotated.direction(), Direction::West);
     assert_eq!(rotated.index(), Index { i: 35, j: 5 });
     assert_eq!(cells(&rotated), vec![(35, 6), (36, 5), (36, 6), (37, 6)]);
+}
+
+#[test]
+fn 下へ蹴っても_最下行は更新されず_ロックダウンの回数と猶予は戻らない() {
+    // 北向きの T を時計回りに回すと、候補の4番目 (0, -2) で、2行下に蹴る(東向きの T が、その位置にだけ置ける)。
+    let target = Mino::new(
+        MinoKind::T,
+        Index { i: 32, j: 3 },
+        Direction::East,
+        MinoState::Move {
+            count: 0,
+            timer: Duration::ZERO,
+            lock_time: Duration::ZERO,
+            last_rotation: None,
+            lowest: 0,
+            count_max: 0,
+        },
+    );
+    let b = open_only(&target.cells());
+    let start = Mino::new(
+        MinoKind::T,
+        Index { i: 30, j: 3 },
+        Direction::North,
+        MinoState::Move {
+            count: 1,
+            timer: Duration::from_millis(120),
+            lock_time: Duration::from_millis(500),
+            last_rotation: None,
+            lowest: 30,
+            count_max: 4,
+        },
+    );
+    let kicked = cw(start, &b);
+    assert_eq!(kicked.index(), Index { i: 32, j: 3 });
+    assert_eq!(kicked.direction(), Direction::East);
+    assert!(matches!(
+        kicked.state(),
+        MinoState::Move {
+            count: 1,
+            timer,
+            lowest: 30,
+            count_max: 4,
+            ..
+        } if timer == Duration::from_millis(120)
+    ));
 }

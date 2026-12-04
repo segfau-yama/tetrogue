@@ -73,6 +73,8 @@ fn hold_があれば入れ替えて_出たミノは出現位置の北向き() {
             timer: Duration::ZERO,
             lock_time: Duration::ZERO,
             last_rotation: None,
+            lowest: MinoKind::S.spawn_index(&board).i,
+            count_max: 0,
         }
     );
 }

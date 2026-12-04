@@ -35,17 +35,22 @@ impl HoldService for Hold {
                     Direction::North,
                     MinoState::Hold { locked: true },
                 ),
-                MinoState::Hold { locked: false } => Mino::new(
-                    mino.kind(),
-                    mino.kind().spawn_index(board),
-                    Direction::North,
-                    MinoState::Move {
-                        count: 0,
-                        timer: Duration::ZERO,
-                        lock_time: Duration::ZERO,
-                        last_rotation: None,
-                    },
-                ),
+                MinoState::Hold { locked: false } => {
+                    let index = mino.kind().spawn_index(board);
+                    Mino::new(
+                        mino.kind(),
+                        index,
+                        Direction::North,
+                        MinoState::Move {
+                            count: 0,
+                            timer: Duration::ZERO,
+                            lock_time: Duration::ZERO,
+                            last_rotation: None,
+                            lowest: index.i,
+                            count_max: 0,
+                        },
+                    )
+                }
                 _ => mino,
             })
             .collect()

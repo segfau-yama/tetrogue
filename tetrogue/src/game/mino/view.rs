@@ -109,6 +109,8 @@ pub fn mino_system(board: Single<&Board>, mut minos: Query<MinoLook>, mut blocks
                 timer: Duration::ZERO,
                 lock_time: Duration::ZERO,
                 last_rotation: None,
+                lowest: 0,
+                count_max: 0,
             },
         );
         if !look.update(key, 0) {

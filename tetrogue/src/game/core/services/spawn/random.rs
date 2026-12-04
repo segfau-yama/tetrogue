@@ -52,19 +52,25 @@ impl SpawnService for RandomSpawn {
         minos
             .into_iter()
             .map(|mino| match mino.state() {
-                MinoState::Next { count: 0 } => Mino::new(
-                    mino.kind(),
-                    mino.kind().spawn_index(board),
-                    Direction::North,
-                    // 古典ルール: ロックダウンなし。ロックダウンを有効にするときは、`timer` を `lock_time` で始めること。
-                    // `count > 0` でも `timer` が 0 だと、最初の `tick_lock_down` で固定される。
-                    MinoState::Move {
-                        count: 0,
-                        timer: Duration::ZERO,
-                        lock_time: Duration::ZERO,
-                        last_rotation: None,
-                    },
-                ),
+                MinoState::Next { count: 0 } => {
+                    let index = mino.kind().spawn_index(board);
+                    Mino::new(
+                        mino.kind(),
+                        index,
+                        Direction::North,
+                        // 古典ルール: ロックダウンなし。ロックダウンを有効にするときは、`timer` を `lock_time` で始めること。
+                        // `count > 0` でも `timer` が 0 だと、最初の `tick_lock_down` で固定される。
+                        // 最下行(`lowest`)は出現した行。回数の出現時の値(`count_max`)は、`count` と同じ。
+                        MinoState::Move {
+                            count: 0,
+                            timer: Duration::ZERO,
+                            lock_time: Duration::ZERO,
+                            last_rotation: None,
+                            lowest: index.i,
+                            count_max: 0,
+                        },
+                    )
+                }
                 MinoState::Next { count } => Mino::new(
                     mino.kind(),
                     mino.index(),

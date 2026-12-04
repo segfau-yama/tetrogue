@@ -183,6 +183,8 @@ fn 出たミノにも_ロックダウンの値が効く() {
             timer: ms(500),
             lock_time: ms(500),
             last_rotation: None,
+            lowest: 19,
+            count_max: 4,
         }
     );
 }

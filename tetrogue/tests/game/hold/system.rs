@@ -111,6 +111,8 @@ fn ホールドから出たミノにも_ロックダウンの値が効く() {
             timer: Duration::from_millis(500),
             lock_time: Duration::from_millis(500),
             last_rotation: None,
+            lowest: 19,
+            count_max: 4,
         }
     );
 }
@@ -246,6 +248,8 @@ fn 初回のホールドでも入れ替えでも_出たミノは同じ扱いで_
                 timer: Duration::from_millis(500),
                 lock_time: Duration::from_millis(500),
                 last_rotation: None,
+                lowest: mino.index().i,
+                count_max: 4,
             }
         );
     };

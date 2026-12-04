@@ -93,6 +93,7 @@ impl LockDown {
     }
 
     /// 出現した操作中のミノ(move 状態)を、この値のロックダウンで作り直す(`count`・`lock_time`、`timer` は `time` で始める)。
+    /// 最下行(`lowest`)は出現した行にし、最下行を更新したときに戻す回数(`count_max`)は `count` にする。
     /// 回転の記録(`last_rotation`)は残す。move 状態以外は、そのまま返す。
     /// Next から出たミノも、Hold から出たミノも、この関数で値を適用する。
     pub fn apply(&self, mino: Mino) -> Mino {
@@ -106,6 +107,8 @@ impl LockDown {
                     timer: self.time,
                     lock_time: self.time,
                     last_rotation,
+                    lowest: mino.index().i,
+                    count_max: self.count,
                 },
             ),
             _ => mino,
