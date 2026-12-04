@@ -372,9 +372,9 @@ fn 敵の_hp_が_0_になると_レリック獲得画面を経て次の階の戦
     kill_enemy(&mut app, 100);
     frame(&mut app, 16, &[], &[]);
     // 階とスコアは、すぐに記録される。獲得画面への遷移は、次の更新で行われる。
-    assert_eq!(run_of(&app).floor(), 2);
-    assert_eq!(run_of(&app).defeated_enemies(), 1);
-    assert_eq!(run_of(&app).total_score(), 100);
+    assert_eq!(run_of(&mut app).floor(), 2);
+    assert_eq!(run_of(&mut app).defeated_enemies(), 1);
+    assert_eq!(run_of(&mut app).total_score(), 100);
     assert_eq!(state_of(&app), AppState::Battle);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
@@ -401,7 +401,7 @@ fn 取れるレリックがなければ_獲得画面を飛ばして_次の階の
     let before = player(&mut app);
     kill_enemy(&mut app, 100);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(run_of(&app).floor(), 2);
+    assert_eq!(run_of(&mut app).floor(), 2);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
     frame(&mut app, 16, &[], &[]);
@@ -459,9 +459,9 @@ fn 敗北するとラン終了に進み_原因とスコアが残る() {
     block_spawn(&mut app);
     set_score(&mut app, 70);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(run_of(&app).cause(), Some(DefeatCause::BlockOut));
-    assert_eq!(run_of(&app).total_score(), 70);
-    assert_eq!(run_of(&app).floor(), 1);
+    assert_eq!(run_of(&mut app).cause(), Some(DefeatCause::BlockOut));
+    assert_eq!(run_of(&mut app).total_score(), 70);
+    assert_eq!(run_of(&mut app).floor(), 1);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::RunEnd);
 }
@@ -485,7 +485,7 @@ fn ロックアウトの原因も残る() {
         }),
     );
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(run_of(&app).cause(), Some(DefeatCause::LockOut));
+    assert_eq!(run_of(&mut app).cause(), Some(DefeatCause::LockOut));
 }
 
 #[test]
@@ -494,8 +494,8 @@ fn 敵を倒したのと敗北が同時なら_敵を倒したほうを優先す�
     block_spawn(&mut app);
     kill_enemy(&mut app, 100);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(run_of(&app).floor(), 2);
-    assert_eq!(run_of(&app).cause(), None);
+    assert_eq!(run_of(&mut app).floor(), 2);
+    assert_eq!(run_of(&mut app).cause(), None);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
 }
@@ -505,10 +505,10 @@ fn 勝つたびに階とスコアの合計が積み上がる() {
     let mut app = battle_app(1);
     for expected in 2..=4 {
         win_and_skip(&mut app, 100);
-        assert_eq!(run_of(&app).floor(), expected);
+        assert_eq!(run_of(&mut app).floor(), expected);
     }
-    assert_eq!(run_of(&app).defeated_enemies(), 3);
-    assert_eq!(run_of(&app).total_score(), 300);
+    assert_eq!(run_of(&mut app).defeated_enemies(), 3);
+    assert_eq!(run_of(&mut app).total_score(), 300);
     assert_eq!(state_of(&app), AppState::Battle);
     go(&mut app, AppState::Battle);
 }
@@ -528,15 +528,15 @@ fn 勝利確定後に_battle_に留まって追加フレームを進めても二
     frame_held(&mut app, 16, &[], &[]);
     frame_held(&mut app, 16, &[], &[]);
     assert_eq!(app.world().resource::<WonCount>().0, 1);
-    assert_eq!(run_of(&app).floor(), 2);
-    assert_eq!(run_of(&app).defeated_enemies(), 1);
-    assert_eq!(run_of(&app).total_score(), 100);
+    assert_eq!(run_of(&mut app).floor(), 2);
+    assert_eq!(run_of(&mut app).defeated_enemies(), 1);
+    assert_eq!(run_of(&mut app).total_score(), 100);
     go(&mut app, AppState::Battle);
     kill_enemy(&mut app, 200);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(app.world().resource::<WonCount>().0, 2);
-    assert_eq!(run_of(&app).floor(), 3);
-    assert_eq!(run_of(&app).defeated_enemies(), 2);
+    assert_eq!(run_of(&mut app).floor(), 3);
+    assert_eq!(run_of(&mut app).defeated_enemies(), 2);
 }
 
 fn stats(floor: u32, boss: bool) -> EnemyStats {

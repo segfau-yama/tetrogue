@@ -1,15 +1,15 @@
 use crate::game::board::component::DefeatCause;
 use crate::game::save::component::Profile;
 use crate::game::shared::config::{RelicConfig, RelicKind};
-use bevy::prelude::Resource;
+use bevy::prelude::{Component, Resource};
 use std::collections::BTreeMap;
 
 /// ボスが出る階の間隔。この倍数の階がボス。
 pub const BOSS_EVERY: u32 = 10;
 
-/// 1回のラン。階、倒した敵の数、合計スコア、終わった原因を持つ。
+/// 1回のラン(プレイヤーの Entity が持つ)。階、倒した敵の数、合計スコア、終わった原因を持つ。
 /// 階が進む・ランが終わるときは、`won`・`lost` で新しい値を作る。
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Run {
     /// いまの階(1から始まる)。
     floor: u32,

@@ -1,18 +1,12 @@
-use crate::game::board::component::{BoardSize, DefeatCause, Defeated, MinoColors, Player};
+use crate::game::board::component::{BoardSize, DefeatCause, Defeated, MinoColors};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use crate::game::core::services::game_over::GameOver;
+use crate::game::shared::component::Player;
 use crate::game::shared::config::BoardConfig;
-use crate::game::shared::schedule::InRun;
 use bevy::prelude::*;
 use tetris_core::services::game_over::GameOverService;
-
-/// プレイヤーの Entity を作る(`OnEnter(Battle)`)。ランの最初の戦闘でだけ作り、あとの戦闘では、あるものを使う。
-/// ランが終わる(`InRun` を出る)と消える。ルールの値は、`Player` の追加を見て、各関心事が付ける(`rule_setup_system`)。
-pub fn player_spawn_system(mut commands: Commands) {
-    commands.spawn((Player, DespawnOnExit(InRun)));
-}
 
 /// プレイヤーに、盤面の大きさ、色(`MinoColors`)、点数表(`ScoreTable`)の既定値を付ける。`Player` が追加されたときに動く。値は `board.toml`。
 pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: Res<BoardConfig>) {

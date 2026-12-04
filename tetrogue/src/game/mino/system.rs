@@ -1,4 +1,4 @@
-use crate::game::board::component::{DefeatCause, Defeated, Player};
+use crate::game::board::component::{DefeatCause, Defeated};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
@@ -12,6 +12,7 @@ use crate::game::mino::component::{
     GhostVisible, Gravity, GravityInterval, LockDown, RotationRule, Shift, ShiftKeys, ShiftMove,
     Side, SoftDrop,
 };
+use crate::game::shared::component::Player;
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
 use bevy::input::ButtonInput;

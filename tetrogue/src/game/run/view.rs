@@ -2,6 +2,7 @@
 use crate::game::board::component::DefeatCause;
 use crate::game::run::component::{Relics, Run};
 use crate::game::save::component::Profile;
+use crate::game::shared::component::Player;
 use crate::game::shared::config::RelicKind;
 use crate::game::shared::layout::{DESIGN, text_font, ui_node};
 use crate::game::shared::schedule::AppState;
@@ -59,7 +60,7 @@ fn relics_text(relics: &Relics) -> String {
 /// 帯の下に、持っているレリックの略号の行(`relic_label`)を出す(持っていなければ作らない)。
 pub fn banner_setup_system(
     mut commands: Commands,
-    run: Res<Run>,
+    run: Single<&Run, With<Player>>,
     profile: Res<Profile>,
     relics: Res<Relics>,
 ) {
@@ -121,7 +122,7 @@ pub fn banner_setup_system(
 }
 
 /// ラン終了画面(UI)。敗因、到達した階、倒した敵の数、合計スコア、このランで得たゴールド、タイトルへ戻る案内。
-pub fn run_end_setup_system(mut commands: Commands, run: Res<Run>) {
+pub fn run_end_setup_system(mut commands: Commands, run: Single<&Run, With<Player>>) {
     let cause = run.cause().map_or("-", cause_label);
     commands
         .spawn((

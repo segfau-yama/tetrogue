@@ -385,7 +385,7 @@ fn 獲得画面をまたいでも_プレイヤーの_entity_は同じ() {
     let before = player(&mut app);
     win(&mut app, 100);
     assert_eq!(
-        count::<tetrogue::game::board::component::Player>(&mut app),
+        count::<tetrogue::game::shared::component::Player>(&mut app),
         1
     );
     assert_eq!(player(&mut app), before);
@@ -419,7 +419,7 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
         app.world().resource::<NextState<AppState>>(),
         NextState::Pending(AppState::Reward)
     ));
-    assert_eq!(run_of(&app).floor(), 2);
+    assert_eq!(run_of(&mut app).floor(), 2);
     assert_eq!(enemy_of(&mut app).floor(), 1);
     // 遷移の更新(2回目): 獲得画面に入るが、候補がないので、画面の Entity は作らずに、戦闘へ進む予約をする。
     frame(&mut app, 16, &[], &[]);
@@ -430,7 +430,7 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
     // 遷移の更新(3回目): 次の階の戦闘が始まる。
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
-    assert_eq!(run_of(&app).floor(), 2);
+    assert_eq!(run_of(&mut app).floor(), 2);
     assert_eq!(enemy_of(&mut app).floor(), 2);
     assert_eq!(count::<Offer>(&mut app), 0);
 }
@@ -492,15 +492,10 @@ fn 取らずに進み続けても_次の階の戦闘は毎回始まる() {
         win_and_skip(&mut app, 100);
         assert_eq!(state_of(&app), AppState::Battle);
         assert_eq!(
-            count::<tetrogue::game::board::component::Player>(&mut app),
+            count::<tetrogue::game::shared::component::Player>(&mut app),
             1
         );
-        assert_eq!(
-            app.world()
-                .resource::<tetrogue::game::run::component::Run>()
-                .floor(),
-            floor
-        );
+        assert_eq!(run_of(&mut app).floor(), floor);
     }
 }
 

@@ -1,9 +1,10 @@
-use crate::game::board::component::{MinoColors, Player};
+use crate::game::board::component::MinoColors;
 use crate::game::hold::component::HoldEnabled;
 use crate::game::mino::component::{GhostVisible, LockDown, RotationRule};
 use crate::game::next::component::{NextVisible, SpawnRule};
 use crate::game::relic::component::{Decision, Offer, RewardMenu};
 use crate::game::run::component::Relics;
+use crate::game::shared::component::Player;
 use crate::game::shared::config::{ControlConfig, RelicConfig, RelicKind};
 use crate::game::shared::schedule::AppState;
 use bevy::input::ButtonInput;

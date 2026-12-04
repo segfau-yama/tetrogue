@@ -94,7 +94,7 @@ mod states {
     use std::time::Duration;
     use tetrogue::game::battle::component::OffsetRate;
     use tetrogue::game::battle::component::{AttackQueue, DueFill, PendingFill};
-    use tetrogue::game::board::component::{BoardSize, DefeatCause, Defeated, Player};
+    use tetrogue::game::board::component::{BoardSize, DefeatCause, Defeated};
     use tetrogue::game::board::component::{Cell, DefeatedCover};
     use tetrogue::game::core::models::board::Board;
     use tetrogue::game::core::models::mino::Mino;
@@ -106,6 +106,7 @@ mod states {
     use tetrogue::game::next::component::NextPanel;
     use tetrogue::game::next::component::NextVisible;
     use tetrogue::game::run::component::Relics;
+    use tetrogue::game::shared::component::Player;
     use tetrogue::game::shared::config::RelicKind;
     use tetrogue::game::shared::message::{Attacked, LockResult, Locked};
     use tetrogue::game::shared::schedule::AppState;
@@ -171,7 +172,7 @@ mod states {
             assert_eq!(texts(&mut app).len(), texts_first);
             assert_eq!(camera(&mut app), 1);
         }
-        assert_eq!(run_of(&app).floor(), 4);
+        assert_eq!(run_of(&mut app).floor(), 4);
     }
 
     #[test]
@@ -199,7 +200,7 @@ mod states {
         assert_eq!(state_of(&app), AppState::Battle);
         // 1階の敵を倒して、レリックを取らずに2階へ。
         win_and_skip(&mut app, 100);
-        assert_eq!(run_of(&app).floor(), 2);
+        assert_eq!(run_of(&mut app).floor(), 2);
         // 2階で敗北する。
         block_spawn(&mut app);
         frame(&mut app, 16, &[], &[]);
@@ -221,8 +222,8 @@ mod states {
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
-        assert_eq!(run_of(&app).floor(), 1);
-        assert_eq!(run_of(&app).total_score(), 0);
+        assert_eq!(run_of(&mut app).floor(), 1);
+        assert_eq!(run_of(&mut app).total_score(), 0);
         assert_eq!(battle_entities(&mut app)[0], 1);
     }
 
@@ -247,7 +248,7 @@ mod states {
 
     #[test]
     fn run_のセットの_system_は_ランの最初の戦闘にだけ動き_プレイヤーの作成のあとに動く() {
-        use tetrogue::game::board::system::player_spawn_system;
+        use tetrogue::game::run::system::player_spawn_system;
         use tetrogue::game::shared::schedule::EnterSet;
         let mut app = title_app();
         app.init_resource::<RunStarts>().add_systems(
@@ -306,7 +307,7 @@ mod states {
         let first = player(&mut app);
         win(&mut app);
         win(&mut app);
-        assert_eq!(run_of(&app).floor(), 3);
+        assert_eq!(run_of(&mut app).floor(), 3);
         assert_eq!(player(&mut app), first);
         assert_eq!(count::<Player>(&mut app), 1);
         let world = app.world_mut();
@@ -495,7 +496,7 @@ mod states {
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
-        assert_eq!(run_of(&app).floor(), 2);
+        assert_eq!(run_of(&mut app).floor(), 2);
         assert!(!is_defeated(&mut app));
         crate::fixtures::moving(&mut app);
         // そのあとも、敗北にならない。

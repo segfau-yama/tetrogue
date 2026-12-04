@@ -1,9 +1,10 @@
-use crate::game::board::component::{Defeated, Player};
+use crate::game::board::component::Defeated;
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::services::hold::HoldSwap;
 use crate::game::hold::component::HoldEnabled;
 use crate::game::mino::component::{LockDown, Shift};
+use crate::game::shared::component::Player;
 use crate::game::shared::config::{ControlConfig, HandlingConfig};
 use crate::game::shared::message::Locked;
 use bevy::input::ButtonInput;

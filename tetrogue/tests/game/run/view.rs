@@ -1,4 +1,4 @@
-use crate::fixtures::{battle_app, go, texts, title_app};
+use crate::fixtures::{battle_app, go, set_run, texts};
 use tetrogue::game::board::component::DefeatCause;
 use tetrogue::game::run::component::Run;
 use tetrogue::game::shared::schedule::AppState;
@@ -29,7 +29,8 @@ fn ボスの階の帯はボスの階と出る() {
 #[test]
 fn 次の階では_帯が作り直される() {
     let mut app = battle_app(9);
-    app.insert_resource(
+    set_run(
+        &mut app,
         Run::default()
             .won(0, 0)
             .won(0, 0)
@@ -48,8 +49,8 @@ fn 次の階では_帯が作り直される() {
 }
 
 fn run_end_texts(run: Run) -> Vec<String> {
-    let mut app = title_app();
-    app.insert_resource(run);
+    let mut app = battle_app(1);
+    set_run(&mut app, run);
     go(&mut app, AppState::RunEnd);
     texts(&mut app)
 }
@@ -91,8 +92,9 @@ fn 戦闘の帯に累計のゴールドが出る() {
 
 #[test]
 fn ラン終了画面に残るゴールドが出る() {
-    let mut app = crate::fixtures::title_app();
-    app.insert_resource(
+    let mut app = crate::fixtures::battle_app(1);
+    crate::fixtures::set_run(
+        &mut app,
         Run::default()
             .won(0, 10)
             .won(0, 12)

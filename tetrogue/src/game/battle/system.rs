@@ -1,9 +1,10 @@
 use crate::game::battle::component::{AttackQueue, BattleJudged, CountedScore, OffsetRate};
-use crate::game::board::component::{DefeatCause, Defeated, Player};
+use crate::game::board::component::{DefeatCause, Defeated};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::enemy::component::{Bounty, Enemy, Health};
 use crate::game::run::component::Run;
+use crate::game::shared::component::Player;
 use crate::game::shared::config::BattleConfig;
 use crate::game::shared::message::{Attacked, BattleWon, Locked, RunEnded};
 use crate::game::shared::schedule::AppState;
@@ -112,16 +113,20 @@ pub fn rise_system(
 /// 両方が同時に起きたときは、敵を倒したほうを優先する。どちらも、そのときのスコアを `Run` の合計に足し、保存のための通知(`BattleWon`・`RunEnded`)を出す。
 pub fn judge_system(
     mut commands: Commands,
-    mut run: ResMut<Run>,
     mut next: ResMut<NextState<AppState>>,
-    player: Single<(Entity, &ScoreBoard, Option<&Defeated>), Without<BattleJudged>>,
+    player: Single<(Entity, &ScoreBoard, Has<BattleJudged>), With<Player>>,
+    defeated: Option<Single<&Defeated, With<Player>>>,
+    mut run: Single<&mut Run, With<Player>>,
     enemy: Single<(&Health, &Bounty), With<Enemy>>,
 ) {
-    let (entity, score_board, defeated) = *player;
+    let (entity, score_board, judged) = *player;
+    if judged {
+        return;
+    }
     let (health, reward) = *enemy;
     if health.is_dead() {
         commands.entity(entity).insert(BattleJudged);
-        *run = run.won(score_board.score(), reward.gold());
+        **run = run.won(score_board.score(), reward.gold());
         commands.trigger(BattleWon {
             gold: reward.gold(),
             reached_floor: run.floor(),
@@ -129,7 +134,7 @@ pub fn judge_system(
         next.set(AppState::Reward);
     } else if let Some(defeated) = defeated {
         commands.entity(entity).insert(BattleJudged);
-        *run = run.lost(score_board.score(), defeated.cause());
+        **run = run.lost(score_board.score(), defeated.cause());
         commands.trigger(RunEnded { floor: run.floor() });
         next.set(AppState::RunEnd);
     }

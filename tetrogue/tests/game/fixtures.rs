@@ -19,6 +19,7 @@ use tetrogue::game::relic::component::Offer;
 use tetrogue::game::run::component::{Relics, Run};
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
+use tetrogue::game::shared::component::Player;
 use tetrogue::game::shared::config::{RelicConfig, RelicKind};
 use tetrogue::game::shared::message::Locked;
 use tetrogue::game::shared::schedule::AppState;
@@ -187,8 +188,14 @@ pub fn app() -> App {
 /// `floor` 階の戦闘中のアプリ(それまでの階は、スコア 0 で勝ったことにする)。
 pub fn battle_app(floor: u32) -> App {
     let mut app = title_app();
-    app.insert_resource((1..floor).fold(Run::default(), |run, _| run.won(0, 0)));
     go(&mut app, AppState::Battle);
+    if floor > 1 {
+        set_run(
+            &mut app,
+            (1..floor).fold(Run::default(), |run, _| run.won(0, 0)),
+        );
+        go(&mut app, AppState::Battle);
+    }
     app
 }
 
@@ -480,8 +487,21 @@ pub fn enemy_of(app: &mut App) -> Enemy {
     *world.query::<&Enemy>().single(world).unwrap()
 }
 
-pub fn run_of(app: &App) -> Run {
-    *app.world().resource::<Run>()
+pub fn run_of(app: &mut App) -> Run {
+    let world = app.world_mut();
+    *world
+        .query_filtered::<&Run, With<Player>>()
+        .single(world)
+        .unwrap()
+}
+
+/// プレイヤーの `Run` を `run` に入れ替える(戦闘はそのまま。階の敵などを作り直すなら、そのあと `go(Battle)`)。
+pub fn set_run(app: &mut App, run: Run) {
+    let world = app.world_mut();
+    *world
+        .query_filtered::<&mut Run, With<Player>>()
+        .single_mut(world)
+        .unwrap() = run;
 }
 
 /// 画面のすべての文字(UI の `Text`)。

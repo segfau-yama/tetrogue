@@ -1,4 +1,4 @@
-use super::board::component::Player;
+use super::shared::component::Player;
 use super::shared::config::{
     BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig, RelicConfig,
 };

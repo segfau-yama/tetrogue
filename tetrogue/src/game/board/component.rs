@@ -3,12 +3,6 @@ use crate::game::core::models::mino::{Index, MinoKind};
 use bevy::prelude::*;
 use num_complex::Complex;
 
-/// プレイヤーの Entity の印。ランの間ずっと残り、戦闘をまたいで同じ Entity を使う。
-/// 追加されたとき(`On<Add<Player>>`)、各関心事が、自分のルールの Component(`BoardSize`、`MinoColors`、`GravityInterval`、`LockDown`、`NextVisible`、`OffsetRate` など)の既定値を付ける。
-/// 盤面(`Board`)、得点板(`ScoreBoard`)、キューなどの戦闘ごとの値は、戦闘の開始時に、この Entity へ入れ直す。
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Player;
-
 /// 盤面の大きさ(ルールの値)。戦闘の開始時に、この値から `Board` を作る。カードやレリックで変える(次の戦闘から反映される)。
 /// 初期値は `board.toml`。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]

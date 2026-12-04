@@ -34,7 +34,7 @@ fn 勝つとゴールドと到達した階が保存データに入り_ランに�
     // 1階の敵は 10 ゴールド。
     assert_eq!(profile(&app).gold(), 10);
     assert_eq!(profile(&app).best_floor(), 2);
-    assert_eq!(run_of(&app).gold_earned(), 10);
+    assert_eq!(run_of(&mut app).gold_earned(), 10);
 }
 
 #[test]
@@ -42,7 +42,7 @@ fn ボスの階は倍率でゴールドが増える() {
     let mut app = battle_app(10);
     win(&mut app);
     assert_eq!(profile(&app).gold(), 84);
-    assert_eq!(run_of(&app).gold_earned(), 84);
+    assert_eq!(run_of(&mut app).gold_earned(), 84);
 }
 
 #[test]
@@ -80,10 +80,10 @@ fn 二回目のランでも_ゴールドは累積し_ランの獲得は数え直
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
-    assert_eq!(run_of(&app).gold_earned(), 0);
+    assert_eq!(run_of(&mut app).gold_earned(), 0);
     win(&mut app);
     assert_eq!(profile(&app).gold(), 20);
-    assert_eq!(run_of(&app).gold_earned(), 10);
+    assert_eq!(run_of(&mut app).gold_earned(), 10);
 }
 
 #[test]

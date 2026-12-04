@@ -1,8 +1,9 @@
-use crate::fixtures::{battle_app, frame, run_of, state_of, tap, title_app};
+use crate::fixtures::{battle_app, count, frame, go, run_of, set_run, state_of, tap, title_app};
 use bevy::app::AppExit;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetrogue::game::run::component::Run;
+use tetrogue::game::shared::component::Player;
 use tetrogue::game::shared::schedule::AppState;
 use tetrogue::game::title::component::{Choice, Menu};
 
@@ -44,11 +45,15 @@ fn 上下のキーで項目を選ぶ() {
 #[test]
 fn ラン開始を決定すると_新しいランで戦闘が始まる() {
     let mut app = title_app();
-    app.insert_resource(Run::default().won(900, 0).won(1, 0));
+    // 前のランの `Run` が残っていても、新しいランは `Run::default()` から始まる。
+    go(&mut app, AppState::Battle);
+    set_run(&mut app, Run::default().won(900, 0).won(1, 0));
+    go(&mut app, AppState::Title);
+    assert_eq!(count::<Player>(&mut app), 0);
     frame(&mut app, 16, &[KeyCode::Enter], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
-    assert_eq!(run_of(&app), Run::default());
+    assert_eq!(run_of(&mut app), Run::default());
 }
 
 #[test]

@@ -1,10 +1,11 @@
-use crate::game::board::component::{Defeated, Player};
+use crate::game::board::component::Defeated;
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::services::spawn::random::RandomSpawn;
 use crate::game::core::services::spawn::seven_bag::SevenBagSpawn;
 use crate::game::mino::component::LockDown;
 use crate::game::next::component::{NextVisible, SpawnRule};
+use crate::game::shared::component::Player;
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use tetris_core::services::spawn::SpawnService;

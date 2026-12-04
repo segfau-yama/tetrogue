@@ -1,4 +1,3 @@
-use crate::game::run::component::Run;
 use crate::game::shared::config::ControlConfig;
 use crate::game::shared::schedule::AppState;
 use crate::game::title::component::{Choice, Menu};
@@ -19,9 +18,8 @@ pub fn quit_system(
 }
 
 /// 上下のキーで項目を選び、決定キーで実行する。上のキーが先に効く。
-/// 「ラン開始」は、新しい `Run` を入れて戦闘へ進む。「終了」はアプリを終了する。
+/// 「ラン開始」は、戦闘へ進む(ランの最初の戦闘で、`run` がプレイヤーと新しい `Run` を作る)。「終了」はアプリを終了する。
 pub fn menu_system(
-    mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
     mut menu: Single<&mut Menu>,
@@ -39,7 +37,6 @@ pub fn menu_system(
     if pressed(&control.menu_confirm) {
         match menu.selected() {
             Choice::Start => {
-                commands.insert_resource(Run::default());
                 next.set(AppState::Battle);
             }
             Choice::Quit => {
