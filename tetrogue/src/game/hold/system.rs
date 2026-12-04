@@ -6,7 +6,6 @@ use crate::game::hold::component::HoldEnabled;
 use crate::game::mino::component::{LockDown, Shift};
 use crate::game::shared::config::{ControlConfig, HandlingConfig};
 use crate::game::shared::message::Locked;
-use crate::game::shared::schedule::HoldConsumed;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -15,15 +14,15 @@ use tetris_core::services::hold::HoldService;
 /// ホールドのキーが押されたとき、`HoldEnabled` が真なら、`Hold::hold` で操作中のミノをホールドする(ホールド中のミノがあれば入れ替える)。
 /// 入れ替えて出たミノのロックダウンは、プレイヤーの `LockDown` の値で始める。ホールドしたら、自動移動を止める(DCD)。
 /// ホールドできなければ(ルールがない、ロック中、操作中のミノがない)、何もしない。
+/// `Set::Lock` の中で `lock_system` のあとに動くので、ハードドロップと同時に押されたら、ミノは固定で消えていて、ホールドは起きない(ハードドロップ優先)。
+/// 入れ替えたミノは、操作と重力のあとに出るので、そのフレームでは動かない。出現位置に置けないとき(ブロックアウト)は、`Set::FallCheck` が敗北にする。
 pub fn hold_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
     handling: Res<HandlingConfig>,
-    mut consumed: ResMut<HoldConsumed>,
     player: Single<(&Board, &HoldEnabled, &LockDown, &mut Shift), Without<Defeated>>,
     mut minos: Query<&mut Mino>,
 ) {
-    consumed.set(false);
     if !keys.any_just_pressed(control.hold.iter().copied()) {
         return;
     }
@@ -36,7 +35,6 @@ pub fn hold_system(
     if after == before {
         return;
     }
-    consumed.set(true);
     for ((mut mino, old), new) in minos.iter_mut().zip(before).zip(after) {
         let held = match (old.state(), new.state()) {
             (MinoState::Hold { .. }, MinoState::Move { .. }) => lock_down.apply(new),

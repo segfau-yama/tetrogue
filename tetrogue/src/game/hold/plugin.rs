@@ -1,10 +1,11 @@
 use super::system::{hold_system, rule_setup_system, unlock_system};
 use super::view::{hold_mino_system, hold_setup_system};
+use crate::game::mino::system::lock_system;
 use crate::game::mino::view::mino_spawn_system;
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
 
-/// プレイヤーへの `HoldEnabled` の追加(`Player` の追加を見る)と、ホールドの操作(`Set::Hold`)、固定のあとのロック解除(`Set::Next`)。
+/// プレイヤーへの `HoldEnabled` の追加(`Player` の追加を見る)と、ホールドの操作(`Set::Lock` の中で `lock_system` のあと)、固定のあとのロック解除(`Set::Next`)。
 /// HOLD の枠の作成(`OnEnter(Battle)` の `EnterSet::View`。`HoldEnabled` が真のときだけ)と、ホールド中のミノの描画(`Set::Render`)も登録する。
 pub struct Plugin;
 
@@ -18,7 +19,7 @@ impl bevy::prelude::Plugin for Plugin {
             .add_systems(
                 Update,
                 (
-                    hold_system.in_set(Set::Hold),
+                    hold_system.after(lock_system).in_set(Set::Lock),
                     unlock_system.in_set(Set::Next),
                     hold_mino_system
                         .after(mino_spawn_system)

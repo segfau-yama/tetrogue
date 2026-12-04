@@ -1,6 +1,6 @@
 //! 画面の State(`AppState`)と、system の実行順(Update の `Set`、`OnEnter(Battle)` の `EnterSet`)。
 //! State と実行順は、どの関心事の system も参照するため、`shared/` に置く。
-use bevy::prelude::{Resource, States, SystemSet};
+use bevy::prelude::{States, SystemSet};
 use bevy::state::state::ComputedStates;
 
 /// 画面の State。タイトル → 戦闘 → (勝てば次の階の戦闘 / 負ければラン終了) → タイトル。
@@ -41,11 +41,10 @@ impl ComputedStates for InRun {
 pub enum Set {
     /// 出たミノが置けるかを確かめ、置けないミノを動かさないようにする。
     SpawnCheck,
-    Hold,
-    HoldCheck,
     Operate,
     OperateCheck,
     Fall,
+    /// 固定からライン消去、そのあとのホールド(`hold_system` は `lock_system` の後ろ)。ハードドロップと同時に押されたホールドは、固定でミノがなくなるので効かない。
     Lock,
     /// 敵の攻撃、キューへの追加、ダメージ、相殺、せり上がり。
     Battle,
@@ -54,22 +53,6 @@ pub enum Set {
     /// 敵の HP と敗北から、勝敗を決めて State を進める。
     Judge,
     Render,
-}
-
-/// このフレームでホールドが成立したか。成立したフレームでは `Set::Operate` を止めて、入れ替わったミノが同じフレームで動かないようにする。
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct HoldConsumed {
-    consumed: bool,
-}
-
-impl HoldConsumed {
-    pub fn set(&mut self, consumed: bool) {
-        self.consumed = consumed;
-    }
-
-    pub fn is_consumed(&self) -> bool {
-        self.consumed
-    }
 }
 
 /// `OnEnter(Battle)` の実行順。親の State(`Battle`)の `OnEnter` は、計算された State(`InRun`)の `OnEnter` より先に動くので、

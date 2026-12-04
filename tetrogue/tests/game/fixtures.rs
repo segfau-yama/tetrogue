@@ -207,7 +207,8 @@ pub fn frame(app: &mut App, ms: u64, pressed: &[KeyCode], released: &[KeyCode]) 
     app.update();
 }
 
-/// `frame` と同じだが、そのあと、予約された State の遷移を取り消す。勝ちの直後には使わない(`judge_system` がもう一度勝ちと判定して、`BattleWon` が二重に出る)。敗北のあとの盤面や操作を、ラン終了に進まないまま確かめるために使う。
+/// `frame` と同じだが、そのあと、予約された State の遷移を取り消す。敗北のあとの盤面や操作を、ラン終了に進まないまま確かめるために使う。
+/// 勝敗は `BattleJudged` で1戦闘に1回だけ決まるので、取り消したあとに更新を続けても、`BattleWon`・`RunEnded` は二重に出ない。
 pub fn frame_held(app: &mut App, ms: u64, pressed: &[KeyCode], released: &[KeyCode]) {
     frame(app, ms, pressed, released);
     *app.world_mut().resource_mut::<NextState<AppState>>() = NextState::Unchanged;
