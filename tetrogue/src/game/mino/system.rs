@@ -5,6 +5,7 @@ use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::collision::Collision;
 use crate::game::core::services::game_over::GameOver;
 use crate::game::core::services::logic::mino::MinoService;
+use crate::game::core::services::logic::score_board::ScoreBoardService;
 use crate::game::core::services::placement::Placement;
 use crate::game::core::services::spin::Spin;
 use crate::game::mino::component::{
@@ -221,7 +222,7 @@ pub fn gravity_system(
         0
     };
     let scored = (0..cells).fold(**score_board, |score_board, _| {
-        ScoreBoard::add_soft_drop(score_board)
+        ScoreBoardService::add_soft_drop(score_board)
     });
     score_board.set_if_neq(scored);
     mino.set_if_neq(ticked);

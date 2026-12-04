@@ -4,6 +4,7 @@ use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::collision::Collision;
 use crate::game::core::services::logic::board::BoardService;
 use crate::game::core::services::logic::mino::MinoService;
+use crate::game::core::services::logic::score_board::ScoreBoardService;
 use num_complex::Complex;
 use tetris_core::logic::board::BoardLogic;
 use tetris_core::logic::mino::MinoLogic;
@@ -33,7 +34,7 @@ impl PlacementService for Placement {
         let cells = (landed.index().i - mino.index().i).max(0) as u32;
         (
             MinoService::lock_down(landed),
-            <ScoreBoard as ScoreBoardLogic>::add_hard_drop(score_board, cells),
+            ScoreBoardService::add_hard_drop(score_board, cells),
         )
     }
 
@@ -81,9 +82,6 @@ impl PlacementService for Placement {
             BoardService::check_perfect_clear(&cleared),
         )
         .with_table(score_board.table());
-        (
-            cleared,
-            <ScoreBoard as ScoreBoardLogic>::add_clear(recorded),
-        )
+        (cleared, ScoreBoardService::add_clear(recorded))
     }
 }
