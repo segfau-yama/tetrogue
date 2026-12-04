@@ -3,7 +3,9 @@ use crate::game::board::component::DefeatCause;
 use crate::game::run::component::{Banner, Life, LifeText, Run};
 use crate::game::save::component::Profile;
 use crate::game::shared::component::Player;
-use crate::game::shared::layout::{BANNER_HEIGHT, DESIGN, Z_PANEL, Z_TEXT, text_font};
+use crate::game::shared::layout::{
+    BANNER_HEIGHT, DESIGN, FRAME_COLOR, REWARD_HEADER, Z_PANEL, Z_TEXT, text_font, ui_node,
+};
 use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::Screen;
 use bevy::prelude::*;
@@ -18,6 +20,8 @@ pub const BOSS_COLOR: Color = Color::srgb(1.0, 0.45, 0.4);
 /// ラン終了画面の文字の大きさ。
 pub const TITLE_FONT: f32 = 72.0;
 pub const LINE_FONT: f32 = 40.0;
+/// 獲得画面の見出しの文字の大きさ。
+pub const HEADER_FONT: f32 = 30.0;
 
 /// 帯の LIFE の文字。
 pub fn life_label(life: Life) -> String {
@@ -114,4 +118,35 @@ pub fn run_end_setup_system(mut commands: Commands, run: Single<&Run, With<Playe
                 screen.spawn((Text::new(line), text_font(LINE_FONT)));
             }
         });
+}
+
+/// 獲得画面の見出し(UI)。`OnEnter(Reward)` で作る。左に「FLOOR n クリア」(`Run` の階は、もう次の階なので 1 引く)、右に「+n GOLD (計 G)」(今回得たゴールドと、`Profile` の累計)。
+pub fn reward_header_setup_system(
+    mut commands: Commands,
+    run: Single<&Run, With<Player>>,
+    profile: Res<Profile>,
+) {
+    let (center, size) = REWARD_HEADER;
+    commands.spawn((
+        Node {
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(Val::Px(24.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..ui_node(center, size)
+        },
+        BorderColor::all(FRAME_COLOR),
+        DespawnOnExit(AppState::Reward),
+        children![
+            (
+                Text::new(format!("FLOOR {} クリア", run.floor().saturating_sub(1))),
+                text_font(HEADER_FONT),
+            ),
+            (
+                Text::new(format!("+{} GOLD (計 {})", run.last_gold(), profile.gold())),
+                text_font(HEADER_FONT),
+            ),
+        ],
+    ));
 }

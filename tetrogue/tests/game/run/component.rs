@@ -26,6 +26,9 @@ fn 勝つとゴールドが数えられ_負けても残る() {
         .won(0, 12)
         .lost(0, DefeatCause::TopOut);
     assert_eq!(run.gold_earned(), 22);
+    // 直前の勝ちのゴールドは、負けても残る。
+    assert_eq!(run.last_gold(), 12);
+    assert_eq!(Run::default().last_gold(), 0);
     assert_eq!(Run::default().gold_earned(), 0);
     assert_eq!(
         Run::default().won(0, u64::MAX).won(0, 1).gold_earned(),

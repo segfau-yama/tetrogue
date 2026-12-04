@@ -58,6 +58,11 @@ pub const PANEL_COLOR: Color = Color::srgb(0.04, 0.04, 0.06);
 pub const FRAME_THICKNESS: f32 = 4.0;
 pub const FRAME_COLOR: Color = Color::srgba(0.75, 0.82, 1.0, 0.9);
 
+/// 獲得画面の3つの区画(上から、見出し、取ったレリックの行、カード)の(中心、大きさ)。区画はそれぞれ、絶対位置で置く(`ui_node`)。
+pub const REWARD_HEADER: (Vec2, Vec2) = (Vec2::new(0.0, 470.0), Vec2::new(1800.0, 60.0));
+pub const REWARD_RELIC: (Vec2, Vec2) = (Vec2::new(0.0, 370.0), Vec2::new(1800.0, 110.0));
+pub const REWARD_CARD: (Vec2, Vec2) = (Vec2::new(0.0, -100.0), Vec2::new(1800.0, 760.0));
+
 /// 盤面(見える行だけ)の大きさ。
 pub fn board_size(size: &BoardSize) -> Vec2 {
     Vec2::new(size.width() as f32, size.visible_rows() as f32) * CELL

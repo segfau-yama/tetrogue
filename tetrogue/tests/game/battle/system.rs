@@ -422,7 +422,7 @@ fn 敵の_hp_が_0_になると_レリック獲得画面を経て次の階の戦
 
 #[test]
 fn 取れるレリックがなければ_獲得画面を作らずに_次の階の戦闘に進む() {
-    // 取れるものがすべて上限(判定の更新から数えて、獲得画面のレリックの段とカードの段を経由して、4回目の更新で戦闘に入る)。
+    // 取れるものがすべて上限(判定の更新から数えて、獲得画面を経由して、スキップを決めた次の更新で戦闘に入る)。
     let mut app = battle_app_with_relics(&[
         ("srs", 1),
         ("lock_down", 6),
@@ -432,7 +432,7 @@ fn 取れるレリックがなければ_獲得画面を作らずに_次の階の
         ("ghost", 1),
         ("color", 1),
     ]);
-    // カードもないので、カードの段もすぐ戦闘へ進む。
+    // カードもないので、獲得画面にはスキップだけが並ぶ。
     crate::fixtures::set_cards(&mut app, &[]);
     let before = player(&mut app);
     kill_enemy(&mut app, 100);
@@ -440,7 +440,7 @@ fn 取れるレリックがなければ_獲得画面を作らずに_次の階の
     assert_eq!(run_of(&mut app).floor(), 2);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
-    frame(&mut app, 16, &[], &[]);
+    crate::fixtures::tap(&mut app, bevy::input::keyboard::KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(enemy_of(&mut app).floor(), 2);

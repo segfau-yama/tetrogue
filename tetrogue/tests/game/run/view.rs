@@ -121,3 +121,22 @@ fn 帯にライフが出て_ミスのたびに書き換わり_次の階でも戻
     assert!(has(&shown, "FLOOR 2"));
     assert!(has(&shown, "LIFE 2"));
 }
+
+#[test]
+fn 獲得画面の見出しに_クリアした階と_得たゴールドと累計が出る() {
+    use crate::fixtures::{run_of, win};
+    let mut app = battle_app(1);
+    win(&mut app, 100);
+    let shown = texts(&mut app);
+    let gold = run_of(&mut app).last_gold();
+    assert!(gold > 0);
+    let total = app
+        .world()
+        .resource::<tetrogue::game::save::component::Profile>()
+        .gold();
+    assert!(has(&shown, "FLOOR 1 クリア"), "{shown:?}");
+    assert!(
+        has(&shown, &format!("+{gold} GOLD (計 {total})")),
+        "{shown:?}"
+    );
+}

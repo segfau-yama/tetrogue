@@ -1,9 +1,9 @@
 use crate::fixtures::{
     LIMITS, TempDir, all_but, battle_app, battle_app_with, battle_app_with_relics, count,
-    definition, drop_relics, enemy_of, frame, go, grant_all, grounded_t, kill_enemy, locked,
-    lose_run, moving, next_count, offer_of, player, profile_with_relics, put, relics_of,
-    run_end_to_title, run_of, set_cards, set_offer, state_of, tap, title_app, title_app_with, win,
-    win_and_skip, win_and_take,
+    definition, drop_relics, enemy_of, frame, gained_of, go, grant_all, grounded_t, kill_enemy,
+    locked, lose_run, moving, next_count, player, profile_with_relics, put, relics_of,
+    run_end_to_title, run_of, set_cards, state_of, tap, title_app, title_app_with, win,
+    win_and_pick, win_and_skip,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -15,7 +15,7 @@ use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::hold::component::{Hold, HoldPanel};
 use tetrogue::game::mino::component::{Ghost, LockDownRule, Srs};
 use tetrogue::game::next::component::{NextCount, NextPanel, SevenBag};
-use tetrogue::game::relic::component::{Offer, Skip, Take};
+use tetrogue::game::relic::component::Gained;
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
 use tetrogue::game::shared::component::{BoardSize, InstanceOf, Limit, Player, Relic};
@@ -412,158 +412,115 @@ fn 知らない名前の永続のレリックは_保存しても消えない() {
     assert!(!dir.path().join("save.toml.broken").exists());
 }
 
+/// レリックの持ち物(保存名、数)から作る、期待するルールの値。
+fn rules_of(relics: &[(&str, u32)]) -> Rules {
+    let count = |name: &str| {
+        relics
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map_or(0, |&(_, count)| count)
+    };
+    Rules {
+        srs: count("srs") > 0,
+        seven_bag: count("seven_bag") > 0,
+        hold: count("hold") > 0,
+        ghost: count("ghost") > 0,
+        colored: count("color") > 0,
+        lock_down: LockDownRule::new(1 + 3 * count("lock_down"), ms(500)),
+        next: NextCount::new(count("next") as usize),
+    }
+}
+
 #[test]
-fn 永続のレリックを持っていれば_獲得画面の候補に出ない() {
+fn 永続のレリックを持っていれば_獲得画面で自動で取るものに出ない() {
     let mut app = title_app();
     app.insert_resource(profile_with_relics(&all_but("hold", 0)));
     go(&mut app, AppState::Battle);
     win(&mut app, 100);
     assert_eq!(state_of(&app), AppState::Reward);
-    assert_eq!(offer_of(&mut app), "hold");
+    assert_eq!(gained_of(&mut app), "hold");
 }
 
 #[test]
-fn 取れるレリックが1つだけなら_その1つが提示される() {
+fn 取れるレリックが1つだけなら_その1つを自動で取る() {
     let mut app = battle_app_with_relics(&all_but("color", 0));
     win(&mut app, 100);
     assert_eq!(state_of(&app), AppState::Reward);
-    assert_eq!(count::<Offer>(&mut app), 1);
-    assert_eq!(offer_of(&mut app), "color");
+    assert_eq!(count::<Gained>(&mut app), 1);
+    assert_eq!(gained_of(&mut app), "color");
+    // 画面を出る前に、もう持っている。
+    assert_eq!(relics_of(&mut app)["color"], 1);
 }
 
 #[test]
-fn 提示されるのは_取れるレリックのどれか() {
+fn 自動で取るのは_取れるレリックのどれか() {
     for _ in 0..20 {
         let mut app = battle_app_with_relics(&[("srs", 1), ("hold", 1)]);
         win(&mut app, 100);
-        let offer = offer_of(&mut app);
-        assert!(offer != "srs" && offer != "hold", "{offer}");
+        let gained = gained_of(&mut app);
+        assert!(gained != "srs" && gained != "hold", "{gained}");
+        assert_eq!(relics_of(&mut app).values().sum::<u32>(), 3);
     }
 }
 
 #[test]
-fn 重ねられるレリックは_上限に達するまで候補に残る() {
+fn 重ねられるレリックは_上限に達するまで取れる() {
     let mut app = battle_app_with_relics(&all_but("lock_down", 4));
     win(&mut app, 100);
-    assert_eq!(offer_of(&mut app), "lock_down");
+    assert_eq!(gained_of(&mut app), "lock_down");
+    assert_eq!(relics_of(&mut app)["lock_down"], 5);
     let mut app = battle_app_with_relics(&all_but("lock_down", 5));
     win(&mut app, 100);
-    assert_eq!(count::<Offer>(&mut app), 0);
+    assert_eq!(count::<Gained>(&mut app), 0);
 }
 
 #[test]
-fn 取るを決めると_持ち物に増えて_次の階で効く() {
+fn 獲得画面で取ったレリックは_次の階で効く() {
     for (key, _) in LIMITS {
-        let mut app = battle_app(1);
-        win(&mut app, 100);
-        assert_eq!(state_of(&app), AppState::Reward);
-        set_offer(&mut app, key);
-        tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
-        tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
+        let mut app = battle_app_with_relics(&all_but(key, 0));
+        win_and_pick(&mut app, 100);
         assert_eq!(state_of(&app), AppState::Battle, "{key}");
-        assert_eq!(owned(&mut app), [(key.to_string(), 1)], "{key}");
+        let mut expected = all_but(key, 0);
+        expected.iter_mut().for_each(|(name, count)| {
+            if *name == key {
+                *count = 1;
+            }
+        });
+        let owned = owned(&mut app);
+        assert_eq!(
+            owned.iter().map(|(_, count)| count).sum::<u32>(),
+            expected.iter().map(|(_, count)| count).sum::<u32>(),
+            "{key}"
+        );
         // 次の階の戦闘の開始時に、持ち物からルールの値が作られる。
-        let mut expected = Rules::default();
-        match key {
-            "srs" => expected.srs = true,
-            "lock_down" => expected.lock_down = LockDownRule::new(4, ms(500)),
-            "hold" => expected.hold = true,
-            "next" => expected.next = NextCount::new(1),
-            "seven_bag" => expected.seven_bag = true,
-            "ghost" => expected.ghost = true,
-            "color" => expected.colored = true,
-            _ => unreachable!(),
-        }
-        assert_eq!(rules(&mut app), expected, "{key}");
+        assert_eq!(rules(&mut app), rules_of(&expected), "{key}");
     }
 }
 
 #[test]
-fn 決定の動作は_項目の印に従い_並びの位置には従わない() {
-    // 「取る」を2番目に並べ替える。先頭(取らない)を決めても取らず、2番目(取る)を決めると取る。
-    let reorder = |app: &mut App| {
-        let world = app.world_mut();
-        let take = world
-            .query_filtered::<Entity, With<Take>>()
-            .single(world)
-            .unwrap();
-        let skip = world
-            .query_filtered::<Entity, With<Skip>>()
-            .single(world)
-            .unwrap();
-        let menu = world
-            .query_filtered::<Entity, With<Menu>>()
-            .single(world)
-            .unwrap();
-        world.entity_mut(menu).replace_children(&[skip, take]);
-    };
-    let mut app = battle_app(1);
-    win(&mut app, 100);
-    set_offer(&mut app, "srs");
-    reorder(&mut app);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::Battle);
-    assert!(owned(&mut app).is_empty());
-
-    let mut app = battle_app(1);
-    win(&mut app, 100);
-    set_offer(&mut app, "srs");
-    reorder(&mut app);
-    tap(&mut app, KeyCode::ArrowDown);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::Battle);
-    assert_eq!(owned(&mut app), [("srs".to_string(), 1)]);
-}
-
-#[test]
-fn 取るを2回続けると_重ねられるレリックは数が増える() {
-    let mut app = battle_app(1);
+fn レリックを2回続けて取ると_重ねられるものは数が増える() {
+    let mut app = battle_app_with_relics(&all_but("next", 0));
     for _ in 0..2 {
-        win(&mut app, 100);
-        set_offer(&mut app, "next");
-        tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
-        tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
+        win_and_pick(&mut app, 100);
     }
-    assert_eq!(owned(&mut app), [("next".to_string(), 2)]);
+    assert_eq!(relics_of(&mut app)["next"], 2);
     assert_eq!(rules(&mut app).next, NextCount::new(2));
 }
 
 #[test]
-fn 取らないを決めると_持ち物もルールも変わらない() {
+fn カードをスキップしても_レリックは自動で取る() {
     let mut app = battle_app(1);
-    win(&mut app, 100);
-    assert_eq!(state_of(&app), AppState::Reward);
-    frame(
-        &mut app,
-        16,
-        &[KeyCode::ArrowDown, KeyCode::Enter],
-        &[KeyCode::ArrowDown, KeyCode::Enter],
-    );
-    frame(&mut app, 16, &[], &[]);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
+    win_and_skip(&mut app, 100);
     assert_eq!(state_of(&app), AppState::Battle);
-    assert!(relics_of(&mut app).is_empty());
-    assert_eq!(rules(&mut app), Rules::default());
+    assert_eq!(relics_of(&mut app).values().sum::<u32>(), 1);
 }
 
 #[test]
-fn 獲得画面の項目は_取ると取らないの印を持ち_上下のキーで選びが変わり_戦闘の操作のキーでは変わらない()
- {
+fn 獲得画面の選択は_上下のキーで変わり_戦闘の操作のキーでは変わらない() {
     let mut app = battle_app(1);
     win(&mut app, 100);
-    assert_eq!(count::<Take>(&mut app), 1);
-    assert_eq!(count::<Skip>(&mut app), 1);
+    // スコア強化から3枚と、スキップ。
+    assert_eq!(count::<MenuItem>(&mut app), 4);
     let selected = |app: &mut App| {
         let world = app.world_mut();
         world.query::<&Menu>().single(world).unwrap().selected()
@@ -580,7 +537,7 @@ fn 獲得画面の項目は_取ると取らないの印を持ち_上下のキー
     tap(&mut app, KeyCode::ArrowUp);
     assert_eq!(selected(&mut app), 0);
     tap(&mut app, KeyCode::ArrowUp);
-    assert_eq!(selected(&mut app), 1);
+    assert_eq!(selected(&mut app), 3);
 }
 
 #[test]
@@ -592,8 +549,6 @@ fn 獲得画面をまたいでも_プレイヤーの_entity_は同じ() {
     assert_eq!(player(&mut app), before);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
     assert_eq!(player(&mut app), before);
 }
 
@@ -601,19 +556,16 @@ fn 獲得画面をまたいでも_プレイヤーの_entity_は同じ() {
 fn 獲得画面を出ると_画面の_entity_が消える() {
     let mut app = battle_app(1);
     win(&mut app, 100);
-    assert_eq!(count::<Offer>(&mut app), 1);
+    assert_eq!(count::<Gained>(&mut app), 1);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(count::<Offer>(&mut app), 0);
+    assert_eq!(count::<Gained>(&mut app), 0);
     assert_eq!(count::<Menu>(&mut app), 0);
 }
 
 #[test]
-fn 取れるレリックがなければ_獲得画面の_entity_は作られず_次の階に進む() {
+fn 取れるレリックがなければ_取った行は作られず_カードの画面だけが出る() {
     let mut app = battle_app_with_relics(&LIMITS);
-    // カードもないので、カードの段もすぐ戦闘へ進む。
     set_cards(&mut app, &[]);
     kill_enemy(&mut app, 100);
     // 判定の更新(1回目): 階は進むが、戦闘はまだ前の階のまま。
@@ -624,48 +576,33 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
     ));
     assert_eq!(run_of(&mut app).floor(), 2);
     assert_eq!(enemy_of(&mut app).floor(), 1);
-    // 遷移の更新(2回目): 獲得画面に入るが、候補がないので、画面の Entity は作らずに、戦闘へ進む予約をする。
+    // 遷移の更新(2回目): 獲得画面に入る。取ったレリックはなく、カードもないので、スキップだけが並ぶ。
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
-    assert_eq!(count::<Offer>(&mut app), 0);
-    assert_eq!(count::<Menu>(&mut app), 0);
-    assert_eq!(count::<MenuItem>(&mut app), 0);
-    // 遷移の更新(3回目): カードの段に入る。
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::Reward);
-    // 遷移の更新(4回目): 次の階の戦闘が始まる。
+    assert_eq!(count::<Gained>(&mut app), 0);
+    assert_eq!(count::<Menu>(&mut app), 1);
+    assert_eq!(count::<MenuItem>(&mut app), 1);
+    // スキップを決めると、次の階の戦闘が始まる。
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(run_of(&mut app).floor(), 2);
     assert_eq!(enemy_of(&mut app).floor(), 2);
-    assert_eq!(count::<Offer>(&mut app), 0);
-}
-
-#[test]
-fn 獲得画面に入ったとき候補が空なら_画面を作らず戦闘へ進む() {
-    let mut app = battle_app_with_relics(&LIMITS);
-    set_cards(&mut app, &[]);
-    go(&mut app, AppState::Reward);
-    assert_eq!(count::<Offer>(&mut app), 0);
-    frame(&mut app, 16, &[], &[]);
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::Battle);
 }
 
 #[test]
 fn ランが終わると_ラン中のレリックは消え_次のランは永続のレリックだけで始まる() {
     let mut app = title_app();
-    app.insert_resource(profile_with_relics(&[("srs", 1), ("next", 1)]));
+    // 永続のレリックは、色以外のすべて。ラン中に取れるのは、色だけ。
+    let permanent = all_but("color", 0);
+    app.insert_resource(profile_with_relics(&permanent));
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
-    // ラン中に、永続でないレリックを取る。
     win(&mut app, 100);
-    set_offer(&mut app, "color");
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
+    assert_eq!(gained_of(&mut app), "color");
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(relics_of(&mut app)["color"], 1);
@@ -677,18 +614,15 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
-    assert_eq!(
-        owned(&mut app),
-        [("next".to_string(), 1), ("srs".to_string(), 1)]
-    );
+    assert!(!relics_of(&mut app).contains_key("color"));
     let rules = rules(&mut app);
     assert!(rules.srs);
     assert!(!rules.colored);
-    assert_eq!(rules.next, NextCount::new(1));
+    assert_eq!(rules.next, NextCount::new(6));
 }
 
 #[test]
-fn 取らずに進み続けても_次の階の戦闘は毎回始まる() {
+fn スキップして進み続けても_次の階の戦闘は毎回始まる() {
     let mut app = battle_app(1);
     for floor in 2..=4 {
         win_and_skip(&mut app, 100);
@@ -699,9 +633,9 @@ fn 取らずに進み続けても_次の階の戦闘は毎回始まる() {
 }
 
 #[test]
-fn 取るを決めると_持ち物がちょうど1つ増え_次の階の戦闘に入る() {
+fn 勝つたびに_持ち物がちょうど1つ増える() {
     let mut app = battle_app(1);
-    win_and_take(&mut app, 100);
+    win_and_pick(&mut app, 100);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(relics_of(&mut app).values().sum::<u32>(), 1);
 }

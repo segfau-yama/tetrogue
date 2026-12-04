@@ -3,24 +3,13 @@ use crate::fixtures::{
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-use tetrogue::game::relic::component::{RelicBar, Skip, Take};
+use tetrogue::game::relic::component::RelicBar;
 use tetrogue::game::run::component::Banner;
-use tetrogue::game::shared::layout::{BANNER_HEIGHT, NORMAL_COLOR, SELECTED_COLOR};
+use tetrogue::game::shared::layout::BANNER_HEIGHT;
 use tetrogue::game::shared::schedule::AppState;
-use tetrogue::game::shared::ui::component::MenuItem;
 
 fn has(texts: &[String], text: &str) -> bool {
     texts.iter().any(|shown| shown == text)
-}
-
-/// `T` の印の項目の(文字、色)。
-fn item<T: Component>(app: &mut App) -> (String, Color) {
-    let world = app.world_mut();
-    world
-        .query_filtered::<(&Text, &TextColor), (With<MenuItem>, With<T>)>()
-        .single(world)
-        .map(|(text, color)| (text.0.clone(), color.0))
-        .expect("項目がある")
 }
 
 /// `name` だけが取れるレリックの持ち物(`owned` 個持っている)で、獲得画面を開く。
@@ -32,35 +21,12 @@ fn reward_app(name: &str, owned: u32) -> App {
 }
 
 #[test]
-fn 獲得画面に見出しと名前と説明と変化と項目が出る() {
+fn 獲得画面に取ったレリックの略号と名前と説明と変化が出る() {
     let mut app = reward_app("srs", 0);
     let shown = texts(&mut app);
-    assert!(has(&shown, "レリック獲得"));
     assert!(has(&shown, "SRS"));
-    assert!(has(&shown, "回転で壁蹴りができる"));
+    assert!(has(&shown, "レリック獲得  回転で壁蹴りができる"));
     assert!(has(&shown, "SRS なし → あり"));
-    assert!(has(&shown, "> 取る"));
-    assert!(has(&shown, "取らない"));
-}
-
-#[test]
-fn 選んでいる項目だけ色と矢印が違い_選択が変わると更新される() {
-    let mut app = reward_app("hold", 0);
-    assert_eq!(
-        item::<Take>(&mut app),
-        ("> 取る".to_string(), SELECTED_COLOR)
-    );
-    assert_eq!(
-        item::<Skip>(&mut app),
-        ("取らない".to_string(), NORMAL_COLOR)
-    );
-    tap(&mut app, KeyCode::ArrowDown);
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(item::<Take>(&mut app), ("取る".to_string(), NORMAL_COLOR));
-    assert_eq!(
-        item::<Skip>(&mut app),
-        ("> 取らない".to_string(), SELECTED_COLOR)
-    );
 }
 
 #[test]
@@ -83,15 +49,25 @@ fn 重ねられないレリックは_なしからありへの変化が出る() {
 }
 
 #[test]
+fn 取れるレリックがなければ_取った行は出ない() {
+    let mut app = battle_app_with_relics(&LIMITS);
+    win(&mut app, 100);
+    assert!(
+        !texts(&mut app)
+            .iter()
+            .any(|text| text.starts_with("レリック獲得"))
+    );
+}
+
+#[test]
 fn 獲得画面に入ると_戦闘の画面の文字は消えている() {
     let mut battle = battle_app(1);
     assert!(has(&texts(&mut battle), "FLOOR 1"));
     win(&mut battle, 100);
     let shown = texts(&mut battle);
-    assert!(!shown.iter().any(|text| text.starts_with("FLOOR")));
+    assert!(!has(&shown, "FLOOR 1"));
+    assert!(has(&shown, "FLOOR 1 クリア"));
     // 次の階の戦闘に入ると、帯が作り直される。
-    tap(&mut battle, KeyCode::Enter);
-    frame(&mut battle, 16, &[], &[]);
     tap(&mut battle, KeyCode::Enter);
     frame(&mut battle, 16, &[], &[]);
     assert!(has(&texts(&mut battle), "FLOOR 2"));
@@ -127,9 +103,6 @@ fn 帯の行は_戦闘が終わると消え_次の戦闘で持ち物から作り
     assert!(has(&texts(&mut app), "SRS"));
     win(&mut app, 100);
     assert_eq!(count::<RelicBar>(&mut app), 0);
-    tap(&mut app, KeyCode::ArrowDown);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(count::<RelicBar>(&mut app), 1);

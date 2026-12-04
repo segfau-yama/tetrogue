@@ -1,27 +1,27 @@
 use bevy::prelude::*;
 
-/// 獲得画面で提示しているレリックの定義。`offer_system` が候補から選んで、画面の Entity に付ける。
-/// 見本の Entity は作らず、定義の `Caption`・`Limit`・`Instances` を読む。
+/// 獲得画面で自動で取ったレリックの定義と、取る前に持っていた数。`gain_system` が選んで、画面の Entity に付ける(取れるものがなければ作らない)。
+/// 見本の Entity は作らず、定義の `Caption`・`Limit` を読む。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Offer(Entity);
+pub struct Gained {
+    definition: Entity,
+    before: usize,
+}
 
-impl Offer {
-    pub fn new(definition: Entity) -> Self {
-        Self(definition)
+impl Gained {
+    pub fn new(definition: Entity, before: usize) -> Self {
+        Self { definition, before }
     }
 
     pub fn definition(&self) -> Entity {
-        self.0
+        self.definition
+    }
+
+    /// 取る前に持っていた数。
+    pub fn before(&self) -> usize {
+        self.before
     }
 }
-
-/// 「取る」の項目の印。決定すると、提示されたレリックを取ってカードの段へ進む。
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Take;
-
-/// 「取らない」の項目の印。決定すると、何も取らずにカードの段へ進む(`reward_system` が `Take` と並べて見る)。
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Skip;
 
 /// 戦闘の画面で、持っているレリックの略号を並べる行(`Text2d`)の印。戦闘ごとに作る(`DespawnOnExit(Battle)`)。持っていなければ作らない。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]

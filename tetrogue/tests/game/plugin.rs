@@ -87,10 +87,10 @@ fn 重力で落ち続けると接地して固定され_次のミノが出る() {
 
 mod states {
     use crate::fixtures::{
-        battle_app, battle_app_with, battle_app_with_relics, block_spawn, board_of, count,
-        drop_relics, frame, go, grounded_t, is_defeated, kill_enemy, leave_shop, lose_run, player,
-        queue_of, run_end_to_title, run_of, score_of, set_queue, state_of, tap, texts, title_app,
-        win_and_skip,
+        LIMITS, battle_app, battle_app_with, battle_app_with_relics, block_spawn, board_of, count,
+        definition, drop_relics, frame, go, grounded_t, is_defeated, kill_enemy, leave_shop,
+        lose_run, player, queue_of, run_end_to_title, run_of, score_of, set_queue, state_of, tap,
+        texts, title_app, win_and_skip,
     };
     use bevy::input::keyboard::KeyCode;
     use bevy::prelude::*;
@@ -172,7 +172,8 @@ mod states {
 
     #[test]
     fn 次の階の戦闘に入っても_戦闘の_entity_は同じ数で_重複しない() {
-        let mut app = battle_app(1);
+        // レリックをすべて持っていれば、獲得画面でレリックが増えない(増えると、帯の下の行の文字が変わる)。
+        let mut app = battle_app_with_relics(&LIMITS);
         let first = battle_entities(&mut app);
         let texts_first = texts(&mut app).len();
         for _ in 0..3 {
@@ -301,8 +302,8 @@ mod states {
     #[test]
     fn プレイヤーの_entity_は_次の階の戦闘に進んでも同じで_ルールの値は持ち物から作り直されて残る()
     {
-        // ロックダウン 6 つ(機会 16、猶予 500ms)と Next 3 つ。相殺の基準は、レリックが持ち主ではない値。
-        let mut app = battle_app_with(&[("lock_down", 6), ("next", 3)], |player| {
+        // すべてのレリックを上限まで(獲得画面で増えない)。ロックダウン 5 つ(機会 16、猶予 500ms)と Next 6 つ。相殺の基準は、レリックが持ち主ではない値。
+        let mut app = battle_app_with(&LIMITS, |player| {
             player.insert(OffsetRate::new(321));
         });
         let first = player(&mut app);
@@ -317,13 +318,13 @@ mod states {
             .single(world)
             .unwrap();
         assert_eq!(*lock, LockDownRule::new(16, Duration::from_millis(500)));
-        assert_eq!(visible.count(), 3);
+        assert_eq!(visible.count(), 6);
         assert_eq!(rate.points(), 321);
     }
 
     #[test]
     fn 戦闘中に変えたレリックのルールの値は_次の戦闘の開始時に持ち物から作り直される() {
-        let mut app = battle_app_with_relics(&[("next", 2)]);
+        let mut app = battle_app_with_relics(&LIMITS);
         insert_on_player(
             &mut app,
             (
@@ -337,8 +338,8 @@ mod states {
             .query_filtered::<(&LockDownRule, &NextCount), With<Player>>()
             .single(world)
             .unwrap();
-        assert_eq!(*lock, LockDownRule::default());
-        assert_eq!(visible.count(), 2);
+        assert_eq!(*lock, LockDownRule::new(16, Duration::from_millis(500)));
+        assert_eq!(visible.count(), 6);
     }
 
     #[test]
@@ -529,8 +530,10 @@ mod states {
         win(&mut app);
         // 作り直した枠も、作るときに表示数を読んで出る。
         assert_eq!(next_panels_shown(&mut app), vec![true]);
-        // 持ち物から Next がなくなれば、次の戦闘では出ない。
+        // 持ち物から Next がなくなれば、次の戦闘では出ない(獲得画面で自動で取ることがないように、定義も消す)。
         drop_relics(&mut app);
+        let next = definition(&mut app, "next");
+        app.world_mut().despawn(next);
         win(&mut app);
         assert_eq!(next_panels_shown(&mut app), vec![false]);
     }

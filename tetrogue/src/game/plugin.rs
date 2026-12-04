@@ -4,7 +4,7 @@ use super::shared::config::{
 };
 use super::shared::layout::{camera_setup_system, install_font, ui_scale_system};
 use super::shared::message::{Attacked, Locked, MenuChosen};
-use super::shared::schedule::{AppState, EnterSet, InRun, RewardStep, Set};
+use super::shared::schedule::{AppState, EnterSet, InRun, Set};
 use super::shared::ui;
 use super::{battle, board, card, enemy, hold, mino, next, relic, run, save, score, shop, title};
 use bevy::prelude::*;
@@ -19,7 +19,6 @@ impl bevy::prelude::Plugin for Plugin {
         // フォントは build で差し替える(初期 State の `OnEnter` は `Startup` より先に動く)。
         install_font(&mut app.world_mut().resource_mut::<Assets<Font>>());
         app.init_state::<AppState>()
-            .add_sub_state::<RewardStep>()
             .add_computed_state::<InRun>()
             .add_message::<Locked>()
             .add_message::<Attacked>()

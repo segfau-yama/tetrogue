@@ -48,6 +48,8 @@ pub struct Run {
     total_score: u64,
     /// このランで得たゴールド(累計は `Profile`)。
     gold_earned: u64,
+    /// 直前に勝った戦闘で得たゴールド(獲得画面の見出しに出す)。
+    last_gold: u64,
     /// ランが終わった原因。続いている間は `None`。
     cause: Option<DefeatCause>,
 }
@@ -60,6 +62,7 @@ impl Default for Run {
             defeated_enemies: 0,
             total_score: 0,
             gold_earned: 0,
+            last_gold: 0,
             cause: None,
         }
     }
@@ -80,6 +83,11 @@ impl Run {
 
     pub fn gold_earned(&self) -> u64 {
         self.gold_earned
+    }
+
+    /// 直前に勝った戦闘で得たゴールド。
+    pub fn last_gold(&self) -> u64 {
+        self.last_gold
     }
 
     /// ランが終わった原因。続いている間は `None`。
@@ -104,6 +112,7 @@ impl Run {
             defeated_enemies: self.defeated_enemies.saturating_add(1),
             total_score: self.total_score.saturating_add(score),
             gold_earned: self.gold_earned.saturating_add(gold),
+            last_gold: gold,
             ..self
         }
     }

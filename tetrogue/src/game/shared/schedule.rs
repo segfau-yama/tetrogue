@@ -1,31 +1,21 @@
 //! 画面の State(`AppState`)と、system の実行順(Update の `Set`、`OnEnter(Battle)` の `EnterSet`)。
 //! State と実行順は、どの関心事の system も参照するため、`shared/` に置く。
-use bevy::prelude::{States, SubStates, SystemSet};
+use bevy::prelude::{States, SystemSet};
 use bevy::state::state::ComputedStates;
 
-/// 画面の State。タイトル → 戦闘 → (勝てば獲得画面(レリック → カード) → 次の階の戦闘 / 負ければラン終了 → ショップ) → タイトル。タイトルからもショップを開ける(タイトル → ショップ → タイトル)。
+/// 画面の State。タイトル → 戦闘 → (勝てば獲得画面 → 次の階の戦闘 / 負ければラン終了 → ショップ) → タイトル。タイトルからもショップを開ける(タイトル → ショップ → タイトル)。
 /// 戦闘の Entity は `OnEnter(Battle)` で作り、`DespawnOnExit(Battle)` で消す。次の階へは、`Reward` から `Battle` への遷移で進むので、戦闘は勝つたびに必ず出る。
-/// 獲得画面の中の段は `RewardStep`(レリック → カード。取れるものがなければ、その段はすぐ次へ進む)。ショップ(`Shop`)はラン中ではない(`Player` がない)。
+/// 獲得画面は1つの画面で、レリックは自動で取り、カードは選ぶかスキップする。ショップ(`Shop`)はラン中ではない(`Player` がない)。
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AppState {
     #[default]
     Title,
     Battle,
-    /// 戦闘に勝ったあとの獲得画面。`RewardStep` の順に、レリック(取る / 取らない)、カード(1枚選ぶ)を済ませて `Battle` へ進む。
+    /// 戦闘に勝ったあとの獲得画面。入ったとき、レリックを1つ自動で取り、カードを1枚選ぶ(スキップもできる)と `Battle` へ進む。
     Reward,
     RunEnd,
     /// ショップ。ラン終了のあと、またはタイトルから入り、出るとタイトルへ戻る。ラン中ではない(`InRun` にならない)。
     Shop,
-}
-
-/// 獲得画面(`AppState::Reward`)の中の段。`Reward` に入るたびに、`Relic` から始まる。
-/// `Relic`(レリックを取る / 取らない)→ `Card`(カードを1枚選ぶ)→ `Battle`。取れるものがなければ、その段はすぐ次へ進む。
-#[derive(SubStates, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-#[source(AppState = AppState::Reward)]
-pub enum RewardStep {
-    #[default]
-    Relic,
-    Card,
 }
 
 /// ラン中(`Battle`・`Reward`・`RunEnd` のとき。`Title`・`Shop` はラン中ではない)。

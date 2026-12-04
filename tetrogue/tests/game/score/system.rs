@@ -284,15 +284,11 @@ fn プレイヤーに点数表の既定値が付く() {
 
 #[test]
 fn 勝ったあとのカードの段には_スコア強化の10枚から3枚が出て_選ぶと次の戦闘に効く() {
-    use crate::fixtures::{frame, step_of, tap, win};
+    use crate::fixtures::{frame, tap, win};
     use bevy::input::keyboard::KeyCode;
     use tetrogue::game::card::component::Pick;
-    use tetrogue::game::shared::schedule::RewardStep;
     let mut app = battle_app(1);
     win(&mut app, 100);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(step_of(&app), RewardStep::Card);
     assert_eq!(count::<Pick>(&mut app), 3);
     // 選んだカードが 1 レベルになり、次の戦闘の点数表に反映される。
     tap(&mut app, KeyCode::Enter);

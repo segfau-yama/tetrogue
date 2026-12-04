@@ -1,71 +1,93 @@
-//! レリック獲得画面の描画(UI)と、戦闘の画面の、持っているレリックの行(`RelicBar`)。
-//! 獲得画面は、見出し、レリックの名前・説明・数の変化、「取る」「取らない」のメニュー。選んでいる項目は、色と「>」で示す。
+//! 獲得画面のレリックの行の描画(UI)と、戦闘の画面の、持っているレリックの行(`RelicBar`)。
+//! 獲得画面のレリックの行は、略号の箱、名前・説明・数の変化。
 //! 文字は、フォントのサブセットに入っている字だけを使う。
-use crate::game::relic::component::{Offer, RelicBar, Skip, Take};
+use crate::game::relic::component::{Gained, RelicBar};
 use crate::game::shared::component::{Caption, Instances, Limit, Relic};
-use crate::game::shared::layout::{BANNER_HEIGHT, DESIGN, SELECTED_COLOR, Z_TEXT, text_font};
+use crate::game::shared::layout::{
+    BANNER_HEIGHT, DESIGN, FRAME_COLOR, NORMAL_COLOR, REWARD_RELIC, SELECTED_COLOR, Z_TEXT,
+    text_font, ui_node,
+};
 use crate::game::shared::schedule::AppState;
-use crate::game::shared::ui::component::{Menu, MenuItem, Screen};
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
 
-/// 見出し、名前、説明、変化の文字の大きさ。
-const TITLE_FONT: f32 = 72.0;
-const NAME_FONT: f32 = 60.0;
-const TEXT_FONT: f32 = 36.0;
-/// 項目の上の余白。
-const MENU_MARGIN: f32 = 40.0;
+/// 獲得画面のレリックの行の、箱の大きさ、略号・注記・名前の文字の大きさ、余白。
+const ICON: f32 = 68.0;
+const ICON_FONT: f32 = 20.0;
+const NOTE_FONT: f32 = 18.0;
+const NAME_FONT: f32 = 30.0;
+const PADDING: f32 = 20.0;
+const ROW_GAP: f32 = 28.0;
 
 /// 帯の下の、持っているレリックの行の高さ、文字の大きさ、色。盤面の上端(帯の下端から 40)の手前に収まる。
 const RELICS_HEIGHT: f32 = 36.0;
 const RELICS_FONT: f32 = 26.0;
 const RELICS_COLOR: Color = Color::srgb(0.75, 0.82, 1.0);
 
-/// 獲得画面のレリックの段(UI)。`OnEnter(RewardStep::Relic)` で、提示(`Offer`)のある Entity を、画面にする。提示がなければ(候補がなく、すぐカードの段へ進むとき)、何も作らない。段を出るときは Entity ごと消える。
-/// 提示の定義の `Caption` から、名前と説明を出す。変化の行は、重ねられるもの(`Limit` が2以上)は「×n → ×(n+1)」、重ねられないものは「なし → あり」。
-pub fn reward_setup_system(
+/// 獲得画面のレリックの行(UI)。`OnEnter(Reward)` で、自動で取ったレリック(`Gained`)のある Entity を、画面にする。取ったものがなければ(取れるレリックがないとき)、何も作らない。画面を出るときは Entity ごと消える。
+/// 定義の `Caption` から、略号の箱と、名前と説明を出す。変化の行は、重ねられるもの(`Limit` が2以上)は「×n → ×(n+1)」、重ねられないものは「なし → あり」。
+pub fn gain_view_system(
     mut commands: Commands,
-    screen: Single<(Entity, &Offer)>,
-    definitions: Query<(&Caption, &Limit, Option<&Instances>), With<Relic>>,
+    gained: Option<Single<(Entity, &Gained)>>,
+    definitions: Query<(&Caption, &Limit), With<Relic>>,
 ) {
-    let (entity, offer) = *screen;
-    let (caption, limit, instances) = definitions
-        .get(offer.definition())
-        .expect("提示の定義は消えない");
-    let owned = instances.map_or(0, |instances| instances.len());
+    let Some(gained) = gained else {
+        return;
+    };
+    let (entity, gained) = *gained;
+    let (caption, limit) = definitions
+        .get(gained.definition())
+        .expect("取ったレリックの定義は消えない");
+    let owned = gained.before();
     let change = if limit.get() > 1 {
         format!("{} ×{} → ×{}", caption.name(), owned, owned + 1)
     } else {
         format!("{} なし → あり", caption.name())
     };
-    commands
-        .entity(entity)
-        .insert(Screen)
-        .with_children(|screen| {
-            screen.spawn((Text::new("レリック獲得"), text_font(TITLE_FONT)));
-            screen.spawn((
-                Text::new(caption.name()),
-                text_font(NAME_FONT),
-                TextColor(SELECTED_COLOR),
-            ));
-            for line in [caption.text().to_string(), change] {
-                screen.spawn((Text::new(line), text_font(TEXT_FONT)));
-            }
-            screen.spawn((
-                Menu::default(),
+    let (center, size) = REWARD_RELIC;
+    commands.entity(entity).insert((
+        Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(ROW_GAP),
+            padding: UiRect::all(Val::Px(PADDING)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..ui_node(center, size)
+        },
+        BorderColor::all(FRAME_COLOR),
+        children![
+            (
+                Node {
+                    width: Val::Px(ICON),
+                    height: Val::Px(ICON),
+                    border: UiRect::all(Val::Px(1.0)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BorderColor::all(NORMAL_COLOR),
+                children![(Text::new(caption.short()), text_font(ICON_FONT))],
+            ),
+            (
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                },
                 children![
                     (
-                        MenuItem::new("取る"),
-                        Take,
-                        Node {
-                            margin: UiRect::top(Val::Px(MENU_MARGIN)),
-                            ..default()
-                        },
+                        Text::new(format!("レリック獲得  {}", caption.text())),
+                        text_font(NOTE_FONT),
+                        TextColor(NORMAL_COLOR),
                     ),
-                    (MenuItem::new("取らない"), Skip),
+                    (
+                        Text::new(change),
+                        text_font(NAME_FONT),
+                        TextColor(SELECTED_COLOR),
+                    ),
                 ],
-            ));
-        });
+            ),
+        ],
+    ));
 }
 
 /// 戦闘の開始時(`EnterSet::Spawn`)に、持っているレリックの略号の行(`RelicBar`。`Text2d`)を、帯の下に作る。持っていなければ作らない。

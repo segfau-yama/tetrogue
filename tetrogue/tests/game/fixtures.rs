@@ -16,7 +16,7 @@ use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
 use tetrogue::game::mino::component::LockDownRule;
 use tetrogue::game::next::component::NextCount;
-use tetrogue::game::relic::component::Offer;
+use tetrogue::game::relic::component::Gained;
 use tetrogue::game::run::component::{Life, Run};
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
@@ -24,7 +24,7 @@ use tetrogue::game::shared::component::{
     BoardSize, Caption, Card, Group, InstanceOf, Instances, Limit, Player, Relic,
 };
 use tetrogue::game::shared::message::Locked;
-use tetrogue::game::shared::schedule::{AppState, RewardStep};
+use tetrogue::game::shared::schedule::AppState;
 use tetrogue::game::shared::system::Grant;
 
 /// 古典ルールの操作中のミノ(ロックダウンの回数・猶予とも 0)。
@@ -264,22 +264,17 @@ pub fn win(app: &mut App, score: u64) {
     frame(app, 16, &[], &[]);
 }
 
-/// 勝って、獲得画面で「取る」を決め、カードは先頭を選んで、次の階の戦闘に入るまで進める。
-pub fn win_and_take(app: &mut App, score: u64) {
+/// 勝って、獲得画面でカードは先頭を選んで、次の階の戦闘に入るまで進める。
+pub fn win_and_pick(app: &mut App, score: u64) {
     win(app, score);
-    tap(app, KeyCode::Enter);
-    // レリックの段からカードの段へ。カードの段で先頭のカードを決めて、戦闘へ。
-    frame(app, 16, &[], &[]);
     tap(app, KeyCode::Enter);
     frame(app, 16, &[], &[]);
 }
 
-/// 勝って、獲得画面で「取らない」を決め、カードは先頭を選んで、次の階の戦闘に入るまで進める。
+/// 勝って、獲得画面でスキップ(最後の項目。上キーで先頭から末尾へ回る)を決めて、次の階の戦闘に入るまで進める。
 pub fn win_and_skip(app: &mut App, score: u64) {
     win(app, score);
-    let keys = [KeyCode::ArrowDown, KeyCode::Enter];
-    frame(app, 16, &keys, &keys);
-    frame(app, 16, &[], &[]);
+    tap(app, KeyCode::ArrowUp);
     tap(app, KeyCode::Enter);
     frame(app, 16, &[], &[]);
 }
@@ -311,18 +306,11 @@ pub fn all_but(name: &str, count: u32) -> Vec<(&'static str, u32)> {
         .collect()
 }
 
-/// 獲得画面で提示されているレリックの保存名。
-pub fn offer_of(app: &mut App) -> String {
+/// 獲得画面で自動で取ったレリックの保存名。
+pub fn gained_of(app: &mut App) -> String {
     let world = app.world_mut();
-    let offer = world.query::<&Offer>().single(world).unwrap().definition();
-    world.get::<Name>(offer).unwrap().as_str().to_string()
-}
-
-/// 獲得画面の提示を、保存名 `name` のレリックに差し替える(効果を確かめるテストだけが使う)。
-pub fn set_offer(app: &mut App, name: &str) {
-    let definition = definition(app, name);
-    let world = app.world_mut();
-    *world.query::<&mut Offer>().single_mut(world).unwrap() = Offer::new(definition);
+    let gained = world.query::<&Gained>().single(world).unwrap().definition();
+    world.get::<Name>(gained).unwrap().as_str().to_string()
 }
 
 /// 持っているレリックの、保存名ごとの数。
@@ -700,11 +688,6 @@ impl Drop for TempDir {
     }
 }
 
-/// いまの獲得画面の段(獲得画面にいないときは panic)。
-pub fn step_of(app: &App) -> RewardStep {
-    *app.world().resource::<State<RewardStep>>().get()
-}
-
 /// カードの定義を、`cards`(名前、上限、持っている数)だけにする。もとの定義(持っているものも含む)はすべて消す。
 /// 持っている数は、`Player` に `Grant` を積んで作る。説明は、すべて「説明」。
 pub fn set_cards(app: &mut App, cards: &[(&'static str, u32, u32)]) {
@@ -762,15 +745,12 @@ pub fn cards_of(app: &mut App) -> BTreeMap<String, u32> {
         .collect()
 }
 
-/// 勝って、獲得画面のレリックの段で「取る」を決め、カードの段に入るまで進める(その前に、カードの定義を `cards` にする)。
-pub fn to_card_step(cards: &[(&'static str, u32, u32)]) -> App {
+/// 勝って、獲得画面に入るまで進める(その前に、カードの定義を `cards` にする)。
+pub fn to_reward(cards: &[(&'static str, u32, u32)]) -> App {
     let mut app = battle_app(1);
     set_cards(&mut app, cards);
     win(&mut app, 100);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
-    assert_eq!(step_of(&app), RewardStep::Card);
     app
 }
 

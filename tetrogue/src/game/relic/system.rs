@@ -1,8 +1,7 @@
-use crate::game::relic::component::{Offer, Skip, Take};
+use crate::game::relic::component::Gained;
 use crate::game::save::component::Profile;
 use crate::game::shared::component::{Instances, Limit, Player, Relic};
-use crate::game::shared::message::MenuChosen;
-use crate::game::shared::schedule::RewardStep;
+use crate::game::shared::schedule::AppState;
 use crate::game::shared::system::Grant;
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
@@ -29,52 +28,34 @@ pub fn restore_relics_system(
     }
 }
 
-/// レリックの段(`OnEnter(RewardStep::Relic)`)で、取れるレリックの定義(持っている数が `Limit` 未満)から、ランダムに1つ選んで提示する(`Offer`)。画面の Entity に付ける。
+/// 獲得画面に入ったとき(`OnEnter(Reward)`)、取れるレリックの定義(持っている数が `Limit` 未満)から、ランダムに1つ選んで、自動で `Player` に持たせる(`Grant`)。
 /// 永続のレリックも、持っている数に入る。候補は `Name` の順に並べてから選ぶ(登録の順に左右されない)。
-/// 候補が空なら、提示を作らずにカードの段へ進む(`reward_setup_system` は、提示がなければ画面を作らない)。
-pub fn offer_system(
+/// 取ったものは `Gained`(定義と、取る前の数)として、画面の Entity に付ける。候補が空なら、何もしない。
+pub fn gain_system(
     mut commands: Commands,
     definitions: Query<(Entity, &Name, &Limit, Option<&Instances>), With<Relic>>,
-    mut next: ResMut<NextState<RewardStep>>,
+    player: Single<Entity, With<Player>>,
 ) {
     let mut candidates = definitions
         .iter()
-        .filter(|(_, _, limit, instances)| {
-            instances.map_or(0, |instances| instances.len()) < limit.get() as usize
+        .map(|(entity, name, limit, instances)| {
+            (
+                name.as_str(),
+                entity,
+                limit.get() as usize,
+                instances.map_or(0, |instances| instances.len()),
+            )
         })
-        .map(|(entity, name, _, _)| (name.as_str(), entity))
+        .filter(|&(_, _, limit, owned)| owned < limit)
         .collect::<Vec<_>>();
     candidates.sort();
     if candidates.is_empty() {
-        next.set(RewardStep::Card);
         return;
     }
-    let (_, offer) = candidates[rand::random_range(0..candidates.len())];
-    commands.spawn((Offer::new(offer), DespawnOnExit(RewardStep::Relic)));
-}
-
-/// 項目が決定されたら(`MessageReader<MenuChosen>`)、その項目を実行する。選択と決定を見るのは `menu_input_system`。
-/// 動くのは、`Take` か `Skip` を持つ項目だけ(ほかの段の項目の古い `MenuChosen` は無視する)。
-/// 「取る」(`Take`)は、提示された定義に `Grant` を積む。「取らない」(`Skip`)は何も取らない。どちらも、カードの段へ進む。
-pub fn reward_system(
-    mut commands: Commands,
-    mut chosen: MessageReader<MenuChosen>,
-    offer: Single<&Offer>,
-    takes: Query<(), With<Take>>,
-    skips: Query<(), With<Skip>>,
-    player: Single<Entity, With<Player>>,
-    mut next: ResMut<NextState<RewardStep>>,
-) {
-    for MenuChosen(item) in chosen.read() {
-        let take = takes.contains(*item);
-        if !take && !skips.contains(*item) {
-            continue;
-        }
-        if take {
-            commands
-                .entity(offer.definition())
-                .queue(Grant::new(*player));
-        }
-        next.set(RewardStep::Card);
-    }
+    let (_, definition, _, before) = candidates[rand::random_range(0..candidates.len())];
+    commands.entity(definition).queue(Grant::new(*player));
+    commands.spawn((
+        Gained::new(definition, before),
+        DespawnOnExit(AppState::Reward),
+    ));
 }

@@ -1,15 +1,14 @@
 use crate::fixtures::{
-    LIMITS, battle_app, battle_app_with_relics, cards_of, count, frame, player, set_cards,
-    set_group, state_of, step_of, tap, to_card_step, win,
+    battle_app, battle_app_with_relics, cards_of, count, frame, player, set_cards, set_group,
+    state_of, tap, to_reward, win,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-use tetrogue::game::card::component::Pick;
-use tetrogue::game::relic::component::Take;
+use tetrogue::game::card::component::{Offers, Pick, Skip};
 use tetrogue::game::shared::component::{Card, InstanceOf};
 use tetrogue::game::shared::message::MenuChosen;
-use tetrogue::game::shared::schedule::{AppState, RewardStep};
-use tetrogue::game::shared::ui::component::MenuItem;
+use tetrogue::game::shared::schedule::AppState;
+use tetrogue::game::shared::ui::component::{Menu, MenuItem};
 
 /// 提示されているカードの名前(`Name` の順)。
 fn offered(app: &mut App) -> Vec<String> {
@@ -29,7 +28,7 @@ fn offered(app: &mut App) -> Vec<String> {
 #[test]
 fn 候補が3枚より多いなら_3枚を重ならずに提示する() {
     for _ in 0..20 {
-        let mut app = to_card_step(&[
+        let mut app = to_reward(&[
             ("a", 5, 0),
             ("b", 5, 0),
             ("c", 5, 0),
@@ -60,8 +59,6 @@ fn 同じ組のカードは_1回の提示に1枚まで() {
         );
         set_group(&mut app, &["a", "b", "c"], "g");
         win(&mut app, 100);
-        tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
         // 組のない d と e は必ず出て、組の a・b・c からは1枚だけ。
         let names = offered(&mut app);
         assert_eq!(names.len(), 3, "{names:?}");
@@ -77,7 +74,7 @@ fn 同じ組のカードは_1回の提示に1枚まで() {
 #[test]
 fn 組のない定義は_制限されない() {
     for _ in 0..10 {
-        let mut app = to_card_step(&[("a", 5, 0), ("b", 5, 0), ("c", 5, 0)]);
+        let mut app = to_reward(&[("a", 5, 0), ("b", 5, 0), ("c", 5, 0)]);
         assert_eq!(offered(&mut app), ["a", "b", "c"]);
     }
 }
@@ -89,8 +86,6 @@ fn スピン強化は_何度提示しても_1回に1枚までで_ほかのカー
     for _ in 0..40 {
         let mut app = battle_app(1);
         win(&mut app, 100);
-        tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
         let names = offered(&mut app);
         let spins = names
             .iter()
@@ -106,23 +101,23 @@ fn スピン強化は_何度提示しても_1回に1枚までで_ほかのカー
 
 #[test]
 fn 候補が3枚より少ないなら_ある分だけ提示する() {
-    let mut app = to_card_step(&[("a", 5, 0), ("b", 5, 0)]);
+    let mut app = to_reward(&[("a", 5, 0), ("b", 5, 0)]);
     assert_eq!(offered(&mut app), ["a", "b"]);
-    let mut app = to_card_step(&[("a", 5, 0)]);
+    let mut app = to_reward(&[("a", 5, 0)]);
     assert_eq!(offered(&mut app), ["a"]);
 }
 
 #[test]
 fn 上限に達したカードは_候補に出ない() {
     for _ in 0..20 {
-        let mut app = to_card_step(&[("a", 2, 2), ("b", 5, 4), ("c", 1, 1), ("d", 5, 0)]);
+        let mut app = to_reward(&[("a", 2, 2), ("b", 5, 4), ("c", 1, 1), ("d", 5, 0)]);
         assert_eq!(offered(&mut app), ["b", "d"]);
     }
 }
 
 #[test]
 fn 決定すると_そのカードを持ち_戦闘へ進む() {
-    let mut app = to_card_step(&[("a", 5, 0), ("b", 5, 1)]);
+    let mut app = to_reward(&[("a", 5, 0), ("b", 5, 1)]);
     // 先頭は a。下へ動かして b を決める。
     tap(&mut app, KeyCode::ArrowDown);
     tap(&mut app, KeyCode::Enter);
@@ -142,84 +137,102 @@ fn 決定すると_そのカードを持ち_戦闘へ進む() {
 }
 
 #[test]
-fn 画面の_entity_は_段を出ると消える() {
-    let mut app = to_card_step(&[("a", 5, 0)]);
-    assert_eq!(count::<MenuItem>(&mut app), 1);
+fn 画面の_entity_は_獲得画面を出ると消える() {
+    let mut app = to_reward(&[("a", 5, 0)]);
+    // カード1枚と、スキップ。
+    assert_eq!(count::<MenuItem>(&mut app), 2);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(count::<MenuItem>(&mut app), 0);
     assert_eq!(count::<Pick>(&mut app), 0);
+    assert_eq!(count::<Offers>(&mut app), 0);
 }
 
 #[test]
-fn カードの段は_pick_のない項目の決定を無視する() {
-    let mut app = to_card_step(&[("a", 5, 0)]);
-    // レリックの段の項目の古い通知(項目はもうない、または印が違う)を流す。
-    let stale = app.world_mut().spawn(Take).id();
+fn カードの画面は_pick_も_skip_もない項目の決定を無視する() {
+    let mut app = to_reward(&[("a", 5, 0)]);
+    // 項目ではないものと、もうない項目の通知を流す。
+    let stale = app.world_mut().spawn_empty().id();
     app.world_mut().write_message(MenuChosen(stale));
     app.world_mut()
         .write_message(MenuChosen(Entity::PLACEHOLDER));
     frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
-    assert_eq!(step_of(&app), RewardStep::Card);
     assert!(cards_of(&mut app).is_empty());
 }
 
 #[test]
-fn 候補がなければ_カードの段はすぐ戦闘へ進む() {
+fn 候補がなくても_獲得画面にはスキップだけが並び_決定すると戦闘へ進む() {
     let mut app = battle_app(1);
     set_cards(&mut app, &[("a", 1, 1)]);
     win(&mut app, 100);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Reward);
+    assert_eq!(count::<Offers>(&mut app), 1);
     assert_eq!(count::<Pick>(&mut app), 0);
+    assert_eq!(count::<Skip>(&mut app), 1);
+    assert_eq!(count::<MenuItem>(&mut app), 1);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(cards_of(&mut app).get("a"), Some(&1));
 }
 
 #[test]
-fn レリックの段は取る_取らない_候補なしのどれでも_カードの段へ進む() {
-    // 取る。
-    let mut app = battle_app(1);
-    set_cards(&mut app, &[("a", 5, 0)]);
-    win(&mut app, 100);
-    assert_eq!(step_of(&app), RewardStep::Relic);
+fn スキップを決めると_カードを取らずに戦闘へ進む() {
+    let mut app = to_reward(&[("a", 5, 0), ("b", 5, 0)]);
+    // スキップは最後の項目(先頭の上は末尾)。
+    tap(&mut app, KeyCode::ArrowUp);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(step_of(&app), RewardStep::Card);
-    // 取らない。
-    let mut app = battle_app(1);
-    set_cards(&mut app, &[("a", 5, 0)]);
-    win(&mut app, 100);
-    let keys = [KeyCode::ArrowDown, KeyCode::Enter];
-    frame(&mut app, 16, &keys, &keys);
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(step_of(&app), RewardStep::Card);
-    // レリックの候補なし(自動スキップ)。
-    let mut app = battle_app_with_relics(&LIMITS);
-    set_cards(&mut app, &[("a", 5, 0)]);
-    win(&mut app, 100);
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(step_of(&app), RewardStep::Card);
-    assert_eq!(count::<Pick>(&mut app), 1);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert!(cards_of(&mut app).values().all(|&owned| owned == 0));
 }
 
 #[test]
-fn 勝つたびに_レリックの段_カードの段_戦闘の順に進む() {
+fn 決定の動作は_項目の印に従い_並びの位置には従わない() {
+    // スキップを先頭に並べ替える。先頭(スキップ)を決めても取らず、2番目(カード)を決めると取る。
+    let reorder = |app: &mut App| {
+        let world = app.world_mut();
+        let menu = world
+            .query_filtered::<Entity, With<Menu>>()
+            .single(world)
+            .unwrap();
+        let mut items = world.get::<Children>(menu).unwrap().to_vec();
+        items.reverse();
+        world.entity_mut(menu).replace_children(&items);
+    };
+    let mut app = to_reward(&[("a", 5, 0)]);
+    reorder(&mut app);
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(cards_of(&mut app).get("a"), None);
+    let mut app = to_reward(&[("a", 5, 0)]);
+    reorder(&mut app);
+    tap(&mut app, KeyCode::ArrowDown);
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(cards_of(&mut app).get("a"), Some(&1));
+}
+
+#[test]
+fn 勝つたびに_獲得画面_戦闘の順に進む() {
     let mut app = battle_app(1);
     set_cards(&mut app, &[("a", 5, 0)]);
     for owned in 1..=2 {
         win(&mut app, 100);
         assert_eq!(state_of(&app), AppState::Reward);
-        assert_eq!(step_of(&app), RewardStep::Relic);
-        tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
-        assert_eq!(step_of(&app), RewardStep::Card);
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
         assert_eq!(cards_of(&mut app).get("a"), Some(&owned));
     }
+}
+
+#[test]
+fn 獲得画面は_メニューを1つだけ持つ() {
+    let mut app = battle_app_with_relics(&[]);
+    win(&mut app, 100);
+    assert_eq!(count::<Menu>(&mut app), 1);
 }
