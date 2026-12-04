@@ -15,6 +15,6 @@ impl HoldEnabled {
     }
 }
 
-/// HOLD の枠(地、外枠、見出し)。`HoldEnabled` が真の戦闘でだけ作る。
+/// HOLD の枠の Entity の印。地、外枠、見出し(`Text2d`)を持つ。`HoldEnabled` が真の戦闘でだけ作る。
 #[derive(Component)]
 pub struct HoldPanel;

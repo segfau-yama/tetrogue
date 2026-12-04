@@ -5,6 +5,7 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use crate::game::core::services::placement::Placement;
 use crate::game::mino::component::{GhostMino, GhostVisible, Look};
+use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{CELL, Z_ACTIVE, Z_GHOST, cell_center};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -19,11 +20,11 @@ pub const GHOST_ALPHA: f32 = 0.22;
 pub fn mino_spawn_system(
     mut commands: Commands,
     textures: Res<Textures>,
-    colors: Single<&MinoColors>,
+    colors: Single<&MinoColors, With<Player>>,
     minos: Query<(Entity, &Mino), Added<Mino>>,
 ) {
     for (entity, mino) in &minos {
-        let display = Display::of(mino.kind(), *colors);
+        let display = Display::of(mino.kind(), &colors);
         commands
             .entity(entity)
             .insert((
@@ -93,7 +94,11 @@ pub type Blocks<'w, 's> = Query<
 
 /// 操作中のミノの見た目が変わったとき、盤面の位置と、子のスプライトの位置と色を更新する。
 /// 接地中のロックダウンのタイマーだけの変化は、処理しない。盤面の上にはみ出した(隠し行の)マスは描かない。
-pub fn mino_system(board: Single<&Board>, mut minos: Query<MinoLook>, mut blocks: Blocks) {
+pub fn mino_system(
+    board: Single<&BoardSize, With<Player>>,
+    mut minos: Query<MinoLook>,
+    mut blocks: Blocks,
+) {
     let board = *board;
     for (mino, display, mut look, mut transform, mut visibility, children) in &mut minos {
         if !matches!(mino.state(), MinoState::Move { .. }) {
@@ -148,24 +153,22 @@ pub fn offsets(mino: &Mino) -> Vec<Vec2> {
         .collect()
 }
 
-/// `ghost_system` が読む、プレイヤーの Component(盤面、ゴーストを出すか、色、敗北)。
-type GhostRules = (
-    Ref<'static, Board>,
-    Ref<'static, GhostVisible>,
-    &'static MinoColors,
-    Has<Defeated>,
-);
+/// `ghost_system` が読む、プレイヤーの Component(ゴーストを出すか、色)。
+type GhostRules = (Ref<'static, GhostVisible>, &'static MinoColors);
 
 /// 操作中のミノの着地位置を、ミノの色で薄く出す。盤面か操作中のミノの位置・向きが変わったときだけ更新する。
 /// 操作中のミノがないとき(敗北を含む)と、ゴーストを出さないルール(`GhostVisible`)のときは、隠す。
 pub fn ghost_system(
-    player: Single<GhostRules>,
+    field: Single<(Ref<Board>, Has<Defeated>)>,
+    rules: Single<GhostRules, With<Player>>,
+    size: Single<&BoardSize, With<Player>>,
     minos: Query<&Mino>,
     ghost: Single<(&Children, &mut Visibility), With<GhostMino>>,
     mut blocks: Query<(&mut Transform, &mut Sprite, &mut Visibility), Without<GhostMino>>,
     mut last: Local<Option<Option<(MinoKind, Index, Direction)>>>,
 ) {
-    let (board, ghost_visible, colors, defeated) = player.into_inner();
+    let (board, defeated) = field.into_inner();
+    let (ghost_visible, colors) = rules.into_inner();
     let moving = minos
         .iter()
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
@@ -189,7 +192,7 @@ pub fn ghost_system(
         let Ok((mut transform, mut sprite, mut shown)) = blocks.get_mut(child) else {
             continue;
         };
-        transform.translation = cell_center(&board, cell).extend(Z_GHOST);
+        transform.translation = cell_center(&size, cell).extend(Z_GHOST);
         sprite.color = color;
         shown.set_if_neq(if cell.i < board.hidden_rows() as i32 {
             Visibility::Hidden

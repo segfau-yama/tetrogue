@@ -1,40 +1,12 @@
-use crate::game::core::models::board::{Board, GARBAGE};
+use crate::game::core::models::board::GARBAGE;
 use crate::game::core::models::mino::{Index, MinoKind};
 use bevy::prelude::*;
 use num_complex::Complex;
 
-/// 盤面の大きさ(ルールの値)。戦闘の開始時に、この値から `Board` を作る。カードやレリックで変える(次の戦闘から反映される)。
-/// 初期値は `board.toml`。
+/// 盤面の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、`Board`、敗北したときの `Defeated`、盤面の見た目(地、マス目、外枠、セル、敗北の覆い)を持つ。
+/// 敗北したら止まる system は、この Entity を `Without<Defeated>` で受け取る(`Defeated` は、この Entity にだけ付く)。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BoardSize {
-    width: usize,
-    visible_rows: usize,
-    hidden_rows: usize,
-}
-
-impl BoardSize {
-    /// ミノが出現できない値(幅が `MIN_WIDTH` 未満、表示行か隠し行が 0)は `assert!` で拒否する。
-    pub fn new(width: usize, visible_rows: usize, hidden_rows: usize) -> Self {
-        Board::check_size(width, visible_rows, hidden_rows);
-        Self {
-            width,
-            visible_rows,
-            hidden_rows,
-        }
-    }
-
-    pub fn width(&self) -> usize {
-        self.width
-    }
-
-    pub fn visible_rows(&self) -> usize {
-        self.visible_rows
-    }
-
-    pub fn hidden_rows(&self) -> usize {
-        self.hidden_rows
-    }
-}
+pub struct Field;
 
 /// 敗北の原因。ラン終了画面に出す。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,7 +19,7 @@ pub enum DefeatCause {
     TopOut,
 }
 
-/// 敗北した(ブロックアウト、ロックアウト、トップアウト)プレイヤーに付ける。原因を持つ。
+/// 敗北した(ブロックアウト、ロックアウト、トップアウト)盤面(`Field`)に付ける。原因を持つ。
 /// services の `GameOver`(判定の型)と区別するため、`Defeated` と名づける。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Defeated {
@@ -81,7 +53,7 @@ impl Cell {
     }
 }
 
-/// 敗北の覆い(UI)。`Defeated` があるときだけ表示する。
+/// 敗北の覆い(`Field` の子)。`Defeated` があるときだけ表示する。
 #[derive(Component)]
 pub struct DefeatedCover;
 

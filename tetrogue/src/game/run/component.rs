@@ -4,6 +4,10 @@ use crate::game::shared::config::{RelicConfig, RelicKind};
 use bevy::prelude::{Component, Resource};
 use std::collections::BTreeMap;
 
+/// 戦闘の上端の帯の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、FLOOR・GOLD・ボスまでの階数の文字を子に持つ。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Banner;
+
 /// ボスが出る階の間隔。この倍数の階がボス。
 pub const BOSS_EVERY: u32 = 10;
 

@@ -75,7 +75,8 @@ impl EnemyStats {
     }
 }
 
-/// 敵。どの階の敵か、ボスかどうかを持つ(ボスのデバフは、これを見て足す)。
+/// 敵の Entity の印。どの階の敵か、ボスかどうかを持つ(ボスのデバフは、これを見て足す)。
+/// 戦闘ごとに作り(`DespawnOnExit(Battle)`)、`Health`、`AttackBar`、`Bounty` と、右半分の領域の見た目(地、外枠、バー、敵の見た目、文字)を持つ。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Enemy {
     floor: u32,
@@ -206,15 +207,11 @@ impl AttackBar {
     }
 }
 
-/// 敵の領域の枠(右半分)。
-#[derive(Component)]
-pub struct EnemyPanel;
-
 /// 攻撃バーの、満ちた部分(world のスプライト)。
 #[derive(Component)]
 pub struct AttackFill;
 
-/// 攻撃バーの文字(UI)。次の攻撃のライン数と残り時間。
+/// 攻撃バーの文字(`Text2d`)。次の攻撃のライン数と残り時間。
 #[derive(Component)]
 pub struct AttackText;
 
@@ -222,6 +219,6 @@ pub struct AttackText;
 #[derive(Component)]
 pub struct HealthFill;
 
-/// HP バーの文字(UI)。現在値 / 最大値。
+/// HP バーの文字(`Text2d`)。現在値 / 最大値。
 #[derive(Component)]
 pub struct HealthText;

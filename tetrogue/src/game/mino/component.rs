@@ -22,7 +22,11 @@ impl GravityInterval {
     }
 }
 
-/// 自動で1マス落ちるまでの時間を計るタイマー。戦闘ごとに、`GravityInterval` から作り直す。
+/// 操作の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、操作の状態(`Gravity`、`SoftDrop`、`Shift`)を持つ。見た目はない。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Controller;
+
+/// 自動で1マス落ちるまでの時間を計るタイマー。戦闘ごとに、`GravityInterval` から作る。
 #[derive(Component, Clone, Debug)]
 pub struct Gravity(Timer);
 

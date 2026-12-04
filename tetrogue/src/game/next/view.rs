@@ -1,45 +1,48 @@
-//! NEXT の枠と、Next のミノの描画。表示数(`NextVisible`)が 0(古典ルール)なら、枠もミノも表示しない。
-//! 枠は、内部の待ち行列の長さ(`NEXT_LEN`)ぶんの高さで、起動時に作る。
-use crate::game::core::models::board::Board;
+//! NEXT の枠の Entity(`NextPanel`)の作成と、Next のミノの描画。表示数(`NextVisible`)が 0(古典ルール)なら、枠もミノも表示しない。
+//! 枠は、内部の待ち行列の長さ(`NEXT_LEN`)ぶんの高さで、戦闘の開始時に作る。
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::services::spawn::NEXT_LEN;
 use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
 use crate::game::next::component::{NextPanel, NextVisible};
+use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{
     CELL, FONT, FRAME_COLOR, HEADER, HEADER_COLOR, HEADER_PADDING, MINI_CELL, PANEL_COLOR,
-    SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, right_panel, text_font, ui_node,
+    SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, right_panel, text_font,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 
 /// NEXT の1つ分の高さ。
 pub const SLOT: f32 = 88.0;
 
 /// NEXT 枠の(中心、大きさ)。
-fn panel(board: &Board) -> (Vec2, Vec2) {
+fn panel(board: &BoardSize) -> (Vec2, Vec2) {
     right_panel(board, HEADER + NEXT_LEN as f32 * SLOT)
 }
 
 /// NEXT の、順番 `count`(0 が次)のミノの中心。
-fn slot(board: &Board, count: u32) -> Vec2 {
+fn slot(board: &BoardSize, count: u32) -> Vec2 {
     let (center, size) = panel(board);
     center + Vec2::new(0.0, size.y / 2.0 - HEADER - (count as f32 + 0.5) * SLOT)
 }
 
-/// NEXT の枠の地と外枠(world)、見出しの帯(UI)。戦闘の開始時に作り、戦闘が終わると消える。作った直後は非表示で、`panel_system` が表示数に合わせる。
-pub fn next_setup_system(mut commands: Commands, player: Single<(&Board, &NextVisible)>) {
+/// NEXT の枠の Entity(`NextPanel`)。地と外枠、見出しの帯と文字(`Text2d`)を持つ。戦闘の開始時に作り、戦闘が終わると消える。
+/// 作った直後に、表示数を読んで枠を出すかを決める(`panel_system` は、表示数が変わったときだけ動く)。
+pub fn next_setup_system(
+    mut commands: Commands,
+    player: Single<(&BoardSize, &NextVisible), With<Player>>,
+) {
     let (board, next_visible) = *player;
     let (center, size) = panel(board);
-    // 戦闘ごとに作り直すので、作るときに表示数を読んで、枠を出すかを決める(`panel_system` は、表示数が変わったときだけ動く)。
-    let shown = shown(next_visible);
     commands
         .spawn((
             NextPanel,
             DespawnOnExit(AppState::Battle),
             Sprite::from_color(PANEL_COLOR, size),
             Transform::from_translation(center.extend(Z_PANEL)),
-            shown,
+            shown(next_visible),
         ))
         .with_children(|panel| {
             for (offset, bar) in frame_bars(size) {
@@ -48,21 +51,18 @@ pub fn next_setup_system(mut commands: Commands, player: Single<(&Board, &NextVi
                     Transform::from_translation(offset.extend(Z_GRID - Z_PANEL)),
                 ));
             }
+            let header = Vec2::new(0.0, size.y / 2.0 - HEADER / 2.0);
+            panel.spawn((
+                Sprite::from_color(HEADER_COLOR, Vec2::new(SIDE_PANEL, HEADER)),
+                Transform::from_translation(header.extend(Z_GRID - Z_PANEL)),
+                children![(
+                    Text2d::new("NEXT"),
+                    text_font(FONT),
+                    Anchor::CENTER_LEFT,
+                    Transform::from_xyz(HEADER_PADDING - SIDE_PANEL / 2.0, 0.0, 1.0),
+                )],
+            ));
         });
-    let header = Vec2::new(SIDE_PANEL, HEADER);
-    commands
-        .spawn((
-            NextPanel,
-            Node {
-                padding: UiRect::left(Val::Px(HEADER_PADDING)),
-                align_items: AlignItems::Center,
-                ..ui_node(center + Vec2::new(0.0, size.y / 2.0 - HEADER / 2.0), header)
-            },
-            BackgroundColor(HEADER_COLOR),
-            shown,
-            DespawnOnExit(AppState::Battle),
-        ))
-        .with_child((Text::new("NEXT"), text_font(FONT), TextShadow::default()));
 }
 
 /// 表示数が 0 より大きいときだけ、枠を表示する。
@@ -76,13 +76,10 @@ fn shown(next_visible: &NextVisible) -> Visibility {
 
 /// NEXT の枠は、表示する Next があるときだけ表示する。
 pub fn panel_system(
-    next_visible: Single<&NextVisible, Changed<NextVisible>>,
-    mut panels: Query<&mut Visibility, With<NextPanel>>,
+    next_visible: Single<&NextVisible, (With<Player>, Changed<NextVisible>)>,
+    mut panel: Single<&mut Visibility, With<NextPanel>>,
 ) {
-    let shown = shown(&next_visible);
-    for mut visibility in &mut panels {
-        visibility.set_if_neq(shown);
-    }
+    panel.set_if_neq(shown(&next_visible));
 }
 
 /// `next_system` が更新する、ミノの Entity の Component。
@@ -97,7 +94,7 @@ type NextLook = (
 /// next 状態のミノの位置と大きさ、子のスプライトの位置を更新する。順番の位置に、小さく置く。
 /// 表示数(`NextVisible`)以降の Next は、表示しない。古典ルールの表示数は 0 なので、1つも見えない。
 pub fn next_system(
-    player: Single<(&Board, &NextVisible)>,
+    player: Single<(&BoardSize, &NextVisible), With<Player>>,
     mut minos: Query<NextLook>,
     mut blocks: Blocks,
 ) {

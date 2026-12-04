@@ -1,4 +1,4 @@
-use crate::game::board::component::{DefeatCause, Defeated};
+use crate::game::board::component::{DefeatCause, Defeated, Field};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
@@ -9,12 +9,13 @@ use crate::game::core::services::rotation::normal::NormalRotation;
 use crate::game::core::services::rotation::srs::SrsRotation;
 use crate::game::core::services::spin::Spin;
 use crate::game::mino::component::{
-    GhostVisible, Gravity, GravityInterval, LockDown, RotationRule, Shift, ShiftKeys, ShiftMove,
-    Side, SoftDrop,
+    Controller, GhostVisible, Gravity, GravityInterval, LockDown, RotationRule, Shift, ShiftKeys,
+    ShiftMove, Side, SoftDrop,
 };
 use crate::game::shared::component::Player;
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
+use crate::game::shared::schedule::AppState;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -38,9 +39,11 @@ pub fn shift_system(
     control: Res<ControlConfig>,
     handling: Res<HandlingConfig>,
     time: Res<Time>,
-    player: Single<(&Board, &mut Shift), Without<Defeated>>,
+    board: Single<&Board, Without<Defeated>>,
+    mut shift: Single<&mut Shift>,
     mut minos: Query<&mut Mino>,
 ) {
+    let board = *board;
     let held = |codes: &[KeyCode]| keys.any_pressed(codes.iter().copied());
     let pressed = |codes: &[KeyCode]| keys.any_just_pressed(codes.iter().copied());
     let shift_keys = ShiftKeys {
@@ -49,7 +52,6 @@ pub fn shift_system(
         left_pressed: pressed(&control.shift_left),
         right_pressed: pressed(&control.shift_right),
     };
-    let (board, mut shift) = player.into_inner();
     let (new_shift, shift_move) = shift.tick(shift_keys, &handling, time.delta());
     shift.set_if_neq(new_shift);
     let Some(ShiftMove { side, count }) = shift_move else {
@@ -105,17 +107,18 @@ fn operations<R: RotationService<Mino = Mino, Board = Board>>(
 pub fn rotate_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
-    player: Single<(&Board, &RotationRule), Without<Defeated>>,
+    board: Single<&Board, Without<Defeated>>,
+    rule: Single<&RotationRule, With<Player>>,
     mut minos: Query<&mut Mino>,
 ) {
-    let (board, rule) = player.into_inner();
+    let board = *board;
     let Some(mut mino) = minos
         .iter_mut()
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
     else {
         return;
     };
-    let operations = match rule {
+    let operations = match *rule {
         RotationRule::Normal => operations::<NormalRotation>(&control),
         RotationRule::Srs => operations::<SrsRotation>(&control),
     };
@@ -141,31 +144,31 @@ pub fn rotate_system(
 /// ミノを着地位置まで落とし、ロックダウンを確定させる。固定は `lock_system` が行う。
 /// ハードドロップキーが押されたときだけ実行する(`hard_drop_pressed`)。
 pub fn hard_drop_system(
-    player: Single<(&Board, &mut ScoreBoard), Without<Defeated>>,
+    board: Single<&Board, Without<Defeated>>,
+    mut score_board: Single<&mut ScoreBoard>,
     mut minos: Query<&mut Mino>,
 ) {
-    let (board, mut score_board) = player.into_inner();
+    let board = *board;
     let Some(mut mino) = minos
         .iter_mut()
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
     else {
         return;
     };
-    let (dropped, scored) = Placement::hard_drop(*mino, board, *score_board);
+    let (dropped, scored) = Placement::hard_drop(*mino, board, **score_board);
     mino.set_if_neq(dropped);
     score_board.set_if_neq(scored);
 }
 
-/// ソフトドロップのキーが押されているかを、`SoftDrop` に書く。
+/// ソフトドロップのキーが押されているかを、`SoftDrop` に書く。敗北したら止まる。
 pub fn soft_drop_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
-    mut query: Query<&mut SoftDrop>,
+    _field: Single<(), (With<Field>, Without<Defeated>)>,
+    mut soft_drop: Single<&mut SoftDrop>,
 ) {
     let pressed = keys.any_pressed(control.soft_drop.iter().copied());
-    for mut soft_drop in &mut query {
-        soft_drop.set_if_neq(SoftDrop::new(pressed));
-    }
+    soft_drop.set_if_neq(SoftDrop::new(pressed));
 }
 
 /// タイマーが満了した回数だけ、操作中のミノを1マスずつ落とす。落とせなければ、残りは処理しない。
@@ -174,10 +177,13 @@ pub fn soft_drop_system(
 pub fn gravity_system(
     time: Res<Time>,
     handling: Res<HandlingConfig>,
-    player: Single<(&Board, &mut ScoreBoard, &mut Gravity, &SoftDrop), Without<Defeated>>,
+    board: Single<&Board, Without<Defeated>>,
+    mut score_board: Single<&mut ScoreBoard>,
+    controller: Single<(&mut Gravity, &SoftDrop)>,
     mut minos: Query<&mut Mino>,
 ) {
-    let (board, mut score_board, mut gravity, soft_drop) = player.into_inner();
+    let (mut gravity, soft_drop) = controller.into_inner();
+    let board = *board;
     let Some(mut mino) = minos
         .iter_mut()
         .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
@@ -218,7 +224,7 @@ pub fn gravity_system(
     } else {
         0
     };
-    let scored = (0..cells).fold(*score_board, |score_board, _| {
+    let scored = (0..cells).fold(**score_board, |score_board, _| {
         ScoreBoard::add_soft_drop(score_board)
     });
     score_board.set_if_neq(scored);
@@ -229,16 +235,18 @@ pub fn gravity_system(
 /// 順番は、接地の確認、スピンの判定、固定、ロックアウトの判定、ライン消去。
 /// 空中のミノは、`count` が 0 でも固定しない(`lock` は接地を確かめないので、ここで先に確かめる)。
 /// ハードドロップと自動落下(猶予の満了、やり直しの使い切り)の、どちらで確定したミノもここで固定する。
-/// 固定したミノの Entity は消し、自動移動を止める(DCD)。`Locked` で、固定したミノ・マス・消えた行・結果を知らせる。
+/// 固定したミノの Entity は消し、自動移動を止める(DCD)。ロックアウトなら、盤面(`Field`)に `Defeated` を付ける。`Locked` で、固定したミノ・マス・消えた行・結果を知らせる。
 /// Next の補充と次のミノの出現は `next` の system、出したミノが置けるか(ブロックアウト)は `board` の system が行う。
 pub fn lock_system(
     mut commands: Commands,
     mut locked_messages: MessageWriter<Locked>,
     handling: Res<HandlingConfig>,
-    player: Single<(Entity, &mut Board, &mut ScoreBoard, &mut Shift), Without<Defeated>>,
+    field: Single<(Entity, &mut Board), Without<Defeated>>,
+    mut score_board: Single<&mut ScoreBoard>,
+    mut shift: Single<&mut Shift>,
     minos: Query<(Entity, &Mino)>,
 ) {
-    let (player, mut board, mut score_board, mut shift) = player.into_inner();
+    let (field, mut board) = field.into_inner();
     let Some((locking, mino)) = minos
         .iter()
         .map(|(entity, mino)| (entity, *mino))
@@ -255,11 +263,11 @@ pub fn lock_system(
     };
     if GameOver::check_lock_out(&mino, &locked) {
         commands
-            .entity(player)
+            .entity(field)
             .insert(Defeated::new(DefeatCause::LockOut));
     }
     let rows = locked.clear_rows();
-    let (cleared, scored) = Placement::clear(locked, *score_board, is_spin.then_some(&mino));
+    let (cleared, scored) = Placement::clear(locked, **score_board, is_spin.then_some(&mino));
     locked_messages.write(Locked {
         mino,
         cells: mino.cells(),
@@ -284,16 +292,17 @@ pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: R
     ));
 }
 
-/// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Rule`)に、ルールの値から、戦闘ごとの操作の状態を作り直す。
-/// 重力のタイマー(`GravityInterval` から)、自動移動(`Shift`)、ソフトドロップ(`SoftDrop`)。ルールの値は、そのまま残す。
-pub fn reset_system(
+/// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に、操作の Entity(`Controller`)を作る。戦闘が終わると消える。
+/// 重力のタイマー(`GravityInterval` から)、自動移動(`Shift`)、ソフトドロップ(`SoftDrop`)を、新しい状態で持つ。
+pub fn controller_spawn_system(
     mut commands: Commands,
-    player: Single<(Entity, &GravityInterval), With<Player>>,
+    interval: Single<&GravityInterval, With<Player>>,
 ) {
-    let (entity, interval) = *player;
-    commands.entity(entity).insert((
-        Gravity::new(interval),
+    commands.spawn((
+        Controller,
+        Gravity::new(*interval),
         Shift::default(),
         SoftDrop::default(),
+        DespawnOnExit(AppState::Battle),
     ));
 }

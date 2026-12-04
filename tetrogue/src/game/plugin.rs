@@ -7,6 +7,7 @@ use super::shared::message::{Attacked, Locked};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
 use super::{battle, board, enemy, hold, mino, next, relic, run, save, score, title};
 use bevy::prelude::*;
+use bevy::sprite::Text2dShadow;
 
 /// ゲーム全体。設定の読み込み、メッセージ(`Locked`、`Attacked`)の登録、画面の State(`AppState`)と system の実行順の設定を行い、関心事ごとの Plugin を束ねる。
 /// 戦闘中の system(`Set` の各セット)は、`AppState::Battle` の間だけ動く。
@@ -23,6 +24,7 @@ impl bevy::prelude::Plugin for Plugin {
             .add_message::<Attacked>()
             .init_resource::<UiScale>()
             .insert_resource(ClearColor(Color::BLACK))
+            .register_required_components::<Text2d, Text2dShadow>()
             .add_systems(Startup, camera_setup_system)
             .add_systems(Update, ui_scale_system)
             .insert_resource(BoardConfig::load())
@@ -37,14 +39,7 @@ impl bevy::prelude::Plugin for Plugin {
             )
             .configure_sets(
                 OnEnter(AppState::Battle),
-                (
-                    EnterSet::Run,
-                    EnterSet::Build,
-                    EnterSet::Player,
-                    EnterSet::Rule,
-                    EnterSet::View,
-                )
-                    .chain(),
+                (EnterSet::Run, EnterSet::Build, EnterSet::Spawn).chain(),
             )
             .configure_sets(
                 Update,

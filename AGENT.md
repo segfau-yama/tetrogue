@@ -26,10 +26,13 @@
 - **数値は、部品の中の値で持つ。**
 - **機能を足す = その機能の system が使うデータの Component と、その system を足す。** 中央の一覧(全種類の enum、全種類を振り分ける match、全種類を並べた設定ファイル)に書き足す形にしない。たとえばレリックを1つ足すときは、効果の Component と、それを読む system を足すだけで済むようにする。
 - **フォルダごとに Entity を作る。** 関心事のフォルダは、自分の Entity を自分で作る。Entity は「印(マーカー)+ データ + 見た目(UI の部品)」を持つ。データ用と表示用の Entity を二重に作らない。
+  - 戦闘ごとの Entity(どれも `DespawnOnExit(Battle)`): board の `Field`(`Board`、敗北したときの `Defeated`、盤面と敗北の覆い)、mino の `Controller`(`Gravity`・`SoftDrop`・`Shift`。見た目なし)、score の `Scorer`(`ScoreBoard`、HUD)、next の `NextPanel`、hold の `HoldPanel`(Hold があるときだけ)、battle の `Bout`(`AttackQueue`・`CountedScore`・判定後の `BattleJudged`、被弾予定のゲージ)、enemy の `Enemy`(`Health`・`AttackBar`・`Bounty`、敵の領域)、run の `Banner`(上端の帯)。
+  - 戦闘画面の文字は `Text2d`(world)で、その Entity の子にする(z > 0)。影は `Text2dShadow`(起動時に `Text2d` の必須の部品として登録)。
   - 数が変わるもの・複数あるもの(ミノ、盤面のマス)は、別の Entity にする(子にしてよい)。
   - 寿命が違うものは、別の Entity にする。ラン全体で残る `Player` と、戦闘ごとに作り直す Entity は同居させない。
 - **UI も部品にする。** 画面に共通の見た目(全画面の枠、メニュー、横バー、パネルの枠、影つきの文字)は、Component として1か所に定義し、各画面はそれを付けるだけにする。
-- **`Single` は必ず印で絞る。** 条件に合わない `Single` は、エラーにならず黙って飛ばされる。`Player` を読むものは `With<Player>`、各フォルダの Entity を読むものはその印を付ける。
+- **`Single` は必ず絞る。印か、その Entity にしかないデータ型で絞る。** 条件に合わない `Single` は、エラーにならず黙って飛ばされる。`Player` を読むものは `With<Player>`。ほかのフォルダの Entity は、そのデータの型で受け取る(例: 得点板を書き換える mino は `Single<&mut ScoreBoard>`。`Scorer` は import しない)。印は、自分のフォルダの見た目の system が使う。
+- **敗北したら止まる。** `Defeated` は `Field` にだけ付く。敗北したら止まる system は、`Field` を `Without<Defeated>` で受け取る(`Single<&Board, Without<Defeated>>`。データが要らなければ `Single<(), (With<Field>, Without<Defeated>)>`)。`Field` 以外の `Single` に `Without<Defeated>` を付けない(常に通って、止まらない)。
 
 ### 2.3 型と関数
 
@@ -70,7 +73,7 @@ tetrogue/             ゲーム本体。依存: tetris_core、bevy ほか
 ```text
 tetrogue/src/game/
   core/      tetris_core の trait を実装するデータ型とサービス。Bevy の system・Plugin・設定は置かない
-  shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品)
+  shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`)
   関心事のフォルダ: board, mino, next, hold, score, battle, enemy, run, relic, save, title(のちに card, shop, debuff)
 ```
 
@@ -79,13 +82,21 @@ tetrogue/src/game/
 - 設定(toml)は、ビルド時に埋め込む変わらない基準値(盤面、操作、敵、相殺など)だけ。機能の一覧を設定ファイルに書かない(2.2)。
 - **依存の向き:** `tetris_core` ← `core` ← 関心事のフォルダ。フォルダ同士は `shared` ← `board` ← `mino` ← `next`・`hold`、`board` ← `battle`、`enemy` ← `battle` のように下から上へ参照しない。循環は禁止。`score` は表示だけで、`core` と `shared` だけに依存する。
 
+### 3.3 戦闘の開始(`OnEnter(Battle)`)
+
+`EnterSet` を `Run` → `Build` → `Spawn` の順に流す。
+
+- `Run`: `Player` がなければ作る(ランの開始)。永続のレリックから、ラン中の持ち物を作る。
+- `Build`: レリックから、ルールの値(`Player` の部品)を基準値から作り直す。
+- `Spawn`: 各フォルダが、自分の Entity を作る(2.2)。`Player`(ルールの値。盤面の大きさは `BoardSize`)と `Run` だけを読み、`Spawn` の中に順番は要らない。前の戦闘の Message の掃除もここ。
+
 ## 4. tetrogue の仕様
 
 ### 4.1 概要
 
 - テトリスで敵と戦うローグライク。固定の一本道で、1ラン = 階を順に戦う。10階ごとにボス。敵は上限なく強くなる。
 - **ダメージ = スコアの増分**(ソフトドロップ・ハードドロップの点を含む)。
-- 戦闘ごとに、盤面と得点板(スコア・レベル・REN・B2B)をリセットする。
+- 戦闘ごとに、盤面と得点板(スコア・レベル・REN・B2B)を新しく作る(戦闘の Entity は、戦闘を出るときにすべて消える)。
 - ブロックアウト、ロックアウト、トップアウトで即敗北。同じ更新で勝ちと敗北が重なったら、勝ちを優先する。
 
 ### 4.2 攻撃と相殺
@@ -150,7 +161,7 @@ tetrogue/src/game/
 - `OnEnter(初期 State)` は `Startup` より先に動く。画面が読む Resource は、`Plugin::build` で入れるか `FromWorld` にする。
 - 親の State の `OnEnter` は、計算された State(`InRun`)の `OnEnter` より先に動く。
 - 同じ State への遷移(`Battle` → `Battle`)でも、既定では `OnExit`・`OnEnter` が走る。`InRun` は `ALLOW_SAME_STATE_TRANSITIONS = false` にしてある。
-- `On<Add<T>>` は、部品が初めて付いたときにしか発火しない。戦闘ごとに入れ直す部品を見る observer は作らない。
+- `On<Add<T>>` は、部品が初めて付いたときにしか発火しない。戦闘ごとに作り直す部品を見る observer は作らない。
 - 段の実行条件(`run_if`)は、1回の実行につき1度だけ評価され、結果が使い回される。
 - Message は `OnEnter(Battle)` で空にするので、戦闘をまたいで届ける通知は observer の Event(`commands.trigger`)にする。
 - 書き戻しは `set_if_neq` を使い、`Changed` で描画を更新できるようにする。

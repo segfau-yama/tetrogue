@@ -1,12 +1,13 @@
 use super::system::{
-    damage_system, judge_system, queue_system, reset_system, rise_system, rule_setup_system,
+    damage_system, judge_system, messages_clear_system, queue_system, rise_system,
+    rule_setup_system,
 };
-use super::view::{gauge_setup_system, gauge_system};
+use super::view::{bout_setup_system, gauge_system};
 use crate::game::enemy::system::attack_system;
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
 
-/// プレイヤーへの `OffsetRate` の追加(`Player` の追加を見る)と、戦闘の開始時(`OnEnter(Battle)`)のキューの入れ直しと郵便受けの掃除(`EnterSet::Player`)、ゲージの作成(`EnterSet::View`)。
+/// プレイヤーへの `OffsetRate` の追加(`Player` の追加を見る)と、戦闘の開始時(`OnEnter(Battle)`)の、前の戦闘の Message の掃除と、戦闘の Entity(`Bout`。キューとゲージ)の作成(`EnterSet::Spawn`)。
 /// 戦闘中は、`Set::Battle` で、キュー、ダメージと相殺、せり上がりの順に動く(敵の攻撃バーの進行 `attack_system` のあと)。
 /// そのあと `Set::Judge` で勝敗を決め、`Set::Render` でゲージを更新する。
 pub struct Plugin;
@@ -17,8 +18,8 @@ impl bevy::prelude::Plugin for Plugin {
             .add_systems(
                 OnEnter(AppState::Battle),
                 (
-                    reset_system.in_set(EnterSet::Player),
-                    gauge_setup_system.in_set(EnterSet::View),
+                    messages_clear_system.in_set(EnterSet::Spawn),
+                    bout_setup_system.in_set(EnterSet::Spawn),
                 ),
             )
             .add_systems(

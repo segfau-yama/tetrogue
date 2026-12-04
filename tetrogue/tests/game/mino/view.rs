@@ -34,10 +34,7 @@ fn 操作中のミノは盤面の位置に置かれ_ゴーストより手前() {
     let mut app = app();
     put(&mut app, floating_t());
     frame(&mut app, 16, &[], &[]);
-    let board = {
-        let world = app.world_mut();
-        world.query::<&Board>().single(world).unwrap().clone()
-    };
+    let board = crate::fixtures::size_of(&mut app);
     let m = moving(&mut app);
     let world = app.world_mut();
     let (transform, visibility) = world
@@ -193,6 +190,7 @@ fn ゴーストは着地位置に薄い色で出る() {
     let mut app = ghost_app();
     put(&mut app, floating_t());
     frame(&mut app, 16, &[], &[]);
+    let size = crate::fixtures::size_of(&mut app);
     let (board, m) = {
         let m = moving(&mut app);
         let world = app.world_mut();
@@ -211,7 +209,7 @@ fn ゴーストは着地位置に薄い色で出る() {
         .map(|child| world.get::<Transform>(*child).unwrap().translation)
         .collect::<Vec<_>>();
     for (translation, cell) in translations.iter().zip(landed.cells()) {
-        assert_eq!(*translation, cell_center(&board, cell).extend(Z_GHOST));
+        assert_eq!(*translation, cell_center(&size, cell).extend(Z_GHOST));
     }
     let color = world.get::<Sprite>(children[0]).unwrap().color;
     assert!(color.alpha() < 0.5);

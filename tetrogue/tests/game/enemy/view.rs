@@ -2,7 +2,7 @@ use crate::fixtures::{app, battle_app, count, frame, set_bar, set_health, set_sc
 use bevy::prelude::*;
 use std::time::Duration;
 use tetrogue::game::enemy::component::{
-    AttackBar, AttackFill, AttackText, EnemyPanel, EnemyStats, Health, HealthFill, HealthText,
+    AttackBar, AttackFill, AttackText, Enemy, EnemyStats, Health, HealthFill, HealthText,
 };
 use tetrogue::game::enemy::view::{BAR_SIZE, BOSS_FIGURE_COLOR, FIGURE_COLOR, FIGURE_SIZE};
 use tetrogue::game::shared::layout::ENEMY_PANEL;
@@ -10,7 +10,7 @@ use tetrogue::game::shared::layout::ENEMY_PANEL;
 fn text_of<T: Component>(app: &mut App) -> String {
     let world = app.world_mut();
     world
-        .query_filtered::<&Text, With<T>>()
+        .query_filtered::<&Text2d, With<T>>()
         .single(world)
         .unwrap()
         .0
@@ -41,10 +41,10 @@ fn figure_color(app: &mut App) -> Color {
 #[test]
 fn 敵の領域の枠が1つあり_右半分にある() {
     let mut app = app();
-    assert_eq!(count::<EnemyPanel>(&mut app), 1);
+    assert_eq!(count::<Enemy>(&mut app), 1);
     let world = app.world_mut();
     let (transform, visibility) = world
-        .query_filtered::<(&Transform, &Visibility), With<EnemyPanel>>()
+        .query_filtered::<(&Transform, &Visibility), With<Enemy>>()
         .single(world)
         .unwrap();
     assert_ne!(*visibility, Visibility::Hidden);

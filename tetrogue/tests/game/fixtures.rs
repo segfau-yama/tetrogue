@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 use tetrogue::game;
 use tetrogue::game::battle::component::AttackQueue;
-use tetrogue::game::board::component::Defeated;
+use tetrogue::game::board::component::{Defeated, Field};
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::models::score_board::ScoreBoard;
@@ -19,7 +19,7 @@ use tetrogue::game::relic::component::Offer;
 use tetrogue::game::run::component::{Relics, Run};
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
-use tetrogue::game::shared::component::Player;
+use tetrogue::game::shared::component::{BoardSize, Player};
 use tetrogue::game::shared::config::{RelicConfig, RelicKind};
 use tetrogue::game::shared::message::Locked;
 use tetrogue::game::shared::schedule::AppState;
@@ -387,6 +387,15 @@ pub fn set_board(app: &mut App, board: Board) {
     *world.query::<&mut Board>().single_mut(world).unwrap() = board;
 }
 
+/// プレイヤーの盤面の大きさ。
+pub fn size_of(app: &mut App) -> BoardSize {
+    let world = app.world_mut();
+    *world
+        .query_filtered::<&BoardSize, With<Player>>()
+        .single(world)
+        .unwrap()
+}
+
 pub fn board_of(app: &mut App) -> Board {
     let world = app.world_mut();
     world.query::<&Board>().single(world).unwrap().clone()
@@ -452,7 +461,16 @@ pub fn set_score(app: &mut App, score: u64) {
 pub fn player(app: &mut App) -> Entity {
     let world = app.world_mut();
     world
-        .query_filtered::<Entity, With<Board>>()
+        .query_filtered::<Entity, With<Player>>()
+        .single(world)
+        .unwrap()
+}
+
+/// 盤面の Entity(`Field`)。
+pub fn field(app: &mut App) -> Entity {
+    let world = app.world_mut();
+    world
+        .query_filtered::<Entity, With<Field>>()
         .single(world)
         .unwrap()
 }
@@ -504,14 +522,21 @@ pub fn set_run(app: &mut App, run: Run) {
         .unwrap() = run;
 }
 
-/// 画面のすべての文字(UI の `Text`)。
+/// 画面のすべての文字(UI の `Text` と、戦闘画面の `Text2d`)。
 pub fn texts(app: &mut App) -> Vec<String> {
     let world = app.world_mut();
-    world
+    let mut shown = world
         .query::<&Text>()
         .iter(world)
         .map(|text| text.0.clone())
-        .collect()
+        .collect::<Vec<_>>();
+    shown.extend(
+        world
+            .query::<&Text2d>()
+            .iter(world)
+            .map(|text| text.0.clone()),
+    );
+    shown
 }
 
 /// `T` を持つ Entity の数。

@@ -5,7 +5,7 @@ use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
 
 /// プレイヤーへの `NextVisible` の追加(`Player` の追加を見る)と、固定のあとの Next の補充と、次のミノの出現(`Set::Next`)。補充してから出す。
-/// NEXT の枠の作成(`OnEnter(Battle)` の `EnterSet::View`)と、枠と Next のミノの描画(`Set::Render`)も登録する。
+/// NEXT の枠の Entity(`NextPanel`)の作成(`OnEnter(Battle)` の `EnterSet::Spawn`)と、枠と Next のミノの描画(`Set::Render`)も登録する。
 pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
@@ -13,7 +13,7 @@ impl bevy::prelude::Plugin for Plugin {
         app.add_observer(rule_setup_system)
             .add_systems(
                 OnEnter(AppState::Battle),
-                next_setup_system.in_set(EnterSet::View),
+                next_setup_system.in_set(EnterSet::Spawn),
             )
             .add_systems(
                 Update,

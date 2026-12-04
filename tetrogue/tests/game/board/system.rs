@@ -8,18 +8,28 @@ use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::shared::config::BoardConfig;
 
 #[test]
-fn プレイヤーの_entity_に盤面とスコアが付く() {
+fn 戦闘の盤面の_entity_に盤面が付く() {
     let mut app = app();
     let world = app.world_mut();
     let config = BoardConfig::load();
-    let (board, score_board) = world
-        .query::<(&Board, &ScoreBoard)>()
-        .single(world)
-        .unwrap();
+    let board = world.query::<&Board>().single(world).unwrap();
     assert_eq!(board.width(), config.width);
     assert_eq!(board.hidden_rows(), config.hidden_rows);
     assert_eq!(board.rows().len(), config.hidden_rows + config.visible_rows);
-    assert_eq!(*score_board, ScoreBoard::default());
+}
+
+#[test]
+fn 得点板は盤面とは別の_entity_で_戦闘ごとに新しく作られる() {
+    let mut app = app();
+    let world = app.world_mut();
+    assert_eq!(
+        *world.query::<&ScoreBoard>().single(world).unwrap(),
+        ScoreBoard::default()
+    );
+    assert_eq!(
+        world.query::<(&Board, &ScoreBoard)>().iter(world).count(),
+        0
+    );
 }
 
 #[test]
@@ -127,7 +137,7 @@ fn ブロックアウトの原因が敗北に残る() {
 
 #[test]
 fn board_size_は盤面の大きさを持つ() {
-    use tetrogue::game::board::component::BoardSize;
+    use tetrogue::game::shared::component::BoardSize;
     let size = BoardSize::new(12, 22, 20);
     assert_eq!(
         (size.width(), size.visible_rows(), size.hidden_rows()),
@@ -138,17 +148,17 @@ fn board_size_は盤面の大きさを持つ() {
 #[test]
 #[should_panic(expected = "盤面の幅")]
 fn board_size_は出現できない幅を拒否する() {
-    tetrogue::game::board::component::BoardSize::new(3, 20, 20);
+    tetrogue::game::shared::component::BoardSize::new(3, 20, 20);
 }
 
 #[test]
 #[should_panic(expected = "表示する行")]
 fn board_size_は表示行_0_を拒否する() {
-    tetrogue::game::board::component::BoardSize::new(10, 0, 20);
+    tetrogue::game::shared::component::BoardSize::new(10, 0, 20);
 }
 
 #[test]
 #[should_panic(expected = "隠し行")]
 fn board_size_は隠し行_0_を拒否する() {
-    tetrogue::game::board::component::BoardSize::new(10, 20, 0);
+    tetrogue::game::shared::component::BoardSize::new(10, 20, 0);
 }

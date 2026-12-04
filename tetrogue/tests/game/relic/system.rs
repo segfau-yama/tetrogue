@@ -7,7 +7,7 @@ use crate::fixtures::{
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
-use tetrogue::game::board::component::{BoardSize, MinoColors};
+use tetrogue::game::board::component::MinoColors;
 use tetrogue::game::core::models::mino::{Mino, MinoKind, MinoState};
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::hold::component::{HoldEnabled, HoldPanel};
@@ -15,6 +15,7 @@ use tetrogue::game::mino::component::{GhostVisible, LockDown, RotationRule};
 use tetrogue::game::next::component::{NextPanel, NextVisible, SpawnRule};
 use tetrogue::game::relic::component::{Offer, RewardItem, RewardMenu};
 use tetrogue::game::run::component::Relics;
+use tetrogue::game::shared::component::BoardSize;
 use tetrogue::game::shared::config::{RelicConfig, RelicKind};
 use tetrogue::game::shared::schedule::AppState;
 
@@ -206,10 +207,8 @@ fn 点数表と盤面の大きさは_レリックでは変わらない() {
         player.insert(table);
     });
     let world = app.world_mut();
-    let (size, score) = world
-        .query::<(&BoardSize, &ScoreBoard)>()
-        .single(world)
-        .unwrap();
+    let size = *world.query::<&BoardSize>().single(world).unwrap();
+    let score = *world.query::<&ScoreBoard>().single(world).unwrap();
     assert_eq!(
         (size.width(), size.visible_rows(), size.hidden_rows()),
         (10, 20, 20)
@@ -248,8 +247,8 @@ fn 永続のレリックは_ランの最初の戦闘から効く() {
         moving(&mut app).state(),
         MinoState::Move { count: 4, .. }
     ));
-    assert_eq!(count::<HoldPanel>(&mut app), 2);
-    assert_eq!(count::<NextPanel>(&mut app), 2);
+    assert_eq!(count::<HoldPanel>(&mut app), 1);
+    assert_eq!(count::<NextPanel>(&mut app), 1);
     assert_eq!(
         next_count(&mut app),
         tetrogue::game::core::services::spawn::NEXT_LEN - 1

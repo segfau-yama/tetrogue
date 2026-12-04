@@ -28,8 +28,7 @@ fn ホールドできないルールでは_枠を作らない() {
 #[test]
 fn ホールドできるルールでは_枠と見出しが出る() {
     let mut app = hold_app();
-    // 地と見出しの2つ。
-    assert_eq!(panels(&mut app), 2);
+    assert_eq!(panels(&mut app), 1);
     assert!(
         crate::fixtures::texts(&mut app)
             .iter()
@@ -49,7 +48,7 @@ fn ホールドしたミノは枠の中に小さく出る() {
     let visibility = *app.world().get::<Visibility>(entity).unwrap();
     assert_eq!(visibility, Visibility::Inherited);
     // 盤面の左に出る。
-    let board = crate::fixtures::board_of(&mut app);
+    let board = crate::fixtures::size_of(&mut app);
     assert!(
         transform.translation.x
             < cell_center(
@@ -71,7 +70,7 @@ fn 出現位置から動かさずにホールドして戻すと_操作中の位�
     tap(&mut app, KeyCode::KeyC);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(moving_entity(&mut app), first);
-    let board = crate::fixtures::board_of(&mut app);
+    let board = crate::fixtures::size_of(&mut app);
     let transform = transform_of(&app, first);
     assert_eq!(
         transform.translation,

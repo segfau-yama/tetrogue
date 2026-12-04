@@ -21,18 +21,20 @@ pub fn hold_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
     handling: Res<HandlingConfig>,
-    player: Single<(&Board, &HoldEnabled, &LockDown, &mut Shift), Without<Defeated>>,
+    board: Single<&Board, Without<Defeated>>,
+    rules: Single<(&HoldEnabled, &LockDown), With<Player>>,
+    mut shift: Single<&mut Shift>,
     mut minos: Query<&mut Mino>,
 ) {
     if !keys.any_just_pressed(control.hold.iter().copied()) {
         return;
     }
-    let (board, enabled, lock_down, mut shift) = player.into_inner();
+    let (enabled, lock_down) = *rules;
     if !enabled.enabled() {
         return;
     }
     let before = minos.iter().copied().collect::<Vec<_>>();
-    let after = HoldSwap::hold(before.clone(), board);
+    let after = HoldSwap::hold(before.clone(), &board);
     if after == before {
         return;
     }

@@ -1,10 +1,10 @@
 //! 画面の配置の計算。設計解像度、左右の領域、盤面の位置と大きさ、枠の位置、セルの中心座標を求める式と、
 //! 複数の関心事の `view.rs` で使う値(セルの大きさ、重なりの順、枠の色)を置く。カメラ、`UiScale`、文字のフォント(`text_font`、`install_font`)もここ。
-//! world は、画面の中心が原点、x は右が正、y は上が正。UI(Bevy UI)も、同じ座標で `ui_node` に渡す。
+//! world は、画面の中心が原点、x は右が正、y は上が正。戦闘画面の文字は `Text2d`(world)。UI(Bevy UI)は、同じ座標で `ui_node` に渡す。
 //! カメラは設計解像度が収まるように拡縮し、`UiScale` も同じ倍率にそろえるので、world と UI の位置は、ウィンドウの大きさによらずそろう。
 //! 画面は 16:9。左半分が自分の領域(被弾予定のゲージ、盤面、HOLD と NEXT の枠、統計、SCORE)、右半分が敵の領域。上端に、FLOOR の帯。
-use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
+use crate::game::shared::component::BoardSize;
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
 use bevy::text::FontSize;
@@ -30,7 +30,7 @@ pub const GAUGE_WIDTH: f32 = 20.0;
 pub const GAUGE_GAP: f32 = 10.0;
 /// 盤面の左で、外枠とゲージがふさぐ幅。HOLD の枠は、その左に置く。
 pub const GAUGE_SPACE: f32 = FRAME_THICKNESS + GAUGE_GAP + GAUGE_WIDTH;
-/// HOLD / NEXT の枠の見出しの帯の高さ(UI)、色、文字の大きさ、左の余白。
+/// HOLD / NEXT の枠の見出しの帯の高さ、色、文字の大きさ、左の余白。
 pub const HEADER: f32 = 44.0;
 pub const HEADER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
 pub const FONT: f32 = 30.0;
@@ -39,12 +39,14 @@ pub const HEADER_PADDING: f32 = 14.0;
 pub const MINI_CELL: f32 = 22.0;
 
 /// 重なりの順番(`Transform` の z)。大きいほど手前。
-/// 地 < グリッド・枠 < 固定ブロック < ゴースト < 操作中のミノ。HUD は UI で、最も手前。
+/// 地 < グリッド・枠 < 固定ブロック < ゴースト < 操作中のミノ < 敗北の覆い。文字は、載せる Entity の子(z > 0)に置く。
 pub const Z_PANEL: f32 = 1.0;
 pub const Z_GRID: f32 = 2.0;
 pub const Z_BLOCK: f32 = 3.0;
 pub const Z_GHOST: f32 = 4.0;
 pub const Z_ACTIVE: f32 = 5.0;
+/// 敗北の覆い。盤面のすべてより手前。
+pub const Z_COVER: f32 = 6.0;
 
 /// 盤面と枠の地の色。黒い背景の上で、範囲が分かる程度の暗い色。
 pub const PANEL_COLOR: Color = Color::srgb(0.04, 0.04, 0.06);
@@ -53,13 +55,12 @@ pub const FRAME_THICKNESS: f32 = 4.0;
 pub const FRAME_COLOR: Color = Color::srgba(0.75, 0.82, 1.0, 0.9);
 
 /// 盤面(見える行だけ)の大きさ。
-pub fn board_size(board: &Board) -> Vec2 {
-    let visible = board.rows().len() - board.hidden_rows();
-    Vec2::new(board.width() as f32, visible as f32) * CELL
+pub fn board_size(size: &BoardSize) -> Vec2 {
+    Vec2::new(size.width() as f32, size.visible_rows() as f32) * CELL
 }
 
 /// 盤面のマス `index`(隠し行を含む行番号)の中心。隠し行のマスは、盤面の上にはみ出した位置になる。
-pub fn cell_center(board: &Board, index: Index) -> Vec2 {
+pub fn cell_center(board: &BoardSize, index: Index) -> Vec2 {
     let size = board_size(board);
     let row = index.i - board.hidden_rows() as i32;
     BOARD_CENTER
@@ -70,7 +71,7 @@ pub fn cell_center(board: &Board, index: Index) -> Vec2 {
 }
 
 /// 盤面の右の枠の(中心、大きさ)。盤面の上端に、枠の上端をそろえる。
-pub fn right_panel(board: &Board, height: f32) -> (Vec2, Vec2) {
+pub fn right_panel(board: &BoardSize, height: f32) -> (Vec2, Vec2) {
     let size = board_size(board);
     let panel = Vec2::new(SIDE_PANEL, height);
     (
@@ -84,7 +85,7 @@ pub fn right_panel(board: &Board, height: f32) -> (Vec2, Vec2) {
 }
 
 /// 盤面の左の枠(HOLD)の(中心、大きさ)。盤面の上端に、枠の上端をそろえる。被弾予定のゲージの左に置く。
-pub fn left_panel(board: &Board, height: f32) -> (Vec2, Vec2) {
+pub fn left_panel(board: &BoardSize, height: f32) -> (Vec2, Vec2) {
     let size = board_size(board);
     let panel = Vec2::new(SIDE_PANEL, height);
     (

@@ -1,10 +1,13 @@
-//! 敵の領域(右半分)の描画。上から、攻撃バー(次の攻撃のライン数と残り時間)、敵の見た目(いまはプレースホルダー。名前と階、ボスの表示)、HP バー(現在値 / 最大値)。
+//! 敵の Entity(`Enemy`)の作成と、敵の領域(右半分)の描画。上から、攻撃バー(次の攻撃のライン数と残り時間)、敵の見た目(いまはプレースホルダー。名前と階、ボスの表示)、HP バー(現在値 / 最大値)。
 //! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、バーと文字は、値が変わったときだけ更新する。
 use crate::game::enemy::component::{
-    AttackBar, AttackFill, AttackText, Enemy, EnemyPanel, Health, HealthFill, HealthText,
+    AttackBar, AttackFill, AttackText, Bounty, Enemy, EnemyStats, Health, HealthFill, HealthText,
 };
+use crate::game::run::component::Run;
+use crate::game::shared::component::Player;
+use crate::game::shared::config::EnemyConfig;
 use crate::game::shared::layout::{
-    ENEMY_PANEL, FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL, frame_bars, text_font, ui_node,
+    ENEMY_PANEL, FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL, frame_bars, text_font,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -26,10 +29,10 @@ pub const FIGURE_Y: f32 = 30.0;
 pub const NAME_Y: f32 = -230.0;
 pub const HEALTH_TEXT_Y: f32 = -305.0;
 pub const HEALTH_BAR_Y: f32 = -355.0;
-/// 文字の行の高さと、文字の大きさ。
-pub const TEXT_HEIGHT: f32 = 44.0;
+/// 文字の大きさと、領域の枠からの高さ(手前に出すため)。
 pub const FONT: f32 = 32.0;
 pub const NAME_FONT: f32 = 40.0;
+const Z_TEXT: f32 = 3.0;
 
 /// 敵の領域の見出しの名前。ボスは階も出す。
 fn name(enemy: &Enemy) -> String {
@@ -46,19 +49,30 @@ fn fill(fraction: f32) -> (f32, Vec2) {
     ((width - BAR_SIZE.x) / 2.0, Vec2::new(width, BAR_SIZE.y))
 }
 
-/// 敵の領域(地、外枠、攻撃バー、敵の見た目、名前、HP バー)。バーの中身と文字は、`attack_system`・`health_system` が決める。
-pub fn panel_setup_system(mut commands: Commands, enemy: Single<&Enemy>) {
+/// 敵の Entity(`Enemy`)を作る。いまの階の能力値(`EnemyStats::of`)から、`Health`・`AttackBar`・`Bounty` を付け、
+/// 敵の領域(地、外枠、攻撃バー、敵の見た目、名前、HP バー)の見た目を、子に持つ。バーの中身と文字は、`attack_bar_system`・`health_system` が決める。
+/// 戦闘の開始時(`EnterSet::Spawn`)に作り、戦闘が終わると消える。
+pub fn enemy_spawn_system(
+    mut commands: Commands,
+    run: Single<&Run, With<Player>>,
+    config: Res<EnemyConfig>,
+) {
+    let stats = EnemyStats::of(&config, run.floor(), run.is_boss());
+    let enemy = Enemy::new(run.floor(), run.is_boss());
     let (center, size) = ENEMY_PANEL;
-    let font = |size: f32| text_font(size);
-    let text_size = Vec2::new(BAR_SIZE.x, TEXT_HEIGHT);
-    let centered = |y: f32| Node {
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::Center,
-        ..ui_node(center + Vec2::new(0.0, y), text_size)
+    let text = |text: String, font: f32, y: f32| {
+        (
+            Text2d::new(text),
+            text_font(font),
+            Transform::from_xyz(0.0, y, Z_TEXT),
+        )
     };
     commands
         .spawn((
-            EnemyPanel,
+            enemy,
+            Health::new(stats.hp),
+            AttackBar::new(stats.interval, stats.lines, stats.delay),
+            Bounty::new(stats.gold),
             Sprite::from_color(PANEL_COLOR, size),
             Transform::from_translation(center.extend(Z_PANEL)),
             DespawnOnExit(AppState::Battle),
@@ -99,33 +113,17 @@ pub fn panel_setup_system(mut commands: Commands, enemy: Single<&Enemy>) {
                 ),
                 Transform::from_xyz(0.0, FIGURE_Y, Z_GRID - Z_PANEL),
             ));
+            panel.spawn((AttackText, text(String::new(), FONT, ATTACK_TEXT_Y)));
+            panel.spawn(text(name(&enemy), NAME_FONT, NAME_Y));
+            panel.spawn((HealthText, text(String::new(), FONT, HEALTH_TEXT_Y)));
         });
-    commands.spawn((
-        centered(ATTACK_TEXT_Y),
-        DespawnOnExit(AppState::Battle),
-        children![(AttackText, Text::new(""), font(FONT), TextShadow::default())],
-    ));
-    commands.spawn((
-        centered(NAME_Y),
-        DespawnOnExit(AppState::Battle),
-        children![(
-            Text::new(name(&enemy)),
-            font(NAME_FONT),
-            TextShadow::default()
-        )],
-    ));
-    commands.spawn((
-        centered(HEALTH_TEXT_Y),
-        DespawnOnExit(AppState::Battle),
-        children![(HealthText, Text::new(""), font(FONT), TextShadow::default())],
-    ));
 }
 
 /// 攻撃バーが変わったとき、満ち具合と、文字(次の攻撃のライン数と残り秒数)を更新する。
 pub fn attack_bar_system(
     bar: Single<&AttackBar, (With<Enemy>, Changed<AttackBar>)>,
     mut fills: Query<(&mut Sprite, &mut Transform), With<AttackFill>>,
-    mut texts: Query<&mut Text, With<AttackText>>,
+    mut texts: Query<&mut Text2d, With<AttackText>>,
 ) {
     let (x, size) = fill(bar.fraction());
     for (mut sprite, mut transform) in &mut fills {
@@ -148,7 +146,7 @@ pub fn attack_bar_system(
 pub fn health_system(
     health: Single<&Health, (With<Enemy>, Changed<Health>)>,
     mut fills: Query<(&mut Sprite, &mut Transform), With<HealthFill>>,
-    mut texts: Query<&mut Text, With<HealthText>>,
+    mut texts: Query<&mut Text2d, With<HealthText>>,
 ) {
     let (x, size) = fill(health.fraction());
     for (mut sprite, mut transform) in &mut fills {

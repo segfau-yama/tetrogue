@@ -30,9 +30,8 @@ fn nexts(app: &mut App) -> Vec<(u32, bool)> {
 fn 古典ルールでは_next_の枠もミノも見えない() {
     let mut app = app();
     frame(&mut app, 16, &[], &[]);
-    // 地と見出しの2つ。
     let panels = panels(&mut app);
-    assert_eq!(panels.len(), 2);
+    assert_eq!(panels.len(), 1);
     assert!(panels.iter().all(|v| *v == Visibility::Hidden));
     let nexts = nexts(&mut app);
     assert!(!nexts.is_empty());

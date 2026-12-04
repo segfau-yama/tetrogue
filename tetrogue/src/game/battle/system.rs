@@ -1,5 +1,5 @@
-use crate::game::battle::component::{AttackQueue, BattleJudged, CountedScore, OffsetRate};
-use crate::game::board::component::{DefeatCause, Defeated};
+use crate::game::battle::component::{AttackQueue, BattleJudged, Bout, CountedScore, OffsetRate};
+use crate::game::board::component::{DefeatCause, Defeated, Field};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::enemy::component::{Bounty, Enemy, Health};
@@ -18,17 +18,11 @@ pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: R
         .insert(OffsetRate::new(config.points_per_line));
 }
 
-/// 戦闘の開始時(`OnEnter(Battle)`)に、被弾予定のキューとダメージにしたスコアを空に入れ直し、前の戦闘の `Attacked` と `Locked` を空にする。
-pub fn reset_system(
-    mut commands: Commands,
-    player: Single<Entity, With<Player>>,
+/// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に、前の戦闘の `Attacked` と `Locked` を空にする。
+pub fn messages_clear_system(
     mut attacked: ResMut<Messages<Attacked>>,
     mut locked: ResMut<Messages<Locked>>,
 ) {
-    commands
-        .entity(*player)
-        .remove::<BattleJudged>()
-        .insert((AttackQueue::default(), CountedScore::default()));
     attacked.clear();
     locked.clear();
 }
@@ -37,7 +31,8 @@ pub fn reset_system(
 pub fn queue_system(
     time: Res<Time>,
     mut attacked: MessageReader<Attacked>,
-    mut queue: Single<&mut AttackQueue, Without<Defeated>>,
+    _field: Single<(), (With<Field>, Without<Defeated>)>,
+    mut queue: Single<&mut AttackQueue>,
 ) {
     let ticked = attacked
         .read()
@@ -50,38 +45,34 @@ pub fn queue_system(
 /// スコアの増分(ドロップの点も含む)で、キューを打ち消し、余りを敵の HP へのダメージにする。
 /// 増分は、`ScoreBoard::score()` と `CountedScore` の差。固定1回の得点(`LockResult::points`)は使わない。
 pub fn damage_system(
-    player: Single<
-        (
-            &ScoreBoard,
-            &OffsetRate,
-            &mut CountedScore,
-            &mut AttackQueue,
-        ),
-        Without<Defeated>,
-    >,
+    _field: Single<(), (With<Field>, Without<Defeated>)>,
+    score_board: Single<&ScoreBoard>,
+    rate: Single<&OffsetRate, With<Player>>,
+    bout: Single<(&mut CountedScore, &mut AttackQueue)>,
     mut health: Single<&mut Health, With<Enemy>>,
 ) {
-    let (score_board, rate, mut counted, mut queue) = player.into_inner();
+    let (mut counted, mut queue) = bout.into_inner();
     let points = score_board.score().saturating_sub(counted.score());
     if points == 0 {
         return;
     }
-    let (offset, damage) = queue.clone().offset(points, *rate);
+    let (offset, damage) = queue.clone().offset(points, **rate);
     queue.set_if_neq(offset);
     counted.set_if_neq(CountedScore::new(score_board.score()));
     let damaged = health.damage(damage);
     health.set_if_neq(damaged);
 }
 
-/// ライン消去のない固定があったとき、時間が来た攻撃のラインを、盤面の下からせり上がらせる(`BoardModel::add_line`)。
+/// ライン消去のない固定があったとき、時間が来た攻撃のラインを、盤面(`Field`)の下からせり上がらせる(`BoardModel::add_line`)。
 /// ライン消去のある固定では、せり上がらない。せり上がりでブロックが盤面の上端に届いたら(トップアウト)、敗北にする。
 /// ミノは固定で消えているので、せり上がりは、次のミノが出る(`Set::Next`)前に行う。
 pub fn rise_system(
     mut commands: Commands,
     mut locked: MessageReader<Locked>,
-    player: Single<(Entity, &mut Board, &mut AttackQueue), Without<Defeated>>,
+    field: Single<(Entity, &mut Board), Without<Defeated>>,
+    mut queue: Single<&mut AttackQueue>,
 ) {
-    let (entity, mut board, mut queue) = player.into_inner();
+    let (entity, mut board) = field.into_inner();
     // すべてのメッセージを読み切る(`any` で途中で止めない)。
     let without_clear = locked
         .read()
@@ -109,17 +100,18 @@ pub fn rise_system(
     }
 }
 
-/// 勝敗を決める。敵の HP が 0 なら、獲得画面(`Reward`)へ進む(取れるものがなければ、獲得画面がすぐ次の戦闘へ進める)。そうでなく、プレイヤーが敗北していれば、ラン終了へ進む。
+/// 勝敗を決める(`Bout` に `BattleJudged` を付けて、一度だけ)。敵の HP が 0 なら、獲得画面(`Reward`)へ進む(取れるものがなければ、獲得画面がすぐ次の戦闘へ進める)。そうでなく、プレイヤーが敗北していれば、ラン終了へ進む。
 /// 両方が同時に起きたときは、敵を倒したほうを優先する。どちらも、そのときのスコアを `Run` の合計に足し、保存のための通知(`BattleWon`・`RunEnded`)を出す。
 pub fn judge_system(
     mut commands: Commands,
     mut next: ResMut<NextState<AppState>>,
-    player: Single<(Entity, &ScoreBoard), (With<Player>, Without<BattleJudged>)>,
-    defeated: Option<Single<&Defeated, With<Player>>>,
+    bout: Single<Entity, (With<Bout>, Without<BattleJudged>)>,
+    score_board: Single<&ScoreBoard>,
+    defeated: Option<Single<&Defeated>>,
     mut run: Single<&mut Run, With<Player>>,
     enemy: Single<(&Health, &Bounty), With<Enemy>>,
 ) {
-    let (entity, score_board) = *player;
+    let entity = *bout;
     let (health, bounty) = *enemy;
     if health.is_dead() {
         commands.entity(entity).insert(BattleJudged);

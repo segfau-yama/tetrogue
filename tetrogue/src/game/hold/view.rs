@@ -1,17 +1,18 @@
-//! HOLD の枠と、ホールド中のミノの描画。`HoldEnabled` が偽(古典ルール)なら、枠は作らない。
+//! HOLD の枠の Entity(`HoldPanel`)の作成と、ホールド中のミノの描画。`HoldEnabled` が偽(古典ルール)なら、枠は作らない。
 //! 枠は盤面の左(被弾予定のゲージの左)に、盤面の上端にそろえて置く。
 use crate::game::board::component::Display;
-use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::hold::component::{HoldEnabled, HoldPanel};
 use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
+use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{
     CELL, FONT, FRAME_COLOR, HEADER, HEADER_COLOR, HEADER_PADDING, MINI_CELL, PANEL_COLOR,
-    SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, left_panel, text_font, ui_node,
+    SIDE_PANEL, Z_BLOCK, Z_GRID, Z_PANEL, frame_bars, left_panel, text_font,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 
 /// ホールドのミノを置く場所の高さ。
 pub const SLOT: f32 = 88.0;
@@ -19,19 +20,22 @@ pub const SLOT: f32 = 88.0;
 pub const LOCKED_ALPHA: f32 = 0.35;
 
 /// HOLD 枠の(中心、大きさ)。
-fn panel(board: &Board) -> (Vec2, Vec2) {
+fn panel(board: &BoardSize) -> (Vec2, Vec2) {
     left_panel(board, HEADER + SLOT)
 }
 
 /// ホールドのミノの中心。
-fn slot(board: &Board) -> Vec2 {
+fn slot(board: &BoardSize) -> Vec2 {
     let (center, size) = panel(board);
     center + Vec2::new(0.0, size.y / 2.0 - HEADER - SLOT / 2.0)
 }
 
-/// HOLD の枠の地と外枠(world)、見出しの帯(UI)。戦闘の開始時に作り、戦闘が終わると消える。
+/// HOLD の枠の Entity(`HoldPanel`)。地と外枠、見出しの帯と文字(`Text2d`)を持つ。戦闘の開始時に作り、戦闘が終わると消える。
 /// `HoldEnabled` が偽のときは作らない。
-pub fn hold_setup_system(mut commands: Commands, player: Single<(&Board, &HoldEnabled)>) {
+pub fn hold_setup_system(
+    mut commands: Commands,
+    player: Single<(&BoardSize, &HoldEnabled), With<Player>>,
+) {
     let (board, enabled) = *player;
     if !enabled.enabled() {
         return;
@@ -51,20 +55,18 @@ pub fn hold_setup_system(mut commands: Commands, player: Single<(&Board, &HoldEn
                     Transform::from_translation(offset.extend(Z_GRID - Z_PANEL)),
                 ));
             }
+            let header = Vec2::new(0.0, size.y / 2.0 - HEADER / 2.0);
+            panel.spawn((
+                Sprite::from_color(HEADER_COLOR, Vec2::new(SIDE_PANEL, HEADER)),
+                Transform::from_translation(header.extend(Z_GRID - Z_PANEL)),
+                children![(
+                    Text2d::new("HOLD"),
+                    text_font(FONT),
+                    Anchor::CENTER_LEFT,
+                    Transform::from_xyz(HEADER_PADDING - SIDE_PANEL / 2.0, 0.0, 1.0),
+                )],
+            ));
         });
-    let header = Vec2::new(SIDE_PANEL, HEADER);
-    commands
-        .spawn((
-            HoldPanel,
-            Node {
-                padding: UiRect::left(Val::Px(HEADER_PADDING)),
-                align_items: AlignItems::Center,
-                ..ui_node(center + Vec2::new(0.0, size.y / 2.0 - HEADER / 2.0), header)
-            },
-            BackgroundColor(HEADER_COLOR),
-            DespawnOnExit(AppState::Battle),
-        ))
-        .with_child((Text::new("HOLD"), text_font(FONT), TextShadow::default()));
 }
 
 /// `hold_mino_system` が更新する、ミノの Entity の Component。
@@ -80,7 +82,11 @@ type HoldLook = (
 /// hold 状態のミノを、枠の中に小さく置く。ホールドが使用済み(`locked`)の間は、暗く(`LOCKED_ALPHA`)描く。
 /// `Look` を更新するのは、`mino_system`・`next_system` と同じ見分け方で変化を見るため。
 /// 出現位置から動かさずにホールドして、すぐ戻したとき、`mino_system` が「前と同じ」と見なして位置を置き直さないのを防ぐ。
-pub fn hold_mino_system(board: Single<&Board>, mut minos: Query<HoldLook>, mut blocks: Blocks) {
+pub fn hold_mino_system(
+    board: Single<&BoardSize, With<Player>>,
+    mut minos: Query<HoldLook>,
+    mut blocks: Blocks,
+) {
     for (mino, display, mut look, mut transform, mut visibility, children) in &mut minos {
         let MinoState::Hold { locked } = mino.state() else {
             continue;
@@ -93,7 +99,7 @@ pub fn hold_mino_system(board: Single<&Board>, mut minos: Query<HoldLook>, mut b
         let min = offsets.iter().fold(Vec2::MAX, |a, &b| a.min(b));
         let max = offsets.iter().fold(Vec2::MIN, |a, &b| a.max(b));
         let center = (min + max) / 2.0;
-        transform.translation = (slot(*board) - center * scale).extend(Z_BLOCK);
+        transform.translation = (slot(&board) - center * scale).extend(Z_BLOCK);
         transform.scale = Vec3::new(scale, scale, 1.0);
         visibility.set_if_neq(Visibility::Inherited);
         let color = if locked {

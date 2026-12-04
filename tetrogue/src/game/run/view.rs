@@ -1,18 +1,21 @@
 //! 戦闘の上部の帯(FLOOR と、ボスまでの階数)と、ラン終了画面。どちらも、作ったあとは書き換えない(ランが進むときは作り直す)。
 use crate::game::board::component::DefeatCause;
-use crate::game::run::component::{Relics, Run};
+use crate::game::run::component::{Banner, Relics, Run};
 use crate::game::save::component::Profile;
 use crate::game::shared::component::Player;
 use crate::game::shared::config::RelicKind;
-use crate::game::shared::layout::{DESIGN, text_font, ui_node};
+use crate::game::shared::layout::{DESIGN, Z_PANEL, text_font, ui_node};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 
 /// 帯の高さ、色、文字の大きさ、左右の余白。画面の上端にそろえる。
 pub const BANNER_HEIGHT: f32 = 60.0;
 pub const BANNER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
 pub const BANNER_FONT: f32 = 34.0;
 pub const BANNER_PADDING: f32 = 40.0;
+/// 帯の文字の、帯からの高さ(手前に出すため)。
+const Z_TEXT: f32 = 1.0;
 /// 帯の下の、持っているレリックの行の高さ、文字の大きさ、色。盤面の上端(帯の下端から 40)の手前に収まる。
 pub const RELICS_HEIGHT: f32 = 36.0;
 pub const RELICS_FONT: f32 = 26.0;
@@ -56,7 +59,8 @@ fn relics_text(relics: &Relics) -> String {
         .join(" ")
 }
 
-/// 画面上部の帯(UI)。左に FLOOR、中央に GOLD(累計)、右に「ボスまで n 階」(ボスの階は BOSS FLOOR)。
+/// 画面上部の帯の Entity(`Banner`。`Text2d` の子を持つ)。左に FLOOR、中央に GOLD(累計)、右に「ボスまで n 階」(ボスの階は BOSS FLOOR)。
+/// 戦闘の開始時(`EnterSet::Spawn`)に作り、戦闘が終わると消える。
 /// 帯の下に、持っているレリックの略号の行(`relic_label`)を出す(持っていなければ作らない)。
 pub fn banner_setup_system(
     mut commands: Commands,
@@ -71,33 +75,32 @@ pub fn banner_setup_system(
     } else {
         (format!("ボスまで{}階", run.floors_to_boss()), Color::WHITE)
     };
+    let edge = DESIGN.x / 2.0 - BANNER_PADDING;
     commands
         .spawn((
-            Node {
-                padding: UiRect::horizontal(Val::Px(BANNER_PADDING)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                ..ui_node(center, Vec2::new(DESIGN.x, BANNER_HEIGHT))
-            },
-            BackgroundColor(BANNER_COLOR),
+            Banner,
+            Sprite::from_color(BANNER_COLOR, Vec2::new(DESIGN.x, BANNER_HEIGHT)),
+            Transform::from_translation(center.extend(Z_PANEL)),
             DespawnOnExit(AppState::Battle),
         ))
         .with_children(|banner| {
             banner.spawn((
-                Text::new(format!("FLOOR {}", run.floor())),
+                Text2d::new(format!("FLOOR {}", run.floor())),
                 font.clone(),
-                TextShadow::default(),
+                Anchor::CENTER_LEFT,
+                Transform::from_xyz(-edge, 0.0, Z_TEXT),
             ));
             banner.spawn((
-                Text::new(format!("GOLD {}", profile.gold())),
+                Text2d::new(format!("GOLD {}", profile.gold())),
                 font.clone(),
-                TextShadow::default(),
+                Transform::from_xyz(0.0, 0.0, Z_TEXT),
             ));
             banner.spawn((
-                Text::new(boss_text),
+                Text2d::new(boss_text),
                 font,
                 TextColor(boss_color),
-                TextShadow::default(),
+                Anchor::CENTER_RIGHT,
+                Transform::from_xyz(edge, 0.0, Z_TEXT),
             ));
         });
     let shown = relics_text(&relics);

@@ -1,4 +1,4 @@
-use crate::game::board::component::Defeated;
+use crate::game::board::component::{Defeated, Field};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::services::spawn::random::RandomSpawn;
@@ -12,7 +12,13 @@ use tetris_core::services::spawn::SpawnService;
 
 /// next 状態のミノが `NEXT_LEN` 個未満なら、`fill_next` で補充する(足りない分の Entity を作る。戦闘が終わると消える)。
 /// 補充の仕方は、供給のルール(`SpawnRule`)で選ぶ。画面に出す数(`NextVisible`)とは関係なく、内部の待ち行列を保つ。
-pub fn refill_system(mut commands: Commands, rule: Single<&SpawnRule>, minos: Query<&Mino>) {
+/// 敗北したら止まる。
+pub fn refill_system(
+    mut commands: Commands,
+    _field: Single<(), (With<Field>, Without<Defeated>)>,
+    rule: Single<&SpawnRule, With<Player>>,
+    minos: Query<&Mino>,
+) {
     let waiting = minos.iter().copied().collect::<Vec<_>>();
     let filled = match *rule {
         SpawnRule::Random => RandomSpawn::fill_next(waiting.clone()),
@@ -27,14 +33,15 @@ pub fn refill_system(mut commands: Commands, rule: Single<&SpawnRule>, minos: Qu
 /// 出たミノのロックダウンは、プレイヤーの `LockDown` の値で始める(`LockDown::apply`)。
 /// 古典ルールの `LockDown` は回数 0・猶予 0 なので、接地した瞬間に固定される。
 pub fn spawn_system(
-    player: Single<(&Board, &LockDown, &SpawnRule), Without<Defeated>>,
+    board: Single<&Board, Without<Defeated>>,
+    rules: Single<(&LockDown, &SpawnRule), With<Player>>,
     mut minos: Query<&mut Mino>,
 ) {
-    let (board, lock_down, rule) = *player;
+    let (lock_down, rule) = *rules;
     let before = minos.iter().copied().collect::<Vec<_>>();
     let after = match rule {
-        SpawnRule::Random => RandomSpawn::next(before.clone(), board),
-        SpawnRule::SevenBag => SevenBagSpawn::next(before.clone(), board),
+        SpawnRule::Random => RandomSpawn::next(before.clone(), &board),
+        SpawnRule::SevenBag => SevenBagSpawn::next(before.clone(), &board),
     };
     for ((mut mino, old), new) in minos.iter_mut().zip(before).zip(after) {
         let spawned = match (old.state(), new.state()) {

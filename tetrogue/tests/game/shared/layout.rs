@@ -1,8 +1,8 @@
-use crate::fixtures::{app, empty_board};
+use crate::fixtures::app;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
-use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::Index;
+use tetrogue::game::shared::component::BoardSize;
 use tetrogue::game::shared::layout::*;
 
 #[test]
@@ -12,7 +12,7 @@ fn 設計解像度は_16_9() {
 
 #[test]
 fn 盤面と_hold_next_の枠は左半分に収まる() {
-    let board = empty_board();
+    let board = BoardSize::new(10, 20, 20);
     let size = board_size(&board);
     assert_eq!(size, Vec2::new(10.0, 20.0) * CELL);
     // 盤面の左の枠(HOLD)は、盤面の幅 + 余白 + 枠の幅ぶん、左に広がる。
@@ -26,7 +26,7 @@ fn 盤面と_hold_next_の枠は左半分に収まる() {
 
 #[test]
 fn 左の枠は被弾予定のゲージの左で_盤面の上端にそろい_画面に収まる() {
-    let board = empty_board();
+    let board = BoardSize::new(10, 20, 20);
     let size = board_size(&board);
     let (center, panel) = left_panel(&board, 132.0);
     assert_eq!(center.y + panel.y / 2.0, BOARD_CENTER.y + size.y / 2.0);
@@ -36,7 +36,7 @@ fn 左の枠は被弾予定のゲージの左で_盤面の上端にそろい_画
 
 #[test]
 fn 右の枠は盤面の上端にそろう() {
-    let board = empty_board();
+    let board = BoardSize::new(10, 20, 20);
     let size = board_size(&board);
     let (center, panel) = right_panel(&board, 300.0);
     assert_eq!(center.y + panel.y / 2.0, BOARD_CENTER.y + size.y / 2.0);
@@ -52,7 +52,7 @@ fn 敵の領域は右半分にある() {
 
 #[test]
 fn セルの中心は盤面の位置から決まる() {
-    let board = empty_board();
+    let board = BoardSize::new(10, 20, 20);
     let size = board_size(&board);
     // 見える行の左上のマス。
     let top_left = cell_center(&board, Index { i: 20, j: 0 });
@@ -71,7 +71,7 @@ fn セルの中心は盤面の位置から決まる() {
 
 #[test]
 fn 盤面の幅と隠し行に合わせて配置が変わる() {
-    let narrow = Board::new(6, 10, 4);
+    let narrow = BoardSize::new(6, 10, 4);
     assert_eq!(board_size(&narrow), Vec2::new(6.0, 10.0) * CELL);
     let top_left = cell_center(&narrow, Index { i: 4, j: 0 });
     assert_eq!(

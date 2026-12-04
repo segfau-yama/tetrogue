@@ -19,6 +19,11 @@ impl OffsetRate {
     }
 }
 
+/// 戦闘の進行の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、被弾予定のキュー(`AttackQueue`)、ダメージにしたスコア(`CountedScore`)、
+/// 判定後の `BattleJudged`、被弾予定のゲージ(見た目)を持つ。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bout;
+
 /// 積まれた攻撃1つぶん。送り込むラインの数と、盤面へせり上がるまでの残り時間。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Incoming {
@@ -45,7 +50,7 @@ impl Incoming {
     }
 }
 
-/// 被弾予定の攻撃のキュー(`attack_queue`)。プレイヤーの Entity に付ける。先頭が最も古い攻撃。
+/// 被弾予定の攻撃のキュー(`attack_queue`)。`Bout` に付ける。先頭が最も古い攻撃。
 /// 打ち消しで割り切れなかった点数(端数)は、次の打ち消しに持ち越す。キューが空になったときの端数は、敵へのダメージにする。
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AttackQueue {
@@ -165,6 +170,6 @@ pub struct DueFill;
 #[derive(Component)]
 pub struct PendingFill;
 
-/// その戦闘の勝敗を判定済みであることを示すマーカー。同じ戦闘で `judge_system` が二重に発火するのを防ぐ。
+/// その戦闘の勝敗を判定済みであることを示すマーカー(`Bout` に付く)。同じ戦闘で `judge_system` が二重に発火するのを防ぐ。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BattleJudged;

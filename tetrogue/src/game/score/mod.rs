@@ -1,4 +1,4 @@
-//! HUD(SCORE、LEVEL、LINES)の描画。得点板(`ScoreBoard`)の更新は、操作と固定の system(`mino/`)が行う。
+//! 得点板の Entity(`Scorer`。`ScoreBoard` と HUD(SCORE、LEVEL、LINES))。得点板の更新は、操作と固定の system(`mino/`)が行う。
 pub mod component;
 mod plugin;
 pub mod view;

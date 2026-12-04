@@ -9,7 +9,7 @@ use std::time::Duration;
 use tetris_core::models::mino::MinoModel;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::mino::component::{
-    Gravity, GravityInterval, LockDown, RotationRule, Shift, SoftDrop,
+    Controller, Gravity, GravityInterval, LockDown, RotationRule, Shift, SoftDrop,
 };
 use tetrogue::game::shared::config::{BoardConfig, RelicKind};
 
@@ -306,13 +306,15 @@ fn ミノの_fall_は盤面を見ない() {
 fn プレイヤーに古典ルールの値が付く() {
     let mut app = app();
     let world = app.world_mut();
-    let (gravity, lock_down) = world
-        .query::<(&Gravity, &LockDown)>()
+    let lock_down = *world.query::<&LockDown>().single(world).unwrap();
+    // 操作の状態は、プレイヤーではなく、戦闘ごとの `Controller` が持つ。
+    let gravity = world
+        .query_filtered::<&Gravity, bevy::prelude::With<Controller>>()
         .single(world)
         .unwrap();
     let config = BoardConfig::load();
     assert_eq!(gravity.seconds(), config.gravity_seconds);
-    assert_eq!(*lock_down, LockDown::default());
+    assert_eq!(lock_down, LockDown::default());
     assert_eq!(lock_down.time(), Duration::ZERO);
     assert_eq!(world.query::<&Shift>().iter(world).count(), 1);
     assert_eq!(world.query::<&SoftDrop>().iter(world).count(), 1);

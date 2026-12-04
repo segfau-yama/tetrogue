@@ -40,7 +40,7 @@ pub struct ScoreBoard {
     spin: Option<MinoKind>,
     /// 直前の固定がパーフェクトクリアだったとき真。`add_clear` の前に記録する。
     perfect_clear: bool,
-    /// 点数表。戦闘の開始時に、プレイヤーのルール(`ScoreTable`)から作り直す。
+    /// 点数表。戦闘の開始時に、プレイヤーのルール(`ScoreTable`)から作る。
     table: ScoreTable,
 }
 

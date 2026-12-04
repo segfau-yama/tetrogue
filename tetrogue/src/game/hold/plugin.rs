@@ -6,7 +6,7 @@ use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
 
 /// プレイヤーへの `HoldEnabled` の追加(`Player` の追加を見る)と、ホールドの操作(`Set::Lock` の中で `lock_system` のあと)、固定のあとのロック解除(`Set::Next`)。
-/// HOLD の枠の作成(`OnEnter(Battle)` の `EnterSet::View`。`HoldEnabled` が真のときだけ)と、ホールド中のミノの描画(`Set::Render`)も登録する。
+/// HOLD の枠の Entity(`HoldPanel`)の作成(`OnEnter(Battle)` の `EnterSet::Spawn`。`HoldEnabled` が真のときだけ)と、ホールド中のミノの描画(`Set::Render`)も登録する。
 pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
@@ -14,7 +14,7 @@ impl bevy::prelude::Plugin for Plugin {
         app.add_observer(rule_setup_system)
             .add_systems(
                 OnEnter(AppState::Battle),
-                hold_setup_system.in_set(EnterSet::View),
+                hold_setup_system.in_set(EnterSet::Spawn),
             )
             .add_systems(
                 Update,

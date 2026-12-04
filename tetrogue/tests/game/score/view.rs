@@ -6,7 +6,7 @@ use tetrogue::game::score::component::{Stat, StatText};
 fn text_of(app: &mut App, stat: Stat) -> String {
     let world = app.world_mut();
     world
-        .query::<(&StatText, &Text)>()
+        .query::<(&StatText, &Text2d)>()
         .iter(world)
         .find(|(s, _)| s.0 == stat)
         .map(|(_, text)| text.0.clone())

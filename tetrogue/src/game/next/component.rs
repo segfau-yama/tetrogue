@@ -27,6 +27,6 @@ pub enum SpawnRule {
     SevenBag,
 }
 
-/// NEXT の枠(地、外枠、見出し)。`NextVisible` が 0 より大きいときだけ表示する。
+/// NEXT の枠の Entity の印。地、外枠、見出し(`Text2d`)を持つ。`NextVisible` が 0 より大きいときだけ表示する。
 #[derive(Component)]
 pub struct NextPanel;

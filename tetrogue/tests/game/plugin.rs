@@ -93,19 +93,23 @@ mod states {
     use bevy::prelude::*;
     use std::time::Duration;
     use tetrogue::game::battle::component::OffsetRate;
-    use tetrogue::game::battle::component::{AttackQueue, DueFill, PendingFill};
-    use tetrogue::game::board::component::{BoardSize, DefeatCause, Defeated};
-    use tetrogue::game::board::component::{Cell, DefeatedCover};
+    use tetrogue::game::battle::component::{AttackQueue, Bout, DueFill, PendingFill};
+    use tetrogue::game::board::component::{Cell, DefeatedCover, Field};
+    use tetrogue::game::board::component::{DefeatCause, Defeated};
     use tetrogue::game::core::models::board::Board;
     use tetrogue::game::core::models::mino::Mino;
     use tetrogue::game::core::models::score_board::ScoreBoard;
     use tetrogue::game::core::services::spawn::NEXT_LEN;
-    use tetrogue::game::enemy::component::{AttackFill, Enemy, EnemyPanel, HealthFill};
+    use tetrogue::game::enemy::component::{AttackFill, Enemy, HealthFill};
+    use tetrogue::game::mino::component::Controller;
     use tetrogue::game::mino::component::GhostMino;
     use tetrogue::game::mino::component::{Gravity, GravityInterval, LockDown};
     use tetrogue::game::next::component::NextPanel;
     use tetrogue::game::next::component::NextVisible;
+    use tetrogue::game::run::component::Banner;
     use tetrogue::game::run::component::Relics;
+    use tetrogue::game::score::component::Scorer;
+    use tetrogue::game::shared::component::BoardSize;
     use tetrogue::game::shared::component::Player;
     use tetrogue::game::shared::config::RelicKind;
     use tetrogue::game::shared::message::{Attacked, LockResult, Locked};
@@ -113,13 +117,17 @@ mod states {
     use tetrogue::game::title::component::{Menu, MenuItem};
 
     /// 戦闘の Entity の数。階が変わっても、同じ数になる。
-    fn battle_entities(app: &mut App) -> [usize; 14] {
+    fn battle_entities(app: &mut App) -> [usize; 18] {
         [
+            count::<Field>(app),
             count::<Board>(app),
+            count::<Scorer>(app),
             count::<ScoreBoard>(app),
+            count::<Bout>(app),
             count::<AttackQueue>(app),
+            count::<Controller>(app),
+            count::<Banner>(app),
             count::<Enemy>(app),
-            count::<EnemyPanel>(app),
             count::<AttackFill>(app),
             count::<HealthFill>(app),
             count::<DueFill>(app),
@@ -142,7 +150,7 @@ mod states {
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Menu>(&mut app), 1);
         assert_eq!(count::<MenuItem>(&mut app), 2);
-        assert_eq!(battle_entities(&mut app), [0; 14]);
+        assert_eq!(battle_entities(&mut app), [0; 18]);
         assert_eq!(camera(&mut app), 1);
     }
 
@@ -153,11 +161,11 @@ mod states {
         assert_eq!(count::<Menu>(&mut app), 0);
         assert_eq!(count::<MenuItem>(&mut app), 0);
         let entities = battle_entities(&mut app);
-        assert_eq!(&entities[..9], &[1, 1, 1, 1, 1, 1, 1, 1, 1]);
-        assert_eq!(entities[9], 200);
+        assert_eq!(&entities[..13], &[1; 13]);
+        assert_eq!(entities[13], 200);
         // 操作中のミノ 1 つと、Next の待ち行列(合わせて `NEXT_LEN`)。
-        assert_eq!(entities[10], NEXT_LEN);
-        assert_eq!(&entities[11..], &[1, 2, 1]);
+        assert_eq!(entities[14], NEXT_LEN);
+        assert_eq!(&entities[15..], &[1, 1, 1]);
         assert_eq!(camera(&mut app), 1);
     }
 
@@ -182,11 +190,8 @@ mod states {
         frame(&mut app, 16, &[], &[]);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::RunEnd);
-        // プレイヤーはラン終了画面まで残るので、その部品(盤面、得点板、攻撃キュー)は残る。残りの Entity は、戦闘を出るときに消える。
-        assert_eq!(
-            battle_entities(&mut app),
-            [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        );
+        // 戦闘の Entity は、戦闘を出るときにすべて消える(プレイヤーはラン終了画面まで残るが、戦闘の値は持たない)。
+        assert_eq!(battle_entities(&mut app), [0; 18]);
         assert!(texts(&mut app).contains(&"ラン終了".to_string()));
         assert_eq!(camera(&mut app), 1);
     }
@@ -217,7 +222,7 @@ mod states {
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Menu>(&mut app), 1);
         assert_eq!(count::<MenuItem>(&mut app), 2);
-        assert_eq!(battle_entities(&mut app), [0; 14]);
+        assert_eq!(battle_entities(&mut app), [0; 18]);
         // もう一度ラン開始すると、1階から。
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
@@ -474,9 +479,13 @@ mod states {
     #[test]
     fn 戦闘の開始時に_前の敗北は残らない() {
         let mut app = battle_app(1);
-        insert_on_player(&mut app, Defeated::new(DefeatCause::TopOut));
+        let field = crate::fixtures::field(&mut app);
+        app.world_mut()
+            .entity_mut(field)
+            .insert(Defeated::new(DefeatCause::TopOut));
         assert!(is_defeated(&mut app));
         go(&mut app, AppState::Battle);
+        assert_ne!(crate::fixtures::field(&mut app), field);
         assert!(!is_defeated(&mut app));
         crate::fixtures::moving(&mut app);
     }
@@ -487,12 +496,13 @@ mod states {
         block_spawn(&mut app);
         kill_enemy(&mut app, 100);
         frame(&mut app, 16, &[], &[]);
-        // この更新で、勝ちが優先され、`Defeated` が付いたまま、獲得画面へ進む。
+        // この更新で、勝ちが優先され、獲得画面へ進む。
         assert!(is_defeated(&mut app));
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Reward);
-        assert!(is_defeated(&mut app));
-        // 獲得画面で決めると、次の戦闘が始まり、`Defeated` は外れる。
+        // 戦闘を出たので、盤面の Entity ごと `Defeated` も消える。
+        assert!(!is_defeated(&mut app));
+        // 獲得画面で決めると、次の戦闘が始まる。
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
@@ -517,16 +527,16 @@ mod states {
     #[test]
     fn 二回目の戦闘でも_next_のレリックを持っていれば_next_の枠が出る() {
         let mut app = battle_app(1);
-        assert_eq!(next_panels_shown(&mut app), vec![false, false]);
+        assert_eq!(next_panels_shown(&mut app), vec![false]);
         let mut app = battle_app_with_relics(&[(RelicKind::Next, 2)]);
-        assert_eq!(next_panels_shown(&mut app), vec![true, true]);
+        assert_eq!(next_panels_shown(&mut app), vec![true]);
         win(&mut app);
         // 作り直した枠も、作るときに表示数を読んで出る。
-        assert_eq!(next_panels_shown(&mut app), vec![true, true]);
+        assert_eq!(next_panels_shown(&mut app), vec![true]);
         // 持ち物から Next がなくなれば、次の戦闘では出ない。
         app.insert_resource(Relics::default());
         win(&mut app);
-        assert_eq!(next_panels_shown(&mut app), vec![false, false]);
+        assert_eq!(next_panels_shown(&mut app), vec![false]);
     }
 
     #[test]
@@ -541,5 +551,241 @@ mod states {
         assert_eq!(timer_seconds(&mut app), 1.0);
         win(&mut app);
         assert_eq!(timer_seconds(&mut app), 0.25);
+    }
+}
+
+// フォルダごとの Entity(`Field`、`Controller`、`Scorer`、`NextPanel`、`HoldPanel`、`Bout`、`Enemy`、`Banner`)
+
+mod entities {
+    use crate::fixtures::{
+        battle_app, battle_app_with_relics, board_of, count, field, frame_held, go, health_of,
+        held, moving, next_count, queue_of, remove_moving, run_of, score_of, set_score, state_of,
+        win_and_skip,
+    };
+    use bevy::input::keyboard::KeyCode;
+    use bevy::prelude::*;
+    use std::time::Duration;
+    use tetrogue::game::battle::component::{
+        AttackQueue, BattleJudged, Bout, CountedScore, DueFill, PendingFill,
+    };
+    use tetrogue::game::board::component::{DefeatCause, Defeated, Field};
+    use tetrogue::game::core::models::board::Board;
+    use tetrogue::game::core::models::mino::{Mino, MinoState};
+    use tetrogue::game::core::models::score_board::ScoreBoard;
+    use tetrogue::game::hold::component::HoldPanel;
+    use tetrogue::game::mino::component::{Controller, Gravity, Shift, SoftDrop};
+    use tetrogue::game::next::component::NextPanel;
+    use tetrogue::game::run::component::Banner;
+    use tetrogue::game::score::component::Scorer;
+    use tetrogue::game::shared::config::RelicKind;
+    use tetrogue::game::shared::message::Attacked;
+    use tetrogue::game::shared::schedule::AppState;
+
+    /// Hold のレリックを持つ戦闘中のアプリ。`defeated` なら、盤面の Entity(`Defeated` はここにだけ付く)を敗北にする。
+    fn hold_app(defeated: bool) -> App {
+        let mut app = battle_app_with_relics(&[(RelicKind::Hold, 1)]);
+        if defeated {
+            let entity = field(&mut app);
+            app.world_mut()
+                .entity_mut(entity)
+                .insert(Defeated::new(DefeatCause::TopOut));
+        }
+        app
+    }
+
+    /// 同じ操作を、敗北していない戦闘と敗北した戦闘で行い、前者では起き、後者では起きないことを確かめる。
+    fn stops_after_defeat(effect: impl Fn(&mut App) -> bool) {
+        assert!(effect(&mut hold_app(false)), "敗北していなければ動く");
+        assert!(!effect(&mut hold_app(true)), "敗北したら止まる");
+    }
+
+    fn has_moving(app: &mut App) -> bool {
+        let world = app.world_mut();
+        world
+            .query::<&Mino>()
+            .iter(world)
+            .any(|mino| matches!(mino.state(), MinoState::Move { .. }))
+    }
+
+    fn press(app: &mut App, key: KeyCode) {
+        frame_held(app, 16, &[key], &[key]);
+    }
+
+    #[test]
+    fn 戦闘に入った直後に_hold_next_の枠と被弾予定のゲージがある() {
+        let mut app = battle_app_with_relics(&[(RelicKind::Hold, 1), (RelicKind::Next, 3)]);
+        assert_eq!(count::<HoldPanel>(&mut app), 1);
+        assert_eq!(count::<NextPanel>(&mut app), 1);
+        assert_eq!(count::<Bout>(&mut app), 1);
+        assert_eq!(count::<DueFill>(&mut app), 1);
+        assert_eq!(count::<PendingFill>(&mut app), 1);
+        let world = app.world_mut();
+        let shown = world
+            .query_filtered::<&Visibility, With<NextPanel>>()
+            .single(world)
+            .unwrap();
+        assert_ne!(*shown, Visibility::Hidden);
+    }
+
+    #[test]
+    fn フォルダごとの_entity_は_印とデータを1つの_entity_に持つ() {
+        let mut app = battle_app(1);
+        let world = app.world_mut();
+        assert_eq!(world.query::<(&Field, &Board)>().iter(world).count(), 1);
+        assert_eq!(
+            world.query::<(&Scorer, &ScoreBoard)>().iter(world).count(),
+            1
+        );
+        assert_eq!(
+            world
+                .query::<(&Bout, &AttackQueue, &CountedScore, &Sprite)>()
+                .iter(world)
+                .count(),
+            1
+        );
+        assert_eq!(
+            world
+                .query::<(&Controller, &Gravity, &Shift, &SoftDrop)>()
+                .iter(world)
+                .count(),
+            1
+        );
+        assert_eq!(count::<Banner>(&mut app), 1);
+    }
+
+    #[test]
+    fn 敗北したら_キューは進まず攻撃も積まれない() {
+        stops_after_defeat(|app| {
+            app.world_mut().write_message(Attacked {
+                lines: 2,
+                delay: Duration::from_secs(9),
+            });
+            frame_held(app, 16, &[], &[]);
+            queue_of(app).total_lines() == 2
+        });
+    }
+
+    #[test]
+    fn 敗北したら_ダメージが入らない() {
+        stops_after_defeat(|app| {
+            let before = health_of(app);
+            set_score(app, 50);
+            frame_held(app, 16, &[], &[]);
+            health_of(app) != before
+        });
+    }
+
+    #[test]
+    fn 敗北したら_左右移動_回転_ハードドロップが効かない() {
+        stops_after_defeat(|app| {
+            let before = moving(app);
+            press(app, KeyCode::KeyA);
+            moving(app).index().j != before.index().j
+        });
+        stops_after_defeat(|app| {
+            let before = moving(app);
+            press(app, KeyCode::KeyK);
+            moving(app).direction() != before.direction()
+        });
+        stops_after_defeat(|app| {
+            press(app, KeyCode::Space);
+            score_of(app).score() > 0
+        });
+    }
+
+    #[test]
+    fn 敗北したら_重力もソフトドロップも止まる() {
+        stops_after_defeat(|app| {
+            let before = moving(app).index().i;
+            (0..4).for_each(|_| frame_held(app, 250, &[], &[]));
+            moving(app).index().i > before
+        });
+        stops_after_defeat(|app| {
+            let before = moving(app).index().i;
+            frame_held(app, 100, &[KeyCode::KeyS], &[]);
+            moving(app).index().i > before && score_of(app).score() > 0
+        });
+    }
+
+    #[test]
+    fn 敗北したら_ホールドが効かない() {
+        stops_after_defeat(|app| {
+            press(app, KeyCode::KeyC);
+            held(app).is_some()
+        });
+    }
+
+    #[test]
+    fn 敗北したら_次のミノが出ず_next_も補充されない() {
+        stops_after_defeat(|app| {
+            remove_moving(app);
+            frame_held(app, 16, &[], &[]);
+            has_moving(app)
+        });
+        stops_after_defeat(|app| {
+            let world = app.world_mut();
+            let next = world
+                .query::<(Entity, &Mino)>()
+                .iter(world)
+                .find(|(_, mino)| matches!(mino.state(), MinoState::Next { count: 3 }))
+                .map(|(entity, _)| entity)
+                .unwrap();
+            world.despawn(next);
+            let before = next_count(app);
+            frame_held(app, 16, &[], &[]);
+            next_count(app) > before
+        });
+    }
+
+    #[test]
+    fn 勝って次の階の戦闘に入っても_前の戦闘の判定は残らない() {
+        let mut app = battle_app(1);
+        win_and_skip(&mut app, 100);
+        assert_eq!(state_of(&app), AppState::Battle);
+        assert_eq!(count::<Defeated>(&mut app), 0);
+        assert_eq!(count::<BattleJudged>(&mut app), 0);
+        assert_eq!(count::<Bout>(&mut app), 1);
+        assert_eq!(score_of(&mut app), ScoreBoard::default());
+        // 次の戦闘も、勝てば判定される(判定済みのまま始まらない)。
+        win_and_skip(&mut app, 100);
+        assert_eq!(run_of(&mut app).floor(), 3);
+    }
+
+    #[test]
+    fn 戦闘を始め直すと_敗北_判定_キュー_ダメージにしたスコアは残らない() {
+        let mut app = battle_app(1);
+        let bout = {
+            let world = app.world_mut();
+            world
+                .query_filtered::<Entity, With<Bout>>()
+                .single(world)
+                .unwrap()
+        };
+        let entity = field(&mut app);
+        app.world_mut()
+            .entity_mut(entity)
+            .insert(Defeated::new(DefeatCause::TopOut));
+        app.world_mut().entity_mut(bout).insert((
+            BattleJudged,
+            CountedScore::new(700),
+            AttackQueue::default().push(3, Duration::from_secs(9)),
+        ));
+        go(&mut app, AppState::Battle);
+        assert_eq!(count::<Defeated>(&mut app), 0);
+        assert_eq!(count::<BattleJudged>(&mut app), 0);
+        assert_eq!(count::<Bout>(&mut app), 1);
+        assert!(queue_of(&mut app).is_empty());
+        let world = app.world_mut();
+        let counted = *world.query::<&CountedScore>().single(world).unwrap();
+        assert_eq!(counted, CountedScore::default());
+        assert_eq!(
+            board_of(&mut app)
+                .rows()
+                .iter()
+                .flatten()
+                .filter(|cell| cell.re != 0)
+                .count(),
+            0
+        );
     }
 }
