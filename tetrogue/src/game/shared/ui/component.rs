@@ -94,3 +94,43 @@ impl MenuItem {
         &self.label
     }
 }
+
+/// 横のゲージ(バーの中身)。左から満ちる。全体の大きさと、満ち具合(0〜1)を持つ。スプライトと位置は `gauge_view_system` が決める。
+/// 色は、付ける側がスプライトで決める。
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Gauge {
+    size: Vec2,
+    fraction: f32,
+}
+
+impl Gauge {
+    /// 全体の大きさが `size` の、空のゲージ。
+    pub fn new(size: Vec2) -> Self {
+        Self {
+            size,
+            fraction: 0.0,
+        }
+    }
+
+    /// 満ち具合を `fraction` にしたゲージ。0〜1 に丸める。
+    pub fn with_fraction(self, fraction: f32) -> Self {
+        Self {
+            fraction: fraction.clamp(0.0, 1.0),
+            ..self
+        }
+    }
+
+    pub fn fraction(&self) -> f32 {
+        self.fraction
+    }
+
+    /// 満ちている部分の大きさ。
+    pub fn filled(&self) -> Vec2 {
+        Vec2::new(self.size.x * self.fraction, self.size.y)
+    }
+
+    /// 満ちている部分の中心の x。ゲージの中心からの相対で、左端にそろえる。
+    pub fn center_x(&self) -> f32 {
+        (self.filled().x - self.size.x) / 2.0
+    }
+}

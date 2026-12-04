@@ -207,17 +207,17 @@ impl AttackBar {
     }
 }
 
-/// 攻撃バーの、満ちた部分(world のスプライト)。
+/// 攻撃バーのゲージの印(`Gauge` と一緒に付く)。`attack_bar_system` が満ち具合を決める。
 #[derive(Component)]
-pub struct AttackFill;
+pub struct AttackGauge;
 
 /// 攻撃バーの文字(`Text2d`)。次の攻撃のライン数と残り時間。
 #[derive(Component)]
 pub struct AttackText;
 
-/// HP バーの、残っている部分(world のスプライト)。
+/// HP バーのゲージの印(`Gauge` と一緒に付く)。`health_system` が満ち具合を決める。
 #[derive(Component)]
-pub struct HealthFill;
+pub struct HealthGauge;
 
 /// HP バーの文字(`Text2d`)。現在値 / 最大値。
 #[derive(Component)]

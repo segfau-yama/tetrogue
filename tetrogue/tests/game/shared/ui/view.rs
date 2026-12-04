@@ -55,3 +55,33 @@ fn 選んでいる項目だけに矢印と選択色が付き_選択が変わる�
         ]
     );
 }
+
+#[test]
+fn ゲージの中身は_割合に合わせた幅になり_左端にそろう() {
+    use tetrogue::game::shared::ui::component::Gauge;
+    let mut app = title_app();
+    let size = Vec2::new(200.0, 20.0);
+    let fill = app
+        .world_mut()
+        .spawn((
+            Gauge::new(size).with_fraction(0.25),
+            Sprite::from_color(Color::WHITE, Vec2::ZERO),
+            Transform::default(),
+        ))
+        .id();
+    frame(&mut app, 16, &[], &[]);
+    let read = |app: &App| {
+        let entity = app.world().entity(fill);
+        (
+            entity.get::<Sprite>().unwrap().custom_size.unwrap(),
+            entity.get::<Transform>().unwrap().translation.x,
+        )
+    };
+    // 幅 50、左端は -100 のまま(中心は -75)。
+    assert_eq!(read(&app), (Vec2::new(50.0, 20.0), -75.0));
+    let mut gauge = app.world_mut().entity_mut(fill);
+    let full = gauge.get::<Gauge>().unwrap().with_fraction(1.0);
+    *gauge.get_mut::<Gauge>().unwrap() = full;
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(read(&app), (size, 0.0));
+}

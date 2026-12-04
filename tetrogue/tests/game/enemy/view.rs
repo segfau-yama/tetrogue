@@ -2,7 +2,7 @@ use crate::fixtures::{app, battle_app, count, frame, set_bar, set_health, set_sc
 use bevy::prelude::*;
 use std::time::Duration;
 use tetrogue::game::enemy::component::{
-    AttackBar, AttackFill, AttackText, Enemy, EnemyStats, Health, HealthFill, HealthText,
+    AttackBar, AttackGauge, AttackText, Enemy, EnemyStats, Health, HealthGauge, HealthText,
 };
 use tetrogue::game::enemy::view::{BAR_SIZE, BOSS_FIGURE_COLOR, FIGURE_COLOR, FIGURE_SIZE};
 use tetrogue::game::shared::layout::ENEMY_PANEL;
@@ -59,14 +59,14 @@ fn 攻撃バー_敵の見た目_hp_バーが上から順に並ぶ() {
     let y_of = |world: &mut World, attack: bool| {
         if attack {
             world
-                .query_filtered::<&Transform, With<AttackFill>>()
+                .query_filtered::<&Transform, With<AttackGauge>>()
                 .single(world)
                 .unwrap()
                 .translation
                 .y
         } else {
             world
-                .query_filtered::<&Transform, With<HealthFill>>()
+                .query_filtered::<&Transform, With<HealthGauge>>()
                 .single(world)
                 .unwrap()
                 .translation
@@ -106,9 +106,9 @@ fn 攻撃バーは時間とともに満ちる() {
         AttackBar::new(Duration::from_secs(4), 1, Duration::from_secs(6)),
     );
     frame(&mut app, 100, &[], &[]);
-    assert_eq!(width_of::<AttackFill>(&mut app), 0.025 * BAR_SIZE.x);
+    assert_eq!(width_of::<AttackGauge>(&mut app), 0.025 * BAR_SIZE.x);
     frame(&mut app, 100, &[], &[]);
-    assert!((width_of::<AttackFill>(&mut app) - 0.05 * BAR_SIZE.x).abs() < 0.01);
+    assert!((width_of::<AttackGauge>(&mut app) - 0.05 * BAR_SIZE.x).abs() < 0.01);
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn hp_バーに現在値と最大値が出て_満タンで幅いっぱい() {
         text_of::<HealthText>(&mut app),
         format!("HP  {max} / {max}")
     );
-    assert_eq!(width_of::<HealthFill>(&mut app), BAR_SIZE.x);
+    assert_eq!(width_of::<HealthGauge>(&mut app), BAR_SIZE.x);
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn ダメージを受けると_hp_バーと文字が減る() {
     set_score(&mut app, 250);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(text_of::<HealthText>(&mut app), "HP  750 / 1000");
-    assert!((width_of::<HealthFill>(&mut app) - 0.75 * BAR_SIZE.x).abs() < 0.01);
+    assert!((width_of::<HealthGauge>(&mut app) - 0.75 * BAR_SIZE.x).abs() < 0.01);
 }
 
 #[test]

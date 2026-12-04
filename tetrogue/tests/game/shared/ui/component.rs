@@ -72,3 +72,19 @@ fn 項目は番号とラベルを持ち_文字と色が必須の部品として�
     assert!(item.contains::<Text>());
     assert_eq!(item.get::<TextColor>().unwrap().0, NORMAL_COLOR);
 }
+
+#[test]
+fn ゲージは空から始まり_割合は_0_から_1_に丸められる() {
+    use bevy::math::Vec2;
+    use tetrogue::game::shared::ui::component::Gauge;
+    let gauge = Gauge::new(Vec2::new(100.0, 10.0));
+    assert_eq!(gauge.fraction(), 0.0);
+    assert_eq!(gauge.with_fraction(0.25).fraction(), 0.25);
+    assert_eq!(gauge.with_fraction(1.5).fraction(), 1.0);
+    assert_eq!(gauge.with_fraction(-1.0).fraction(), 0.0);
+    // 満ちている部分は、左端にそろう。
+    let half = gauge.with_fraction(0.5);
+    assert_eq!(half.filled(), Vec2::new(50.0, 10.0));
+    assert_eq!(half.center_x(), -25.0);
+    assert_eq!(gauge.with_fraction(1.0).center_x(), 0.0);
+}

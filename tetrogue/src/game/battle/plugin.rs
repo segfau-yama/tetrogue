@@ -2,7 +2,7 @@ use super::system::{
     damage_system, judge_system, messages_clear_system, queue_system, rise_system,
     rule_setup_system,
 };
-use super::view::{bout_setup_system, gauge_system};
+use super::view::{bout_setup_system, incoming_view_system};
 use crate::game::enemy::system::attack_system;
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use bevy::prelude::*;
@@ -30,7 +30,7 @@ impl bevy::prelude::Plugin for Plugin {
                         .after(attack_system)
                         .in_set(Set::Battle),
                     judge_system.in_set(Set::Judge),
-                    gauge_system.in_set(Set::Render),
+                    incoming_view_system.in_set(Set::Render),
                 ),
             );
     }

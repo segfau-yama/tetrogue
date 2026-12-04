@@ -93,14 +93,14 @@ mod states {
     use bevy::prelude::*;
     use std::time::Duration;
     use tetrogue::game::battle::component::OffsetRate;
-    use tetrogue::game::battle::component::{AttackQueue, Bout, DueFill, PendingFill};
+    use tetrogue::game::battle::component::{AttackQueue, Bout, IncomingDue, IncomingPending};
     use tetrogue::game::board::component::{Cell, DefeatedCover, Field};
     use tetrogue::game::board::component::{DefeatCause, Defeated};
     use tetrogue::game::core::models::board::Board;
     use tetrogue::game::core::models::mino::Mino;
     use tetrogue::game::core::models::score_board::ScoreBoard;
     use tetrogue::game::core::services::spawn::NEXT_LEN;
-    use tetrogue::game::enemy::component::{AttackFill, Enemy, HealthFill};
+    use tetrogue::game::enemy::component::{AttackGauge, Enemy, HealthGauge};
     use tetrogue::game::mino::component::Controller;
     use tetrogue::game::mino::component::GhostMino;
     use tetrogue::game::mino::component::{Gravity, GravityInterval, LockDownRule};
@@ -128,10 +128,10 @@ mod states {
             count::<Controller>(app),
             count::<Banner>(app),
             count::<Enemy>(app),
-            count::<AttackFill>(app),
-            count::<HealthFill>(app),
-            count::<DueFill>(app),
-            count::<PendingFill>(app),
+            count::<AttackGauge>(app),
+            count::<HealthGauge>(app),
+            count::<IncomingDue>(app),
+            count::<IncomingPending>(app),
             count::<Cell>(app),
             count::<Mino>(app),
             count::<GhostMino>(app),
@@ -566,7 +566,7 @@ mod entities {
     use bevy::prelude::*;
     use std::time::Duration;
     use tetrogue::game::battle::component::{
-        AttackQueue, BattleJudged, Bout, CountedScore, DueFill, PendingFill,
+        AttackQueue, BattleJudged, Bout, CountedScore, IncomingDue, IncomingPending,
     };
     use tetrogue::game::board::component::{DefeatCause, Defeated, Field};
     use tetrogue::game::core::models::board::Board;
@@ -617,8 +617,8 @@ mod entities {
         assert_eq!(count::<HoldPanel>(&mut app), 1);
         assert_eq!(count::<NextPanel>(&mut app), 1);
         assert_eq!(count::<Bout>(&mut app), 1);
-        assert_eq!(count::<DueFill>(&mut app), 1);
-        assert_eq!(count::<PendingFill>(&mut app), 1);
+        assert_eq!(count::<IncomingDue>(&mut app), 1);
+        assert_eq!(count::<IncomingPending>(&mut app), 1);
         let world = app.world_mut();
         let shown = world
             .query_filtered::<&Visibility, With<NextPanel>>()

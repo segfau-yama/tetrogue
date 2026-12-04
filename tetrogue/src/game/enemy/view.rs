@@ -1,7 +1,7 @@
 //! 敵の Entity(`Enemy`)の作成と、敵の領域(右半分)の描画。上から、攻撃バー(次の攻撃のライン数と残り時間)、敵の見た目(いまはプレースホルダー。名前と階、ボスの表示)、HP バー(現在値 / 最大値)。
 //! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、バーと文字は、値が変わったときだけ更新する。
 use crate::game::enemy::component::{
-    AttackBar, AttackFill, AttackText, Bounty, Enemy, EnemyStats, Health, HealthFill, HealthText,
+    AttackBar, AttackGauge, AttackText, Bounty, Enemy, EnemyStats, Health, HealthGauge, HealthText,
 };
 use crate::game::run::component::Run;
 use crate::game::shared::component::Player;
@@ -10,6 +10,7 @@ use crate::game::shared::layout::{
     ENEMY_PANEL, FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL, Z_TEXT, frame_bars, text_font,
 };
 use crate::game::shared::schedule::AppState;
+use crate::game::shared::ui::component::Gauge;
 use bevy::prelude::*;
 
 /// バーの大きさと、その地の色。
@@ -40,12 +41,6 @@ fn name(enemy: &Enemy) -> String {
     } else {
         format!("敵  {}階", enemy.floor())
     }
-}
-
-/// 割合 `fraction`(0〜1)だけ、左から満ちるバーの、(中心の x、大きさ)。
-fn fill(fraction: f32) -> (f32, Vec2) {
-    let width = BAR_SIZE.x * fraction.clamp(0.0, 1.0);
-    ((width - BAR_SIZE.x) / 2.0, Vec2::new(width, BAR_SIZE.y))
 }
 
 /// 敵の Entity(`Enemy`)を作る。いまの階の能力値(`EnemyStats::of`)から、`Health`・`AttackBar`・`Bounty` を付け、
@@ -83,24 +78,21 @@ pub fn enemy_spawn_system(
                     Transform::from_translation(offset.extend(Z_GRID - Z_PANEL)),
                 ));
             }
-            for (y, color, marker) in [
-                (ATTACK_BAR_Y, ATTACK_COLOR, true),
-                (HEALTH_BAR_Y, HEALTH_COLOR, false),
-            ] {
+            let gauge = |y: f32, color: Color| {
+                (
+                    Gauge::new(BAR_SIZE),
+                    Sprite::from_color(color, Vec2::new(0.0, BAR_SIZE.y)),
+                    Transform::from_xyz(0.0, y, Z_GRID - Z_PANEL + 1.0),
+                )
+            };
+            for y in [ATTACK_BAR_Y, HEALTH_BAR_Y] {
                 panel.spawn((
                     Sprite::from_color(BAR_BACK_COLOR, BAR_SIZE),
                     Transform::from_xyz(0.0, y, Z_GRID - Z_PANEL),
                 ));
-                let bar = (
-                    Sprite::from_color(color, Vec2::new(0.0, BAR_SIZE.y)),
-                    Transform::from_xyz(0.0, y, Z_GRID - Z_PANEL + 1.0),
-                );
-                if marker {
-                    panel.spawn((AttackFill, bar));
-                } else {
-                    panel.spawn((HealthFill, bar));
-                }
             }
+            panel.spawn((AttackGauge, gauge(ATTACK_BAR_Y, ATTACK_COLOR)));
+            panel.spawn((HealthGauge, gauge(HEALTH_BAR_Y, HEALTH_COLOR)));
             panel.spawn((
                 Sprite::from_color(
                     if enemy.is_boss() {
@@ -118,16 +110,15 @@ pub fn enemy_spawn_system(
         });
 }
 
-/// 攻撃バーが変わったとき、満ち具合と、文字(次の攻撃のライン数と残り秒数)を更新する。
+/// 攻撃バーが変わったとき、ゲージの満ち具合と、文字(次の攻撃のライン数と残り秒数)を更新する。
 pub fn attack_bar_system(
     bar: Single<&AttackBar, (With<Enemy>, Changed<AttackBar>)>,
-    mut fills: Query<(&mut Sprite, &mut Transform), With<AttackFill>>,
+    mut gauges: Query<&mut Gauge, With<AttackGauge>>,
     mut texts: Query<&mut Text2d, With<AttackText>>,
 ) {
-    let (x, size) = fill(bar.fraction());
-    for (mut sprite, mut transform) in &mut fills {
-        sprite.custom_size = Some(size);
-        transform.translation.x = x;
+    for mut gauge in &mut gauges {
+        let filled = gauge.with_fraction(bar.fraction());
+        gauge.set_if_neq(filled);
     }
     let shown = format!(
         "次の攻撃  {}ライン  {:.1}秒",
@@ -141,16 +132,15 @@ pub fn attack_bar_system(
     }
 }
 
-/// HP が変わったとき、HP バーと文字(現在値 / 最大値)を更新する。
+/// HP が変わったとき、HP ゲージと文字(現在値 / 最大値)を更新する。
 pub fn health_system(
     health: Single<&Health, (With<Enemy>, Changed<Health>)>,
-    mut fills: Query<(&mut Sprite, &mut Transform), With<HealthFill>>,
+    mut gauges: Query<&mut Gauge, With<HealthGauge>>,
     mut texts: Query<&mut Text2d, With<HealthText>>,
 ) {
-    let (x, size) = fill(health.fraction());
-    for (mut sprite, mut transform) in &mut fills {
-        sprite.custom_size = Some(size);
-        transform.translation.x = x;
+    for mut gauge in &mut gauges {
+        let filled = gauge.with_fraction(health.fraction());
+        gauge.set_if_neq(filled);
     }
     let shown = format!("HP  {} / {}", health.current(), health.max());
     for mut text in &mut texts {

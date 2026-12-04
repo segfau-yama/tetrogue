@@ -164,11 +164,11 @@ impl CountedScore {
 
 /// 被弾予定のゲージのうち、時間が来たライン(赤)。
 #[derive(Component)]
-pub struct DueFill;
+pub struct IncomingDue;
 
 /// 被弾予定のゲージのうち、まだ時間が来ていないライン(橙)。
 #[derive(Component)]
-pub struct PendingFill;
+pub struct IncomingPending;
 
 /// その戦闘の勝敗を判定済みであることを示すマーカー(`Bout` に付く)。同じ戦闘で `judge_system` が二重に発火するのを防ぐ。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
