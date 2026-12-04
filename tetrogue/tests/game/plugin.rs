@@ -200,7 +200,6 @@ mod states {
         // ラン開始を決定する。
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
         // 1階の敵を倒して、レリックを取らずに2階へ。
         win_and_skip(&mut app, 100);
@@ -218,14 +217,12 @@ mod states {
         // タイトルへ戻る。
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Menu>(&mut app), 1);
         assert_eq!(count::<MenuItem>(&mut app), 2);
         assert_eq!(battle_entities(&mut app), [0; 18]);
         // もう一度ラン開始すると、1階から。
         tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
         assert_eq!(run_of(&mut app).floor(), 1);
@@ -382,7 +379,6 @@ mod states {
         // タイトルへ戻ると消える。
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Player>(&mut app), 0);
         assert_eq!(count::<BoardSize>(&mut app), 0);
@@ -407,10 +403,8 @@ mod states {
         frame(&mut app, 16, &[], &[]);
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Title);
         tap(&mut app, KeyCode::Enter);
-        frame(&mut app, 16, &[], &[]);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
         assert_ne!(player(&mut app), old);
@@ -506,6 +500,7 @@ mod states {
         // 獲得画面で決めると、次の戦闘が始まる。
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
+        tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
         assert_eq!(run_of(&mut app).floor(), 2);
@@ -746,7 +741,9 @@ mod entities {
         assert_eq!(count::<Defeated>(&mut app), 0);
         assert_eq!(count::<BattleJudged>(&mut app), 0);
         assert_eq!(count::<Bout>(&mut app), 1);
-        assert_eq!(score_of(&mut app), ScoreBoard::default());
+        // 点数表は、持っているカードで変わりうる。得点などは新しい。
+        let table = score_of(&mut app).table();
+        assert_eq!(score_of(&mut app), ScoreBoard::default().with_table(table));
         // 次の戦闘も、勝てば判定される(判定済みのまま始まらない)。
         win_and_skip(&mut app, 100);
         assert_eq!(run_of(&mut app).floor(), 3);

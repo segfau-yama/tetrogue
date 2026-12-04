@@ -11,7 +11,7 @@ use tetrogue::game::battle::component::AttackQueue;
 use tetrogue::game::board::component::{Defeated, Field};
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
-use tetrogue::game::core::models::score_board::ScoreBoard;
+use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
 use tetrogue::game::mino::component::LockDownRule;
 use tetrogue::game::next::component::NextCount;
@@ -263,21 +263,23 @@ pub fn win(app: &mut App, score: u64) {
     frame(app, 16, &[], &[]);
 }
 
-/// 勝って、獲得画面で「取る」を決め、次の階の戦闘に入るまで進める。
+/// 勝って、獲得画面で「取る」を決め、カードは先頭を選んで、次の階の戦闘に入るまで進める。
 pub fn win_and_take(app: &mut App, score: u64) {
     win(app, score);
     tap(app, KeyCode::Enter);
-    // レリックの段からカードの段へ、カードの段から戦闘へ。
+    // レリックの段からカードの段へ。カードの段で先頭のカードを決めて、戦闘へ。
     frame(app, 16, &[], &[]);
+    tap(app, KeyCode::Enter);
     frame(app, 16, &[], &[]);
 }
 
-/// 勝って、獲得画面で「取らない」を決め、次の階の戦闘に入るまで進める。
+/// 勝って、獲得画面で「取らない」を決め、カードは先頭を選んで、次の階の戦闘に入るまで進める。
 pub fn win_and_skip(app: &mut App, score: u64) {
     win(app, score);
     let keys = [KeyCode::ArrowDown, KeyCode::Enter];
     frame(app, 16, &keys, &keys);
     frame(app, 16, &[], &[]);
+    tap(app, KeyCode::Enter);
     frame(app, 16, &[], &[]);
 }
 
@@ -709,4 +711,34 @@ pub fn to_card_step(cards: &[(&'static str, u32, u32)]) -> App {
     assert_eq!(state_of(&app), AppState::Reward);
     assert_eq!(step_of(&app), RewardStep::Card);
     app
+}
+
+/// `cards`(名前、数)を、プレイヤーに持たせる(`Grant` を、数だけ積む)。上限は `Grant` が守る。戦闘は作り直さない。
+pub fn grant_cards(app: &mut App, cards: &[(&str, u32)]) {
+    let player = player(app);
+    for &(name, count) in cards {
+        let world = app.world_mut();
+        let definition = world
+            .query_filtered::<(Entity, &Name), (With<Card>, With<Limit>)>()
+            .iter(world)
+            .find(|(_, definition)| definition.as_str() == name)
+            .map(|(entity, _)| entity)
+            .unwrap_or_else(|| panic!("カードの定義がある: {name}"));
+        for _ in 0..count {
+            app.world_mut()
+                .commands()
+                .entity(definition)
+                .queue(Grant::new(player));
+        }
+    }
+    app.world_mut().flush();
+}
+
+/// プレイヤーの点数表。
+pub fn table_of(app: &mut App) -> ScoreTable {
+    let world = app.world_mut();
+    *world
+        .query_filtered::<&ScoreTable, With<Player>>()
+        .single(world)
+        .unwrap()
 }

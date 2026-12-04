@@ -1,8 +1,8 @@
 use crate::fixtures::{
     LIMITS, TempDir, all_but, battle_app, battle_app_with, battle_app_with_relics, block_spawn,
     count, definition, drop_relics, enemy_of, frame, go, grant_all, grounded_t, kill_enemy, locked,
-    moving, next_count, offer_of, player, profile_with_relics, put, relics_of, run_of, set_offer,
-    state_of, tap, title_app, title_app_with, win, win_and_skip, win_and_take,
+    moving, next_count, offer_of, player, profile_with_relics, put, relics_of, run_of, set_cards,
+    set_offer, state_of, tap, title_app, title_app_with, win, win_and_skip, win_and_take,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -209,8 +209,8 @@ fn 点数表と盤面の大きさは_レリックでは変わらない() {
         [400, 800, 1200, 1600],
         [800, 1200, 1800, 2000],
         3200,
-        80,
-        200,
+        50,
+        150,
     );
     let all = all_but("srs", 1);
     let mut app = battle_app_with(&all, |player| {
@@ -402,6 +402,7 @@ fn 知らない名前の永続のレリックは_保存しても消えない() {
     let mut app = title_app_with(Some(SaveStore::File(dir.save())));
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(owned(&mut app), [("srs".to_string(), 1)]);
@@ -461,6 +462,7 @@ fn 取るを決めると_持ち物に増えて_次の階で効く() {
         set_offer(&mut app, key);
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
+        tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle, "{key}");
         assert_eq!(owned(&mut app), [(key.to_string(), 1)], "{key}");
@@ -505,6 +507,7 @@ fn 決定の動作は_項目の印に従い_並びの位置には従わない() 
     reorder(&mut app);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert!(owned(&mut app).is_empty());
@@ -516,6 +519,7 @@ fn 決定の動作は_項目の印に従い_並びの位置には従わない() 
     tap(&mut app, KeyCode::ArrowDown);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(owned(&mut app), [("srs".to_string(), 1)]);
@@ -529,6 +533,7 @@ fn 取るを2回続けると_重ねられるレリックは数が増える() {
         set_offer(&mut app, "next");
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
+        tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
     }
     assert_eq!(owned(&mut app), [("next".to_string(), 2)]);
@@ -547,6 +552,7 @@ fn 取らないを決めると_持ち物もルールも変わらない() {
         &[KeyCode::ArrowDown, KeyCode::Enter],
     );
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert!(relics_of(&mut app).is_empty());
@@ -588,6 +594,7 @@ fn 獲得画面をまたいでも_プレイヤーの_entity_は同じ() {
     assert_eq!(player(&mut app), before);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(player(&mut app), before);
 }
@@ -599,6 +606,7 @@ fn 獲得画面を出ると_画面の_entity_が消える() {
     assert_eq!(count::<Offer>(&mut app), 1);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(count::<Offer>(&mut app), 0);
     assert_eq!(count::<Menu>(&mut app), 0);
@@ -607,6 +615,8 @@ fn 獲得画面を出ると_画面の_entity_が消える() {
 #[test]
 fn 取れるレリックがなければ_獲得画面の_entity_は作られず_次の階に進む() {
     let mut app = battle_app_with_relics(&LIMITS);
+    // カードもないので、カードの段もすぐ戦闘へ進む。
+    set_cards(&mut app, &[]);
     kill_enemy(&mut app, 100);
     // 判定の更新(1回目): 階は進むが、戦闘はまだ前の階のまま。
     frame(&mut app, 16, &[], &[]);
@@ -636,6 +646,7 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
 #[test]
 fn 獲得画面に入ったとき候補が空なら_画面を作らず戦闘へ進む() {
     let mut app = battle_app_with_relics(&LIMITS);
+    set_cards(&mut app, &[]);
     go(&mut app, AppState::Reward);
     assert_eq!(count::<Offer>(&mut app), 0);
     frame(&mut app, 16, &[], &[]);
@@ -649,6 +660,7 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     app.insert_resource(profile_with_relics(&[("srs", 1), ("next", 1)]));
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     // ラン中に、永続でないレリックを取る。
@@ -656,6 +668,7 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     set_offer(&mut app, "color");
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(relics_of(&mut app)["color"], 1);
     assert!(rules(&mut app).colored);
@@ -666,9 +679,11 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     assert_eq!(state_of(&app), AppState::RunEnd);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(

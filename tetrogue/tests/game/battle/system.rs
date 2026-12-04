@@ -414,6 +414,7 @@ fn 敵の_hp_が_0_になると_レリック獲得画面を経て次の階の戦
     assert_eq!(player(&mut app), before);
     crate::fixtures::tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
+    crate::fixtures::tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(player(&mut app), before);
@@ -431,6 +432,8 @@ fn 取れるレリックがなければ_獲得画面を作らずに_次の階の
         ("ghost", 1),
         ("color", 1),
     ]);
+    // カードもないので、カードの段もすぐ戦闘へ進む。
+    crate::fixtures::set_cards(&mut app, &[]);
     let before = player(&mut app);
     kill_enemy(&mut app, 100);
     frame(&mut app, 16, &[], &[]);

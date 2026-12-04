@@ -43,3 +43,27 @@ fn 既定の得点板は既定の点数表を持つ() {
     assert_eq!(ScoreTable::default().line_points(), [0, 100, 300, 500, 800]);
     assert_eq!(ScoreTable::default().b2b_percent(), 150);
 }
+
+#[test]
+fn 点数表は項目ごとに差し替えられ_ほかの項目は変わらない() {
+    let base = ScoreTable::default();
+    let spin = base.with_spin_points([1, 2, 3, 4]);
+    assert_eq!(spin.spin_points(), [1, 2, 3, 4]);
+    assert_eq!(spin.with_spin_points(base.spin_points()), base);
+    let combo = base.with_combo_points(7);
+    assert_eq!(combo.combo_points(), 7);
+    assert_eq!(combo.with_combo_points(base.combo_points()), base);
+    let b2b = base.with_b2b_percent(300);
+    assert_eq!(b2b.b2b_percent(), 300);
+    assert_eq!(b2b.with_b2b_percent(base.b2b_percent()), base);
+    let perfect = base.with_perfect_clear_points([5, 6, 7, 8], 9);
+    assert_eq!(perfect.perfect_clear_points(), [5, 6, 7, 8]);
+    assert_eq!(perfect.perfect_clear_b2b_quad_points(), 9);
+    assert_eq!(
+        perfect.with_perfect_clear_points(
+            base.perfect_clear_points(),
+            base.perfect_clear_b2b_quad_points()
+        ),
+        base
+    );
+}

@@ -39,7 +39,7 @@ pub struct ScoreBoard {
 
 /// 点数表。基礎点・スピン点・パーフェクトクリア点・コンボ点・B2B 倍率。
 /// プレイヤーのルールの値(Component)で、戦闘の開始時に、得点板(`ScoreBoard::with_table`)へ渡す。
-/// フィールドは非公開。読み取りはアクセサ、変更は `ScoreTable::new` で新しい値を作る。
+/// フィールドは非公開。読み取りはアクセサ、変更は `ScoreTable::new` か、項目ごとの `with_*` で新しい値を作る。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScoreTable {
     /// 通常の消去の点数。添字は消したライン数。
@@ -86,6 +86,43 @@ impl ScoreTable {
             perfect_clear_b2b_quad_points,
             combo_points,
             b2b_percent,
+        }
+    }
+
+    /// スピンの点数だけを差し替えた点数表を返す。
+    pub fn with_spin_points(self, spin_points: [u64; 4]) -> Self {
+        Self {
+            spin_points,
+            ..self
+        }
+    }
+
+    /// コンボ(REN)1 あたりの加点だけを差し替えた点数表を返す。
+    pub fn with_combo_points(self, combo_points: u64) -> Self {
+        Self {
+            combo_points,
+            ..self
+        }
+    }
+
+    /// Back-to-Back 時の倍率(パーセント)だけを差し替えた点数表を返す。
+    pub fn with_b2b_percent(self, b2b_percent: u64) -> Self {
+        Self {
+            b2b_percent,
+            ..self
+        }
+    }
+
+    /// Perfect Clear の加点(通常と、Back-to-Back の 4 ライン消去)だけを差し替えた点数表を返す。
+    pub fn with_perfect_clear_points(
+        self,
+        perfect_clear_points: [u64; 4],
+        perfect_clear_b2b_quad_points: u64,
+    ) -> Self {
+        Self {
+            perfect_clear_points,
+            perfect_clear_b2b_quad_points,
+            ..self
         }
     }
 

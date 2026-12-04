@@ -63,10 +63,8 @@ fn 最高到達階は下がらない() {
     // 新しいランを1階から始めて負けても、下がらない。
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
-    frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Title);
     tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     lose(&mut app);
     assert_eq!(profile(&app).best_floor(), 5);
@@ -79,9 +77,7 @@ fn 二回目のランでも_ゴールドは累積し_ランの獲得は数え直
     lose(&mut app);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
-    frame(&mut app, 16, &[], &[]);
     tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(run_of(&mut app).gold_earned(), 0);

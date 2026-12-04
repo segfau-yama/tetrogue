@@ -33,24 +33,14 @@ fn 得点板は盤面とは別の_entity_で_戦闘ごとに新しく作られ�
 }
 
 #[test]
-fn プレイヤーに点数表の既定値が付く() {
-    let mut app = app();
-    let world = app.world_mut();
-    assert_eq!(
-        *world.query::<&ScoreTable>().single(world).unwrap(),
-        ScoreTable::default()
-    );
-}
-
-#[test]
 fn 戦闘の開始時に_プレイヤーの点数表から得点板を作り直す() {
     let table = ScoreTable::new(
         [0, 200, 400, 600, 900],
         [400, 800, 1200, 1600],
         [800, 1200, 1800, 2000],
         3200,
-        80,
-        200,
+        50,
+        150,
     );
     let mut app = battle_app_with(&[], |player| {
         player.insert(table);
