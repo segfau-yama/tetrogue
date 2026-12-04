@@ -1,4 +1,6 @@
-use crate::fixtures::{app, battle_app, count, enemy_of, frame, health_of, set_bar};
+use crate::fixtures::{
+    app, battle_app, block_spawn, count, enemy_of, frame, health_of, queue_of, set_bar, wait,
+};
 use bevy::prelude::*;
 use std::time::Duration;
 use tetrogue::game::enemy::component::{AttackBar, Enemy, EnemyStats};
@@ -80,4 +82,20 @@ fn stats(floor: u32, boss: bool) -> EnemyStats {
         floor,
         boss,
     )
+}
+
+#[test]
+fn ミスで止まっている間は_攻撃バーが進まず_攻撃も出ない() {
+    let mut app = app();
+    set_bar(&mut app, AttackBar::new(ms(300), 2, ms(6000)));
+    block_spawn(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    let paused = bar_of(&mut app);
+    // 止まる時間(1.5 秒)の間は、バーが満ちる時間が何度来ても、攻撃は積まれない。
+    wait(&mut app, 1000);
+    assert_eq!(bar_of(&mut app), paused);
+    assert!(queue_of(&mut app).is_empty());
+    // 止まる時間が終わって続くと、また進んで攻撃が出る。
+    wait(&mut app, 1000);
+    assert!(!queue_of(&mut app).is_empty());
 }

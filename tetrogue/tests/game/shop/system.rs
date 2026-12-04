@@ -1,5 +1,5 @@
 use crate::fixtures::{
-    TempDir, battle_app, block_spawn, count, frame, go, leave_shop, relics_of, state_of, tap,
+    TempDir, battle_app, count, frame, go, leave_shop, lose_run, relics_of, state_of, tap,
     title_app, title_app_with,
 };
 use bevy::input::keyboard::KeyCode;
@@ -139,9 +139,7 @@ fn ほかの項目の古い通知は_無視される() {
 #[test]
 fn ラン終了から_ショップを通って_タイトルへ戻る() {
     let mut app = battle_app(1);
-    block_spawn(&mut app);
-    frame(&mut app, 16, &[], &[]);
-    frame(&mut app, 16, &[], &[]);
+    lose_run(&mut app);
     assert_eq!(state_of(&app), AppState::RunEnd);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);

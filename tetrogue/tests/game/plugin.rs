@@ -40,6 +40,8 @@ fn ハードドロップを続けると固定と出現を繰り返し_最後は�
 #[test]
 fn 敗北のあとは待ち行列も操作も進まない() {
     let mut app = app();
+    // 最後のライフ(ミスのあとに続かない)で止める。
+    crate::fixtures::set_life(&mut app, 1);
     (0..200).for_each(|_| frame_held(&mut app, 16, &[KeyCode::KeyW], &[KeyCode::KeyW]));
     assert!(is_defeated(&mut app));
     let board = board_of(&mut app);
@@ -86,8 +88,8 @@ fn 重力で落ち続けると接地して固定され_次のミノが出る() {
 mod states {
     use crate::fixtures::{
         battle_app, battle_app_with, battle_app_with_relics, block_spawn, board_of, count,
-        drop_relics, frame, go, grounded_t, is_defeated, kill_enemy, leave_shop, player, queue_of,
-        run_end_to_title, run_of, score_of, set_queue, state_of, tap, texts, title_app,
+        drop_relics, frame, go, grounded_t, is_defeated, kill_enemy, leave_shop, lose_run, player,
+        queue_of, run_end_to_title, run_of, score_of, set_queue, state_of, tap, texts, title_app,
         win_and_skip,
     };
     use bevy::input::keyboard::KeyCode;
@@ -185,9 +187,7 @@ mod states {
     #[test]
     fn ラン終了に入ると_戦闘の_entity_が消え_結果が出る() {
         let mut app = battle_app(1);
-        block_spawn(&mut app);
-        frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
+        lose_run(&mut app);
         assert_eq!(state_of(&app), AppState::RunEnd);
         // 戦闘の Entity は、戦闘を出るときにすべて消える(プレイヤーはラン終了画面まで残るが、戦闘の値は持たない)。
         assert_eq!(battle_entities(&mut app), [0; 18]);
@@ -206,9 +206,7 @@ mod states {
         win_and_skip(&mut app, 100);
         assert_eq!(run_of(&mut app).floor(), 2);
         // 2階で敗北する。
-        block_spawn(&mut app);
-        frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
+        lose_run(&mut app);
         assert_eq!(state_of(&app), AppState::RunEnd);
         let shown = texts(&mut app);
         assert!(shown.contains(&"敗因  ブロックアウト".to_string()));
@@ -373,9 +371,7 @@ mod states {
     fn ラン終了でプレイヤーが消える() {
         let mut app = battle_app(1);
         assert_eq!(count::<Player>(&mut app), 1);
-        block_spawn(&mut app);
-        frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
+        lose_run(&mut app);
         // ラン終了画面の間は、プレイヤーが残る(結果を読むため)。
         assert_eq!(state_of(&app), AppState::RunEnd);
         assert_eq!(count::<Player>(&mut app), 1);
@@ -404,9 +400,7 @@ mod states {
                 BoardSize::new(12, 22, 20),
             ),
         );
-        block_spawn(&mut app);
-        frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
+        lose_run(&mut app);
         run_end_to_title(&mut app);
         assert_eq!(state_of(&app), AppState::Title);
         tap(&mut app, KeyCode::Enter);

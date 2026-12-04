@@ -103,3 +103,21 @@ fn ラン終了画面に残るゴールドが出る() {
     crate::fixtures::go(&mut app, tetrogue::game::shared::schedule::AppState::RunEnd);
     assert!(crate::fixtures::texts(&mut app).contains(&"残るもの  +22 GOLD".to_string()));
 }
+
+#[test]
+fn 帯にライフが出て_ミスのたびに書き換わり_次の階でも戻らない() {
+    use crate::fixtures::{block_spawn, frame, win_and_skip};
+    let mut app = battle_app(1);
+    assert!(has(&texts(&mut app), "LIFE 3"));
+    block_spawn(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    let shown = texts(&mut app);
+    assert!(has(&shown, "LIFE 2"));
+    assert!(!has(&shown, "LIFE 3"));
+    // 止まる時間が終わって続け、敵を倒して次の階に進んでも、ライフは戻らない(帯は作り直される)。
+    crate::fixtures::wait(&mut app, 1600);
+    win_and_skip(&mut app, 100);
+    let shown = texts(&mut app);
+    assert!(has(&shown, "FLOOR 2"));
+    assert!(has(&shown, "LIFE 2"));
+}

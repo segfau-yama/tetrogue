@@ -2,9 +2,10 @@ use crate::game::core::models::board::GARBAGE;
 use crate::game::core::models::mino::{Index, MinoKind};
 use bevy::prelude::*;
 use num_complex::Complex;
+use std::time::Duration;
 
 /// 盤面の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、`Board`、敗北したときの `Defeated`、盤面の見た目(地、マス目、外枠、セル、敗北の覆い)を持つ。
-/// 敗北したら止まる system は、この Entity を `Without<Defeated>` で受け取る(`Defeated` は、この Entity にだけ付く)。
+/// 敗北したら(ライフが残っていれば一時的に)止まる system は、この Entity を `Without<Defeated>` で受け取る(`Defeated` は、この Entity にだけ付く)。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Field;
 
@@ -19,20 +20,39 @@ pub enum DefeatCause {
     TopOut,
 }
 
-/// 敗北した(ブロックアウト、ロックアウト、トップアウト)盤面(`Field`)に付ける。原因を持つ。
+/// ミス(敗北)で止まる時間。この間、盤面を見せる。
+pub const MISS_PAUSE: Duration = Duration::from_millis(1500);
+
+/// ミス(ブロックアウト、ロックアウト、トップアウト)をした盤面(`Field`)に付ける。原因と、止まる時間のタイマーを持つ。
+/// 付いている間は、ミノ・攻撃・せり上がりが止まる。残りのライフがあれば、止まる時間が終わったあと、`battle/` が盤面を作り直して外す。
 /// services の `GameOver`(判定の型)と区別するため、`Defeated` と名づける。
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Defeated {
     cause: DefeatCause,
+    pause: Timer,
 }
 
 impl Defeated {
+    /// 止まる時間(`MISS_PAUSE`)のタイマーを始めて作る。
     pub fn new(cause: DefeatCause) -> Self {
-        Self { cause }
+        Self {
+            cause,
+            pause: Timer::new(MISS_PAUSE, TimerMode::Once),
+        }
     }
 
     pub fn cause(&self) -> DefeatCause {
         self.cause
+    }
+
+    /// 止まる時間を `delta` だけ進める。
+    pub fn tick(&mut self, delta: Duration) {
+        self.pause.tick(delta);
+    }
+
+    /// 止まる時間が終わったか。
+    pub fn finished(&self) -> bool {
+        self.pause.is_finished()
     }
 }
 
@@ -53,7 +73,7 @@ impl Cell {
     }
 }
 
-/// 敗北の覆い(`Field` の子)。`Defeated` があるときだけ表示する。
+/// ミスの覆い(`Field` の子)。`Defeated` があるときだけ表示する。
 #[derive(Component)]
 pub struct DefeatedCover;
 

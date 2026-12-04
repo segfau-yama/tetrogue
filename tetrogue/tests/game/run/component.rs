@@ -1,5 +1,5 @@
 use tetrogue::game::board::component::DefeatCause;
-use tetrogue::game::run::component::{BOSS_EVERY, Run};
+use tetrogue::game::run::component::{BOSS_EVERY, Life, Run, START_LIFE};
 
 #[test]
 fn 新しいランは1階から始まる() {
@@ -70,4 +70,12 @@ fn ボスまでの階数() {
 fn スコアの合計はあふれない() {
     let run = Run::default().won(u64::MAX, 0).won(1, 0);
     assert_eq!(run.total_score(), u64::MAX);
+}
+
+#[test]
+fn ライフは_ミスで1減り_0より下がらない() {
+    let life = Life::new(START_LIFE);
+    assert_eq!(life.get(), 3);
+    assert_eq!(life.missed().get(), 2);
+    assert_eq!(Life::new(0).missed().get(), 0);
 }

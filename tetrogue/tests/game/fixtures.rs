@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 use tetrogue::game;
 use tetrogue::game::battle::component::AttackQueue;
+use tetrogue::game::board::component::MISS_PAUSE;
 use tetrogue::game::board::component::{Defeated, Field};
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
@@ -16,7 +17,7 @@ use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
 use tetrogue::game::mino::component::LockDownRule;
 use tetrogue::game::next::component::NextCount;
 use tetrogue::game::relic::component::Offer;
-use tetrogue::game::run::component::Run;
+use tetrogue::game::run::component::{Life, Run};
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
 use tetrogue::game::shared::component::{
@@ -551,6 +552,11 @@ pub fn set_bar(app: &mut App, bar: AttackBar) {
     *world.query::<&mut AttackBar>().single_mut(world).unwrap() = bar;
 }
 
+pub fn bar_of(app: &mut App) -> AttackBar {
+    let world = app.world_mut();
+    *world.query::<&AttackBar>().single(world).unwrap()
+}
+
 pub fn enemy_of(app: &mut App) -> Enemy {
     let world = app.world_mut();
     *world.query::<&Enemy>().single(world).unwrap()
@@ -571,6 +577,32 @@ pub fn set_run(app: &mut App, run: Run) {
         .query_filtered::<&mut Run, With<Player>>()
         .single_mut(world)
         .unwrap() = run;
+}
+
+/// プレイヤーの残りのライフを `life` にする。
+pub fn set_life(app: &mut App, life: u32) {
+    let world = app.world_mut();
+    *world
+        .query_filtered::<&mut Life, With<Player>>()
+        .single_mut(world)
+        .unwrap() = Life::new(life);
+}
+
+/// プレイヤーの残りのライフ。
+pub fn life_of(app: &mut App) -> Life {
+    let world = app.world_mut();
+    *world
+        .query_filtered::<&Life, With<Player>>()
+        .single(world)
+        .unwrap()
+}
+
+/// 最後のライフでミスして(出現位置をふさぐブロックアウト)、止まる時間が過ぎて、`RunEnd` に変わるまで進める。
+pub fn lose_run(app: &mut App) {
+    set_life(app, 1);
+    block_spawn(app);
+    wait(app, MISS_PAUSE.as_millis() as u64 + 100);
+    frame(app, 16, &[], &[]);
 }
 
 /// 画面のすべての文字(UI の `Text` と、戦闘画面の `Text2d`)。

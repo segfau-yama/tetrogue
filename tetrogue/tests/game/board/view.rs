@@ -127,6 +127,7 @@ fn 盤面を空にするとセルの色も戻る() {
 #[test]
 fn 敗北の覆いは敗北したときだけ表示される() {
     let mut app = app();
+    assert!(crate::fixtures::texts(&mut app).contains(&"ミス".to_string()));
     let cover = |app: &mut App| {
         let world = app.world_mut();
         *world

@@ -50,7 +50,7 @@ impl ComputedStates for InRun {
 /// 戦闘中の Update の実行順。上から順に実行する(`AppState::Battle` の間だけ動く)。
 /// 固定の流れ(`check_spin → lock → check_lock_out → clear → fill_next → next → check_block_out`)は、
 /// `Lock`(固定からライン消去まで)→ `Battle`(攻撃、ダメージ、相殺、せり上がり)→ `Next`(補充と出現)→ `FallCheck`(ブロックアウト)の順で行う。
-/// そのあとの `Judge` で勝敗を決める。描画の system は `Render` に置く。
+/// そのあとの `Judge` で、ミスの流れと勝敗を決める。描画の system は `Render` に置く。
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Set {
     /// 出たミノが置けるかを確かめ、置けないミノを動かさないようにする。
@@ -64,7 +64,7 @@ pub enum Set {
     Battle,
     Next,
     FallCheck,
-    /// 敵の HP と敗北から、勝敗を決めて State を進める。
+    /// ミスの流れ(ライフを減らし、止まる時間のあと盤面を作り直す)と、敵の HP と最後のミスから、勝敗を決めて State を進める。
     Judge,
     Render,
 }

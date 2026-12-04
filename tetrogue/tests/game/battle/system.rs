@@ -1,8 +1,8 @@
 use crate::fixtures::{
     app, battle_app, battle_app_with_relics, block, block_spawn, board_of, cells, edited,
-    empty_board, enemy_of, frame, frame_held, go, grounded_t, health_of, kill_enemy, locked,
-    player, put, queue_of, run_of, score_of, set_bar, set_board, set_queue, set_score, state_of,
-    win_and_skip,
+    empty_board, enemy_of, frame, frame_held, go, grounded_t, health_of, is_defeated, kill_enemy,
+    life_of, locked, player, put, queue_of, remove_moving, run_of, score_of, set_bar, set_board,
+    set_life, set_queue, set_score, state_of, wait, win_and_skip,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -12,7 +12,7 @@ use tetrogue::game::board::component::{DefeatCause, Defeated};
 use tetrogue::game::core::models::board::{Board, GARBAGE};
 use tetrogue::game::core::models::mino::{Direction, MinoKind};
 use tetrogue::game::enemy::component::{AttackBar, EnemyStats};
-use tetrogue::game::shared::message::{Attacked, BattleWon, LockResult, Locked};
+use tetrogue::game::shared::message::{Attacked, BattleWon, LockResult, Locked, RunEnded};
 use tetrogue::game::shared::schedule::AppState;
 
 const POINTS: u64 = 200;
@@ -491,11 +491,19 @@ fn 次の階のスコアは前の階のダメージに数えない() {
 }
 
 #[test]
-fn 敗北するとラン終了に進み_原因とスコアが残る() {
+fn 最後のミスでラン終了に進み_原因とスコアが残る() {
     let mut app = app();
+    set_life(&mut app, 1);
     block_spawn(&mut app);
     set_score(&mut app, 70);
     frame(&mut app, 16, &[], &[]);
+    // 止まっている間は、ラン終了にならない。
+    assert_eq!(life_of(&mut app).get(), 0);
+    assert_eq!(run_of(&mut app).cause(), None);
+    wait(&mut app, 1400);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(run_of(&mut app).cause(), None);
+    wait(&mut app, 200);
     assert_eq!(run_of(&mut app).cause(), Some(DefeatCause::BlockOut));
     assert_eq!(run_of(&mut app).total_score(), 70);
     assert_eq!(run_of(&mut app).floor(), 1);
@@ -504,9 +512,127 @@ fn 敗北するとラン終了に進み_原因とスコアが残る() {
 }
 
 #[test]
-fn ロックアウトの原因も残る() {
+fn 最後のミスの通知は一度だけ出る() {
+    #[derive(Resource, Default)]
+    struct Ended(usize);
+
     let mut app = app();
-    // 隠し行の中だけで固定する。
+    app.init_resource::<Ended>();
+    app.add_observer(|_: On<RunEnded>, mut ended: ResMut<Ended>| ended.0 += 1);
+    set_life(&mut app, 1);
+    block_spawn(&mut app);
+    wait(&mut app, 1700);
+    (0..5).for_each(|_| frame_held(&mut app, 16, &[], &[]));
+    assert_eq!(app.world().resource::<Ended>().0, 1);
+}
+
+#[test]
+fn ライフが残っているミスは_ライフを1減らして止まり_ラン終了にならない() {
+    let mut app = app();
+    assert_eq!(life_of(&mut app).get(), 3);
+    block_spawn(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    // ミスした更新で、すぐにライフが減る。
+    assert_eq!(life_of(&mut app).get(), 2);
+    assert!(is_defeated(&mut app));
+    wait(&mut app, 1000);
+    assert!(is_defeated(&mut app));
+    assert_eq!(life_of(&mut app).get(), 2);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(run_of(&mut app).cause(), None);
+}
+
+#[test]
+fn 止まる時間のあと_盤面とキューだけが作り直されて続く() {
+    let mut app = app();
+    // 先に、敵に少しダメージを入れて、スコアを積む。
+    set_score(&mut app, 120);
+    frame(&mut app, 16, &[], &[]);
+    let health = health_of(&mut app);
+    assert!(health.current() < health.max());
+    let score = score_of(&mut app);
+    let bar = crate::fixtures::bar_of(&mut app);
+    set_queue(&mut app, AttackQueue::default().push(2, ms(6000)));
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if (19..=20).contains(&i) && (3..=5).contains(&j) {
+                block()
+            } else {
+                cell
+            }
+        }),
+    );
+    remove_moving(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    assert!(is_defeated(&mut app));
+    // 止まっている間は、盤面もキューも、そのまま見せる。
+    assert_ne!(board_of(&mut app), empty_board());
+    assert!(!queue_of(&mut app).is_empty());
+    wait(&mut app, 1600);
+    assert!(!is_defeated(&mut app));
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(board_of(&mut app), empty_board());
+    assert!(queue_of(&mut app).is_empty());
+    // 敵の HP、スコア、攻撃バー(の設定)、ライフ以外の記録は、引き継ぐ。
+    assert_eq!(health_of(&mut app), health);
+    assert_eq!(score_of(&mut app), score);
+    assert_eq!(crate::fixtures::bar_of(&mut app).interval(), bar.interval());
+    assert_eq!(run_of(&mut app).floor(), 1);
+    // ミノが、自分で出て、また操作できる。
+    frame(&mut app, 16, &[], &[]);
+    crate::fixtures::moving(&mut app);
+    assert_eq!(life_of(&mut app).get(), 2);
+}
+
+#[test]
+fn ブロックアウトもロックアウトもトップアウトも_ライフを1つ減らす() {
+    // ブロックアウト。
+    let mut app = app();
+    block_spawn(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(defeat_cause(&mut app), Some(DefeatCause::BlockOut));
+    assert_eq!(life_of(&mut app).get(), 2);
+    // ロックアウト。
+    let mut app = app_with_lockout();
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(defeat_cause(&mut app), Some(DefeatCause::LockOut));
+    assert_eq!(life_of(&mut app).get(), 2);
+    // トップアウト。
+    let mut app = app_with_topout();
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(defeat_cause(&mut app), Some(DefeatCause::TopOut));
+    assert_eq!(life_of(&mut app).get(), 2);
+}
+
+#[test]
+fn ミスのあとにまたミスをすると_そのたびにライフが減り_最後にラン終了になる() {
+    let mut app = app();
+    for expected in [2, 1] {
+        block_spawn(&mut app);
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(life_of(&mut app).get(), expected);
+        wait(&mut app, 1600);
+        assert!(!is_defeated(&mut app));
+        frame(&mut app, 16, &[], &[]);
+    }
+    block_spawn(&mut app);
+    wait(&mut app, 1700);
+    assert_eq!(life_of(&mut app).get(), 0);
+    assert_eq!(state_of(&app), AppState::RunEnd);
+}
+
+#[test]
+fn ロックアウトの原因も残る() {
+    let mut app = app_with_lockout();
+    set_life(&mut app, 1);
+    wait(&mut app, 1700);
+    assert_eq!(run_of(&mut app).cause(), Some(DefeatCause::LockOut));
+}
+
+/// 隠し行の中だけで固定する、ロックアウト直前のアプリ(次の更新でミスになる)。
+fn app_with_lockout() -> App {
+    let mut app = app();
     put(
         &mut app,
         crate::fixtures::mino(MinoKind::T, 0, 3, Direction::North),
@@ -521,8 +647,21 @@ fn ロックアウトの原因も残る() {
             }
         }),
     );
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(run_of(&mut app).cause(), Some(DefeatCause::LockOut));
+    app
+}
+
+/// 1 ライン上がると最上段に届く、トップアウト直前のアプリ(次の更新でミスになる)。
+fn app_with_topout() -> App {
+    let mut app = app();
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if i == 1 && j == 0 { block() } else { cell }
+        }),
+    );
+    put(&mut app, grounded_t());
+    set_queue(&mut app, AttackQueue::default().push(1, Duration::ZERO));
+    app
 }
 
 #[test]

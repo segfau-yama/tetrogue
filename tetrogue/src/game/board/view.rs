@@ -84,7 +84,7 @@ pub fn field_setup_system(
                     Visibility::Hidden,
                 ))
                 .with_child((
-                    Text2d::new("ゲームオーバー"),
+                    Text2d::new("ミス"),
                     text_font(DEFEATED_FONT),
                     Transform::from_xyz(0.0, 0.0, Z_TEXT),
                 ));

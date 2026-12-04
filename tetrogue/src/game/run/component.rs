@@ -1,9 +1,37 @@
 use crate::game::board::component::DefeatCause;
 use bevy::prelude::Component;
 
-/// 戦闘の上端の帯の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、FLOOR・GOLD・ボスまでの階数の文字を子に持つ。
+/// 戦闘の上端の帯の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、FLOOR・LIFE・GOLD・ボスまでの階数の文字を子に持つ。
+/// LIFE の文字だけは、ライフが変わるたびに書き換える(`LifeText`)。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Banner;
+
+/// 帯の LIFE の文字の印。`Life` が変わると、`life_view_system` が書き換える。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LifeText;
+
+/// ラン開始時のライフ(仮の数値)。
+pub const START_LIFE: u32 = 3;
+
+/// 残りのライフ(ルールの値。`Player` に付き、ランの間ずっと残る。戦闘ごとには戻らない)。
+/// ミス(`Defeated`)のたびに 1 減り、0 のときのミスでランが終わる。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Life(u32);
+
+impl Life {
+    pub fn new(life: u32) -> Self {
+        Self(life)
+    }
+
+    pub fn get(&self) -> u32 {
+        self.0
+    }
+
+    /// ミスで 1 減らした値(0 未満にはならない)。
+    pub fn missed(self) -> Self {
+        Self(self.0.saturating_sub(1))
+    }
+}
 
 /// ボスが出る階の間隔。この倍数の階がボス。
 pub const BOSS_EVERY: u32 = 10;

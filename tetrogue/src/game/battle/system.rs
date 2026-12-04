@@ -4,8 +4,8 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::logic::board::BoardService;
 use crate::game::enemy::component::{Bounty, Enemy, Health};
-use crate::game::run::component::Run;
-use crate::game::shared::component::Player;
+use crate::game::run::component::{Life, Run};
+use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::config::BattleConfig;
 use crate::game::shared::message::{Attacked, BattleWon, Locked, RunEnded};
 use crate::game::shared::schedule::AppState;
@@ -102,7 +102,40 @@ pub fn rise_system(
     }
 }
 
-/// 勝敗を決める(`Bout` に `BattleJudged` を付けて、一度だけ)。敵の HP が 0 なら、獲得画面(`Reward`。レリック → カードの順)へ進む。そうでなく、プレイヤーが敗北していれば、ラン終了へ進む。
+/// ミス(`Defeated`)の流れ。付いたとき(`Added`)に、ライフを 1 減らす(止まっている間の帯に、残りのライフを出すため)。
+/// 止まる時間(`MISS_PAUSE`)を進め、終わったとき、ライフが残っていれば、盤面を新しく作り直し、攻撃のキューを空にして、`Defeated` を外す。
+/// 作り直すのは、`Board` と `AttackQueue` だけ。スコア・敵の HP・攻撃バーは、そのまま引き継ぐ(Hold と Next も残る。ミノは、補充と出現が自分で出す)。
+/// ライフがないときは何もしない(`judge_system` がラン終了にする)。
+pub fn miss_system(
+    mut commands: Commands,
+    time: Res<Time>,
+    field: Single<(Entity, &mut Board, Option<&mut Defeated>), With<Field>>,
+    player: Single<(&BoardSize, &mut Life), With<Player>>,
+    mut queue: Single<&mut AttackQueue>,
+) {
+    let (entity, mut board, defeated) = field.into_inner();
+    let Some(mut defeated) = defeated else {
+        return;
+    };
+    let (size, mut life) = player.into_inner();
+    if defeated.is_added() {
+        life.set_if_neq(life.missed());
+    }
+    defeated.tick(time.delta());
+    if !defeated.finished() || life.get() == 0 {
+        return;
+    }
+    board.set_if_neq(Board::new(
+        size.width(),
+        size.visible_rows(),
+        size.hidden_rows(),
+    ));
+    queue.set_if_neq(AttackQueue::default());
+    commands.entity(entity).remove::<Defeated>();
+}
+
+/// 勝敗を決める(`Bout` に `BattleJudged` を付けて、一度だけ)。敵の HP が 0 なら、獲得画面(`Reward`。レリック → カードの順)へ進む。
+/// そうでなく、ミスの止まる時間が終わっていて、ライフがなければ(最後のミス)、ラン終了へ進む。ライフが残っているミスは、`miss_system` が続ける。
 /// 両方が同時に起きたときは、敵を倒したほうを優先する。どちらも、そのときのスコアを `Run` の合計に足し、保存のための通知(`BattleWon`・`RunEnded`)を出す。
 pub fn judge_system(
     mut commands: Commands,
@@ -110,22 +143,25 @@ pub fn judge_system(
     bout: Single<Entity, (With<Bout>, Without<BattleJudged>)>,
     score_board: Single<&ScoreBoard>,
     defeated: Option<Single<&Defeated>>,
-    mut run: Single<&mut Run, With<Player>>,
+    player: Single<(&mut Run, &Life), With<Player>>,
     enemy: Single<(&Health, &Bounty), With<Enemy>>,
 ) {
     let entity = *bout;
+    let (mut run, life) = player.into_inner();
     let (health, bounty) = *enemy;
     if health.is_dead() {
         commands.entity(entity).insert(BattleJudged);
-        **run = run.won(score_board.score(), bounty.gold());
+        *run = run.won(score_board.score(), bounty.gold());
         commands.trigger(BattleWon {
             gold: bounty.gold(),
             reached_floor: run.floor(),
         });
         next.set(AppState::Reward);
-    } else if let Some(defeated) = defeated {
+    } else if let Some(defeated) =
+        defeated.filter(|defeated| defeated.finished() && life.get() == 0)
+    {
         commands.entity(entity).insert(BattleJudged);
-        **run = run.lost(score_board.score(), defeated.cause());
+        *run = run.lost(score_board.score(), defeated.cause());
         commands.trigger(RunEnded { floor: run.floor() });
         next.set(AppState::RunEnd);
     }

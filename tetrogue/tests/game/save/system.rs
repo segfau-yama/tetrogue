@@ -1,5 +1,5 @@
 use crate::fixtures::{
-    TempDir, battle_app, block_spawn, frame, go, health_of, is_defeated, kill_enemy,
+    TempDir, battle_app, block_spawn, frame, go, health_of, is_defeated, kill_enemy, lose_run,
     run_end_to_title, run_of, state_of, tap, title_app_with, win_and_skip,
 };
 use bevy::input::keyboard::KeyCode;
@@ -20,11 +20,9 @@ fn win(app: &mut App) {
     win_and_skip(app, 100);
 }
 
-/// 盤面の出現位置をふさいで、ブロックアウトで負ける。1回目の更新で判定し、2回目の更新で State が `RunEnd` に変わる。
+/// 最後のライフで、盤面の出現位置をふさいで、ブロックアウトで負ける(止まる時間のあと、`RunEnd` に変わる)。
 fn lose(app: &mut App) {
-    block_spawn(app);
-    frame(app, 16, &[], &[]);
-    frame(app, 16, &[], &[]);
+    lose_run(app);
 }
 
 #[test]

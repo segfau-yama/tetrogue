@@ -1,6 +1,6 @@
-//! 戦闘の上部の帯(FLOOR と、ボスまでの階数)と、ラン終了画面。どちらも、作ったあとは書き換えない(ランが進むときは作り直す)。
+//! 戦闘の上部の帯(FLOOR・LIFE・GOLD と、ボスまでの階数)と、ラン終了画面。帯の LIFE の文字だけ、ライフが変わるたびに書き換える。ほかは、作ったあとは書き換えない(ランが進むときは作り直す)。
 use crate::game::board::component::DefeatCause;
-use crate::game::run::component::{Banner, Run};
+use crate::game::run::component::{Banner, Life, LifeText, Run};
 use crate::game::save::component::Profile;
 use crate::game::shared::component::Player;
 use crate::game::shared::layout::{BANNER_HEIGHT, DESIGN, Z_PANEL, Z_TEXT, text_font};
@@ -19,6 +19,22 @@ pub const BOSS_COLOR: Color = Color::srgb(1.0, 0.45, 0.4);
 pub const TITLE_FONT: f32 = 72.0;
 pub const LINE_FONT: f32 = 40.0;
 
+/// 帯の LIFE の文字。
+pub fn life_label(life: Life) -> String {
+    format!("LIFE {}", life.get())
+}
+
+/// ライフが変わったとき、帯の LIFE の文字を書き換える。
+pub fn life_view_system(
+    life: Single<&Life, (With<Player>, Changed<Life>)>,
+    mut text: Single<&mut Text2d, With<LifeText>>,
+) {
+    let label = life_label(**life);
+    if text.0 != label {
+        text.0 = label;
+    }
+}
+
 /// 敗因の表示名。
 pub fn cause_label(cause: DefeatCause) -> &'static str {
     match cause {
@@ -28,13 +44,14 @@ pub fn cause_label(cause: DefeatCause) -> &'static str {
     }
 }
 
-/// 画面上部の帯の Entity(`Banner`。`Text2d` の子を持つ)。左に FLOOR、中央に GOLD(累計)、右に「ボスまで n 階」(ボスの階は BOSS FLOOR)。
+/// 画面上部の帯の Entity(`Banner`。`Text2d` の子を持つ)。左に FLOOR、その右に LIFE(残りのライフ)、中央に GOLD(累計)、右に「ボスまで n 階」(ボスの階は BOSS FLOOR)。
 /// 戦闘の開始時(`EnterSet::Spawn`)に作り、戦闘が終わると消える。
 pub fn banner_setup_system(
     mut commands: Commands,
-    run: Single<&Run, With<Player>>,
+    player: Single<(&Run, &Life), With<Player>>,
     profile: Res<Profile>,
 ) {
+    let (run, life) = *player;
     let font = text_font(BANNER_FONT);
     let center = Vec2::new(0.0, (DESIGN.y - BANNER_HEIGHT) / 2.0);
     let (boss_text, boss_color) = if run.is_boss() {
@@ -56,6 +73,13 @@ pub fn banner_setup_system(
                 font.clone(),
                 Anchor::CENTER_LEFT,
                 Transform::from_xyz(-edge, 0.0, Z_TEXT),
+            ));
+            banner.spawn((
+                LifeText,
+                Text2d::new(life_label(*life)),
+                font.clone(),
+                Anchor::CENTER_LEFT,
+                Transform::from_xyz(-DESIGN.x / 4.0, 0.0, Z_TEXT),
             ));
             banner.spawn((
                 Text2d::new(format!("GOLD {}", profile.gold())),
