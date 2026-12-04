@@ -129,7 +129,7 @@ fn ほかの項目の古い通知は_無視される() {
     assert_eq!(profile(&app), Profile::default().earn(500));
     assert_eq!(saved(&dir), None);
     // 消えた項目の通知も、壊れない。
-    let gone = app.world_mut().spawn(MenuItem::new("x")).id();
+    let gone = app.world_mut().spawn(MenuItem).id();
     app.world_mut().despawn(gone);
     app.world_mut().write_message(MenuChosen(gone));
     frame(&mut app, 16, &[], &[]);

@@ -14,7 +14,7 @@ pub const STAT_FONT: f32 = 30.0;
 /// 統計の行の、見出しの幅と、見出しと値の間隔(値は、見出しの右に置く)。
 pub const STAT_LABEL_WIDTH: f32 = 96.0;
 pub const STAT_GAP: f32 = 14.0;
-pub const STAT_LABEL_COLOR: Color = Color::srgb(0.7, 0.75, 0.9);
+pub const STAT_LABEL_COLOR: Color = Color::srgb(0.74, 0.757, 0.776);
 /// HUD の左下の角。画面の左端・下端からの余白。
 pub const HUD_MARGIN: Vec2 = Vec2::new(20.0, 40.0);
 /// 行の高さ。下から、SCORE の数字、SCORE の見出し、LINES、LEVEL の順に積む。

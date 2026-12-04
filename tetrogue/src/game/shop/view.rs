@@ -1,17 +1,18 @@
-//! ショップ画面の描画(UI)。メニューの描画は `shared/ui`(`menu_view_system`)。
-//! 項目の文字は、作るときも、買ったあとの書き換えも、`item_label` を使う。
+//! ショップ画面の描画(UI)。メニューの枠と地は `shared/ui`(`menu_view_system`)。
+//! 項目の文字は、作るときも、買ったあとの書き換えも、`item_label` を使う(書き換えは、この画面が行う)。
 use crate::game::save::component::Profile;
 use crate::game::shared::component::{Caption, Limit, Price, Relic};
 use crate::game::shared::layout::text_font;
 use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::{Menu, MenuItem, Screen};
-use crate::game::shop::component::{Buy, GoldText, Leave};
+use crate::game::shop::component::{Buy, GoldText, ItemLabel, Leave};
 use bevy::prelude::*;
 
 /// 見出しの文字の大きさ。
 const TITLE_FONT: f32 = 72.0;
-/// ゴールドの文字の大きさ。
+/// ゴールドと、項目の文字の大きさ。
 const GOLD_FONT: f32 = 40.0;
+const ITEM_FONT: f32 = 28.0;
 
 /// 項目の文字。名前、次の1つの値段、持っている数(上限まで) / 上限。上限まで持っていれば、値段の代わりに「売り切れ」。
 fn item_label(caption: &Caption, price: &Price, limit: &Limit, owned: u32) -> String {
@@ -49,33 +50,45 @@ pub fn shop_setup_system(
                 text_font(GOLD_FONT),
                 GoldText,
             ));
-            screen.spawn(Menu::default()).with_children(|menu| {
+            let menu = Menu::default();
+            screen.spawn((menu, menu.node())).with_children(|menu| {
                 for (definition, name, caption, price, limit) in listed {
                     let label = item_label(caption, price, limit, profile.relic(name));
-                    menu.spawn((MenuItem::new(label), Buy::new(definition)));
+                    menu.spawn((
+                        MenuItem,
+                        Buy::new(definition),
+                        children![(
+                            Text::new(label),
+                            text_font(ITEM_FONT),
+                            ItemLabel::new(definition),
+                        )],
+                    ));
                 }
-                menu.spawn((MenuItem::new("もどる"), Leave));
+                menu.spawn((MenuItem::label("もどる"), Leave));
             });
         });
 }
 
 /// `Profile` が変わったとき、「買う」の項目の文字と、ゴールドの文字を書き換える(画面は作り直さないので、選んでいる位置は変わらない)。
-/// 項目の見た目は、`MenuItem` が変わると `menu_view_system` が描き直す。
 pub fn shop_view_system(
     profile: Res<Profile>,
-    mut items: Query<(&Buy, &mut MenuItem)>,
+    mut labels: Query<(&ItemLabel, &mut Text), Without<GoldText>>,
     definitions: Query<(&Name, &Caption, &Price, &Limit), With<Relic>>,
     mut gold: Query<&mut Text, With<GoldText>>,
 ) {
     if !profile.is_changed() {
         return;
     }
-    for (buy, mut item) in &mut items {
-        let Ok((name, caption, price, limit)) = definitions.get(buy.definition()) else {
+    for (label, mut text) in &mut labels {
+        let Ok((name, caption, price, limit)) = definitions.get(label.definition()) else {
             continue;
         };
-        let label = item_label(caption, price, limit, profile.relic(name));
-        item.set_if_neq(MenuItem::new(label));
+        text.set_if_neq(Text::new(item_label(
+            caption,
+            price,
+            limit,
+            profile.relic(name),
+        )));
     }
     for mut text in &mut gold {
         text.set_if_neq(Text::new(gold_label(profile.gold())));

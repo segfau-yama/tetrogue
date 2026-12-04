@@ -1,6 +1,6 @@
 use crate::fixtures::{
-    battle_app, battle_app_with_relics, cards_of, count, frame, player, set_cards, set_group,
-    state_of, tap, to_reward, win,
+    battle_app, battle_app_with_relics, cards_of, count, frame, player, select_last, set_cards,
+    set_group, state_of, tap, to_reward, win,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -181,8 +181,8 @@ fn 候補がなくても_獲得画面にはスキップだけが並び_決定す
 #[test]
 fn スキップを決めると_カードを取らずに戦闘へ進む() {
     let mut app = to_reward(&[("a", 5, 0), ("b", 5, 0)]);
-    // スキップは最後の項目(先頭の上は末尾)。
-    tap(&mut app, KeyCode::ArrowUp);
+    // スキップは最後の項目。
+    select_last(&mut app);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);

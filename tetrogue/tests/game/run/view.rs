@@ -144,6 +144,6 @@ fn 獲得画面の見出しに_クリアした階と_得たゴールドと累計
 #[test]
 fn ラン終了画面に_ショップへとタイトルへの項目が出る() {
     let shown = run_end_texts(Run::default().lost(0, DefeatCause::TopOut));
-    assert!(has(&shown, "> ショップへ"), "{shown:?}");
+    assert!(has(&shown, "ショップへ"), "{shown:?}");
     assert!(has(&shown, "タイトルへ"), "{shown:?}");
 }

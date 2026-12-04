@@ -49,12 +49,14 @@ pub fn title_setup_system(mut commands: Commands, profile: Res<Profile>) {
         .spawn((Screen, DespawnOnExit(AppState::Title)))
         .with_children(|screen| {
             screen.spawn((Text::new("TETROGUE"), text_font(TITLE_FONT)));
+            let menu = Menu::default();
             screen.spawn((
-                Menu::default(),
+                menu,
+                menu.node(),
                 children![
-                    (MenuItem::new("ラン開始"), Start),
-                    (MenuItem::new("ショップ"), Shop),
-                    (MenuItem::new("終了"), Quit)
+                    (MenuItem::label("ラン開始"), Start),
+                    (MenuItem::label("ショップ"), Shop),
+                    (MenuItem::label("終了"), Quit)
                 ],
             ));
             // 右上にゴールド、右下に最高到達階。

@@ -47,6 +47,8 @@ pub struct ControlConfig {
     pub quit: Vec<KeyCode>,
     pub menu_up: Vec<KeyCode>,
     pub menu_down: Vec<KeyCode>,
+    pub menu_left: Vec<KeyCode>,
+    pub menu_right: Vec<KeyCode>,
     pub menu_confirm: Vec<KeyCode>,
 }
 

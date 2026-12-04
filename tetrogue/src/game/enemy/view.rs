@@ -13,14 +13,14 @@ use bevy::prelude::*;
 
 /// バーの大きさと、その地の色。
 pub const BAR_SIZE: Vec2 = Vec2::new(760.0, 36.0);
-pub const BAR_BACK_COLOR: Color = Color::srgb(0.12, 0.13, 0.18);
+pub const BAR_BACK_COLOR: Color = Color::srgb(0.071, 0.075, 0.086);
 /// 攻撃バーと HP バーの色。
-pub const ATTACK_COLOR: Color = Color::srgb(0.95, 0.55, 0.2);
-pub const HEALTH_COLOR: Color = Color::srgb(0.35, 0.8, 0.4);
+pub const ATTACK_COLOR: Color = Color::srgb(0.69, 0.38, 0.227);
+pub const HEALTH_COLOR: Color = Color::srgb(0.31, 0.5, 0.353);
 /// 敵の見た目(プレースホルダー)の大きさと、通常の敵・ボスの色。
 pub const FIGURE_SIZE: Vec2 = Vec2::new(360.0, 360.0);
-pub const FIGURE_COLOR: Color = Color::srgb(0.3, 0.45, 0.8);
-pub const BOSS_FIGURE_COLOR: Color = Color::srgb(0.8, 0.25, 0.25);
+pub const FIGURE_COLOR: Color = Color::srgb(0.235, 0.251, 0.263);
+pub const BOSS_FIGURE_COLOR: Color = Color::srgb(0.541, 0.231, 0.231);
 /// 領域の中心からの、各部の中心の位置(y)。
 pub const ATTACK_TEXT_Y: f32 = 395.0;
 pub const ATTACK_BAR_Y: f32 = 345.0;

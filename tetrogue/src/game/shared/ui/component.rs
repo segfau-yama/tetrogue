@@ -1,4 +1,4 @@
-use crate::game::shared::layout::{NORMAL_COLOR, text_font};
+use crate::game::shared::layout::{FRAME_COLOR, FRAME_THICKNESS, text_font};
 use bevy::prelude::*;
 
 /// 全画面の UI の印。全画面・縦並び・中央の `Node` を必須にする(タイトル、獲得画面、ラン終了画面)。
@@ -24,23 +24,49 @@ impl Screen {
     }
 }
 
-/// メニュー(縦に並ぶ項目から1つ選ぶ)。項目(`MenuItem`)だけを子に持つ Entity に付ける。選んでいる項目の位置(子の順。先頭から始まる)を持つ。項目の数は、子の数。
+/// メニュー(項目から1つ選ぶ)。項目(`MenuItem`)だけを子に持つ Entity に付ける。選んでいる項目の位置(子の順。先頭から始まる)と、列の数を持つ。項目の数は、子の数。
+/// 項目は、`columns` 列のグリッドに、子の順で左から右、上から下へ並ぶ(1列なら縦に並ぶ)。作るときは `(menu, menu.node())` と並べ、グリッドの `Node` を付ける。
 /// どの項目で何をするかは、項目に付けた印の Component で決める(位置では決めない)。動かすのは `menu_input_system`、描くのは `menu_view_system`。
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[require(Node = Menu::node())]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Menu {
     selected: usize,
+    columns: usize,
+}
+
+impl Default for Menu {
+    /// 1列のメニュー。
+    fn default() -> Self {
+        Self::new(1)
+    }
 }
 
 impl Menu {
-    fn node() -> Node {
+    /// `columns` 列のメニュー。`columns` が 0 だと、項目が並ばないので、パニックする。
+    pub fn new(columns: usize) -> Self {
+        assert!(columns > 0, "メニューの列は 1 以上にする");
+        Self {
+            selected: 0,
+            columns,
+        }
+    }
+
+    pub fn columns(&self) -> usize {
+        self.columns
+    }
+
+    /// 項目を `columns` 列のグリッドに並べる `Node`。列は同じ幅で、項目の間は `GAP`。
+    pub fn node(&self) -> Node {
         Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: Val::Px(Screen::ROW_GAP),
+            display: Display::Grid,
+            grid_template_columns: RepeatedGridTrack::flex(self.columns as u16, 1.0),
+            row_gap: Val::Px(Self::GAP),
+            column_gap: Val::Px(Self::GAP),
             ..default()
         }
     }
+
+    /// 項目の間隔。
+    pub const GAP: f32 = Screen::ROW_GAP;
 
     /// 選んでいる項目の位置(子の順)。
     pub fn selected(&self) -> usize {
@@ -52,42 +78,60 @@ impl Menu {
         children.get(self.selected).copied()
     }
 
-    /// 項目が `count` 個あるとき(`count` は 1 以上)、1つ上の項目を選ぶ。先頭の上は末尾。
+    /// 項目が `count` 個あるとき(`count` は 1 以上)、1行上の項目を選ぶ。先頭の行では、先頭の項目になる。
     pub fn up(self, count: usize) -> Self {
-        self.step(count, count - 1)
+        self.at(self.selected.saturating_sub(self.columns).min(count - 1))
     }
 
-    /// 項目が `count` 個あるとき、1つ下の項目を選ぶ。末尾の下は先頭。
+    /// 項目が `count` 個あるとき、1行下の項目を選ぶ。1行下がなければ(最後の行の下、または最後の行の途中に何もないとき)、最後の項目になる。
     pub fn down(self, count: usize) -> Self {
-        self.step(count, 1)
+        self.at((self.selected + self.columns).min(count - 1))
     }
 
-    fn step(self, count: usize, offset: usize) -> Self {
-        Self {
-            selected: (self.selected + offset) % count,
-        }
+    /// 項目が `count` 個あるとき、1つ前の項目を選ぶ。先頭の前は末尾。
+    pub fn left(self, count: usize) -> Self {
+        self.at((self.selected + count - 1) % count)
+    }
+
+    /// 項目が `count` 個あるとき、1つ後の項目を選ぶ。末尾の後は先頭。
+    pub fn right(self, count: usize) -> Self {
+        self.at((self.selected + 1) % count)
+    }
+
+    fn at(self, selected: usize) -> Self {
+        Self { selected, ..self }
     }
 }
 
-/// メニューの項目の文字(UI)。ラベルを持つ。文字と色は `menu_view_system` が決める(選んでいれば「> 」と選択色)。`Menu` の子にする。
-#[derive(Component, Clone, Debug, PartialEq, Eq)]
-#[require(Text, TextFont = text_font(MenuItem::FONT), TextColor = TextColor(NORMAL_COLOR))]
-pub struct MenuItem {
-    label: String,
-}
+/// メニューの項目(UI)の印。枠つきのボタン(`Node` の枠、`BorderColor`、`BackgroundColor`)を必須にする。`Menu` の子にする。
+/// 中身(文字など)は、子として、項目を作る画面が持つ(文字の書き換えも、その画面が行う)。選んでいるかどうかの枠と地の色は、`menu_view_system` が決める。
+/// 文字だけのボタンは、`MenuItem::label` で作る。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[require(
+    Node = MenuItem::node(),
+    BorderColor = BorderColor::all(FRAME_COLOR),
+    BackgroundColor = BackgroundColor(Color::NONE)
+)]
+pub struct MenuItem;
 
 impl MenuItem {
     /// 項目の文字の大きさ。
-    pub const FONT: f32 = 48.0;
+    pub const FONT: f32 = 36.0;
 
-    pub fn new(label: impl Into<String>) -> Self {
-        Self {
-            label: label.into(),
+    /// 枠つきで、中身を中央に置く `Node`。
+    pub fn node() -> Node {
+        Node {
+            padding: UiRect::axes(Val::Px(48.0), Val::Px(14.0)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
         }
     }
 
-    pub fn label(&self) -> &str {
-        &self.label
+    /// 文字だけのボタン。
+    pub fn label(text: impl Into<String>) -> impl Bundle {
+        (Self, children![(Text::new(text), text_font(Self::FONT))])
     }
 }
 

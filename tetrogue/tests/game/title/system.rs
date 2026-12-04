@@ -35,14 +35,25 @@ fn 上下のキーで項目を選ぶ() {
     assert_eq!(selected(&mut app), 1);
     tap(&mut app, KeyCode::ArrowDown);
     tap(&mut app, KeyCode::ArrowDown);
-    assert_eq!(selected(&mut app), 0);
-    tap(&mut app, KeyCode::ArrowUp);
+    // 最後の項目の下は、最後の項目のまま。
     assert_eq!(selected(&mut app), 2);
+    tap(&mut app, KeyCode::ArrowUp);
+    assert_eq!(selected(&mut app), 1);
+    tap(&mut app, KeyCode::ArrowUp);
+    tap(&mut app, KeyCode::ArrowUp);
+    assert_eq!(selected(&mut app), 0);
     // 押し続けても、1回しか動かない。
     frame(&mut app, 16, &[KeyCode::ArrowDown], &[]);
-    assert_eq!(selected(&mut app), 0);
+    assert_eq!(selected(&mut app), 1);
     frame(&mut app, 16, &[], &[]);
+    assert_eq!(selected(&mut app), 1);
+    // 左右は、前後の項目へ動く(先頭の前は末尾)。
+    tap(&mut app, KeyCode::ArrowRight);
+    assert_eq!(selected(&mut app), 2);
+    tap(&mut app, KeyCode::ArrowRight);
     assert_eq!(selected(&mut app), 0);
+    tap(&mut app, KeyCode::ArrowLeft);
+    assert_eq!(selected(&mut app), 2);
 }
 
 #[test]
@@ -62,7 +73,8 @@ fn ラン開始を決定すると_新しいランで戦闘が始まる() {
 #[test]
 fn 終了を決定すると_アプリが終了する() {
     let mut app = title_app();
-    tap(&mut app, KeyCode::ArrowUp);
+    tap(&mut app, KeyCode::ArrowDown);
+    tap(&mut app, KeyCode::ArrowDown);
     assert_eq!(exits(&app), 0);
     frame(&mut app, 16, &[KeyCode::Enter], &[]);
     assert_eq!(exits(&app), 1);
@@ -109,7 +121,8 @@ fn タイトルでは_メニューの操作が戦闘に効かない() {
 fn 決定キーで_選んでいる項目が通知される() {
     use tetrogue::game::shared::message::MenuChosen;
     let mut app = title_app();
-    tap(&mut app, KeyCode::ArrowUp);
+    tap(&mut app, KeyCode::ArrowDown);
+    tap(&mut app, KeyCode::ArrowDown);
     let quit = {
         let world = app.world_mut();
         let (menu, children) = world.query::<(&Menu, &Children)>().single(world).unwrap();

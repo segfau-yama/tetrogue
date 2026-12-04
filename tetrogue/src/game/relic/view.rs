@@ -4,8 +4,8 @@
 use crate::game::relic::component::{Gained, RelicBar};
 use crate::game::shared::component::{Caption, Instances, Limit, Relic};
 use crate::game::shared::layout::{
-    BANNER_HEIGHT, DESIGN, FRAME_COLOR, NORMAL_COLOR, REWARD_RELIC, SELECTED_COLOR, Z_TEXT,
-    text_font, ui_node,
+    BANNER_HEIGHT, DESIGN, FRAME_COLOR, FRAME_THICKNESS, NORMAL_COLOR, REWARD_RELIC,
+    SELECTED_COLOR, Z_TEXT, text_font, ui_node,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::ecs::relationship::RelationshipTarget;
@@ -22,7 +22,7 @@ const ROW_GAP: f32 = 28.0;
 /// 帯の下の、持っているレリックの行の高さ、文字の大きさ、色。盤面の上端(帯の下端から 40)の手前に収まる。
 const RELICS_HEIGHT: f32 = 36.0;
 const RELICS_FONT: f32 = 26.0;
-const RELICS_COLOR: Color = Color::srgb(0.75, 0.82, 1.0);
+const RELICS_COLOR: Color = Color::srgb(0.74, 0.757, 0.776);
 
 /// 獲得画面のレリックの行(UI)。`OnEnter(Reward)` で、自動で取ったレリック(`Gained`)のある Entity を、画面にする。取ったものがなければ(取れるレリックがないとき)、何も作らない。画面を出るときは Entity ごと消える。
 /// 定義の `Caption` から、略号の箱と、名前と説明を出す。変化の行は、重ねられるもの(`Limit` が2以上)は「×n → ×(n+1)」、重ねられないものは「なし → あり」。
@@ -51,7 +51,7 @@ pub fn gain_view_system(
             align_items: AlignItems::Center,
             column_gap: Val::Px(ROW_GAP),
             padding: UiRect::all(Val::Px(PADDING)),
-            border: UiRect::all(Val::Px(1.0)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
             ..ui_node(center, size)
         },
         BorderColor::all(FRAME_COLOR),
@@ -60,7 +60,7 @@ pub fn gain_view_system(
                 Node {
                     width: Val::Px(ICON),
                     height: Val::Px(ICON),
-                    border: UiRect::all(Val::Px(1.0)),
+                    border: UiRect::all(Val::Px(FRAME_THICKNESS)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     ..default()

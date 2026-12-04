@@ -1,38 +1,30 @@
 //! 共通の UI の部品の描画。メニュー(`Menu`。項目の描画)、ゲージ(`Gauge`)、枠(`Frame`)。
 use crate::game::shared::layout::{
-    FRAME_COLOR, FRAME_THICKNESS, NORMAL_COLOR, PANEL_COLOR, SELECTED_COLOR, Z_GRID, Z_PANEL,
+    FRAME_COLOR, FRAME_THICKNESS, HEADER_COLOR, PANEL_COLOR, SELECTED_COLOR, Z_GRID, Z_PANEL,
 };
 use crate::game::shared::ui::component::{Frame, Gauge, Menu, MenuItem};
 use bevy::prelude::*;
 
-/// 選択が変わったとき、または項目(`MenuItem`)が変わったとき(作った直後を含む)、メニューの項目の文字と色を更新する。選んでいる項目は、「> 」と選択色。
-/// 項目のラベルを書き換えれば、選んでいる位置を変えずに、その項目だけが描き直される。
+/// 選択が変わったとき、または項目(`MenuItem`)が付いたとき(作った直後を含む)、メニューの項目の枠と地の色を更新する。選んでいる項目は、明るい枠と `HEADER_COLOR` の地。ほかは、`FRAME_COLOR` の枠で、地はなし。文字は書き換えない。
 pub fn menu_view_system(
     menus: Query<(Ref<Menu>, &Children)>,
-    mut items: Query<(Ref<MenuItem>, &mut Text, &mut TextColor)>,
+    mut items: Query<(Ref<MenuItem>, &mut BorderColor, &mut BackgroundColor)>,
 ) {
     for (menu, children) in &menus {
         for (position, child) in children.iter().enumerate() {
-            let Ok((item, mut text, mut color)) = items.get_mut(child) else {
+            let Ok((item, mut border, mut background)) = items.get_mut(child) else {
                 continue;
             };
-            if !menu.is_changed() && !item.is_changed() {
+            if !menu.is_changed() && !item.is_added() {
                 continue;
             }
-            let selected = position == menu.selected();
-            let shown = if selected {
-                format!("> {}", item.label())
+            let (frame, fill) = if position == menu.selected() {
+                (SELECTED_COLOR, HEADER_COLOR)
             } else {
-                item.label().to_string()
+                (FRAME_COLOR, Color::NONE)
             };
-            if text.0 != shown {
-                text.0 = shown;
-            }
-            color.set_if_neq(TextColor(if selected {
-                SELECTED_COLOR
-            } else {
-                NORMAL_COLOR
-            }));
+            border.set_if_neq(BorderColor::all(frame));
+            background.set_if_neq(BackgroundColor(fill));
         }
     }
 }

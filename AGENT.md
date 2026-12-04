@@ -78,7 +78,7 @@ tetrogue/src/game/
     models/            データ型(`Mino`・`Board`・`ScoreBoard`)。コンストラクタ、アクセサ、検証、値から値を作る純粋な関数だけを持つ
     services/logic/    1つのデータ型で完結する動き(`tetris_core::logic`)。`MinoService`・`BoardService`・`ScoreBoardService`。呼ぶ側はサービスを通す
   shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`、レリックとカードの部品(`Relic`・`Card`・`Limit`・`Price`・`Caption`・`Group`・`InstanceOf`)と、定義(レリックかカード)を持たせる `Grant`・能力の印を付け外しする `flag_system`)
-    ui/      UI の部品(`component.rs`)、その描画(`view.rs`)、操作(`system.rs`)。影つきの文字、`Screen`(全画面の縦並び)、`Menu` + `MenuItem`(項目だけを子に持つ。選択と決定は `menu_input_system` が見て(決定は `MenuChosen` で知らせ)、位置は子の順で決まる。`menu_view_system` が「> 」と選択色を描く。項目の動作は、項目に付ける印の Component で決める。例: 獲得画面の `Pick`・`Skip`)、`Gauge`(横のバーの中身。`gauge_view_system` が幅を決める)、`Frame`(枠つきの地。付けると、地のスプライトと4辺の子が付く)。画面は、部品を付けるだけにする
+    ui/      UI の部品(`component.rs`)、その描画(`view.rs`)、操作(`system.rs`)。影つきの文字、`Screen`(全画面の縦並び)、`Menu` + `MenuItem`(`Menu` は `columns` 列のグリッドで、`(menu, menu.node())` で作る。子は項目(`MenuItem`。枠つきのボタンで、中身の文字などは、項目を作る画面が子に持ち、書き換えも画面が行う。文字だけなら `MenuItem::label`)だけ。選択と決定は `menu_input_system` が見て(上下は1行ずつ動いて端で止まり、左右は1つずつで端を巡る。決定は `MenuChosen` で知らせる)、位置は子の順で決まる。`menu_view_system` は、選んでいる項目の枠と地の色だけを描く。項目の動作は、項目に付ける印の Component で決める。例: 獲得画面の `Pick`・`Skip`)、`Gauge`(横のバーの中身。`gauge_view_system` が幅を決める)、`Frame`(枠つきの地。付けると、地のスプライトと4辺の子が付く)。画面は、部品を付けるだけにする。色は無彩色(`shared/layout.rs` の枠・地・見出し・選択の色)で、強調の色(攻撃の橙、HP の緑、被弾の赤)は、使うフォルダが持つ
   関心事のフォルダ: board, mino, next, hold, score, battle, enemy, run, relic, card, save, shop, title(のちに debuff)
 ```
 
@@ -160,7 +160,7 @@ tetrogue/src/game/
 - ラン終了画面は、敗因と記録(到達した階、倒した敵、合計スコア、最大の REN、プレイ時間)と、メニュー「ショップへ」(`ToShop`)・「タイトルへ」(`ToTitle`)を出す。決定は、印を持つ項目だけが実行する。記録の経過時間と最大の REN は、戦闘の Entity(`Bout`)が持ち、`judge_system` が勝敗のときに `Run` へ足す(`Run` を書くのは `judge_system` だけ)。経過時間は盤面が止まっていない間(`Defeated` がない間)だけ進むので、プレイ時間は、戦闘の時間の合計(ミスの止まっている間と、獲得画面は含まない)。
 - 戦闘画面: 左に自分の盤面(HOLD・NEXT の枠、被弾予定のゲージ、スコア)、右に敵(攻撃バー、敵の見た目、HP バー)、上端に階・ライフ・ゴールド・レリックの帯(ライフの文字は、ミスのたびに書き換える)。
 - 文字は日本語(Noto Sans JP のサブセット。使える字は `assets/fonts/README.md`)。FLOOR・SCORE などのゲーム用語は英語のまま。
-- メニューの決定は Enter。メニューのキーは、戦闘の操作のキーと重ならない。
+- メニューは、上下左右の矢印キーで選び、決定は Enter。メニューのキーは、戦闘の操作のキーと重ならない。
 
 ### 4.9 操作
 

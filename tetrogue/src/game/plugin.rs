@@ -2,7 +2,7 @@ use super::shared::component::Player;
 use super::shared::config::{
     BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
 };
-use super::shared::layout::{camera_setup_system, install_font, ui_scale_system};
+use super::shared::layout::{BACKGROUND_COLOR, camera_setup_system, install_font, ui_scale_system};
 use super::shared::message::{Attacked, Locked, MenuChosen};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
 use super::shared::ui;
@@ -24,7 +24,7 @@ impl bevy::prelude::Plugin for Plugin {
             .add_message::<Attacked>()
             .add_message::<MenuChosen>()
             .init_resource::<UiScale>()
-            .insert_resource(ClearColor(Color::BLACK))
+            .insert_resource(ClearColor(BACKGROUND_COLOR))
             .add_systems(Startup, camera_setup_system)
             .add_systems(Update, ui_scale_system)
             .insert_resource(BoardConfig::load())

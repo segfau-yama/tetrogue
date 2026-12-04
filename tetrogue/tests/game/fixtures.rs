@@ -24,9 +24,11 @@ use tetrogue::game::save::store::SaveStore;
 use tetrogue::game::shared::component::{
     BoardSize, Caption, Card, Group, InstanceOf, Instances, Limit, Player, Relic,
 };
+use tetrogue::game::shared::layout::SELECTED_COLOR;
 use tetrogue::game::shared::message::Locked;
 use tetrogue::game::shared::schedule::AppState;
 use tetrogue::game::shared::system::Grant;
+use tetrogue::game::shared::ui::component::Menu;
 
 /// 古典ルールの操作中のミノ(ロックダウンの回数・猶予とも 0)。
 pub fn mino(kind: MinoKind, i: i32, j: i32, direction: Direction) -> Mino {
@@ -272,10 +274,10 @@ pub fn win_and_pick(app: &mut App, score: u64) {
     frame(app, 16, &[], &[]);
 }
 
-/// 勝って、獲得画面でスキップ(最後の項目。上キーで先頭から末尾へ回る)を決めて、次の階の戦闘に入るまで進める。
+/// 勝って、獲得画面でスキップ(最後の項目)を決めて、次の階の戦闘に入るまで進める。
 pub fn win_and_skip(app: &mut App, score: u64) {
     win(app, score);
-    tap(app, KeyCode::ArrowUp);
+    select_last(app);
     tap(app, KeyCode::Enter);
     frame(app, 16, &[], &[]);
 }
@@ -600,6 +602,42 @@ pub fn bout_of(app: &mut App) -> Bout {
     *world.query::<&Bout>().single(world).unwrap()
 }
 
+/// 項目(`MenuItem`)の中の最初の文字。
+pub fn item_text(app: &mut App, item: Entity) -> String {
+    let world = app.world_mut();
+    let children = world
+        .get::<Children>(item)
+        .expect("項目は子を持つ")
+        .to_vec();
+    children
+        .into_iter()
+        .find_map(|child| world.get::<Text>(child).map(|text| text.0.clone()))
+        .expect("項目に文字がある")
+}
+
+/// 項目が選ばれている(枠が選択色)なら真。
+pub fn is_selected(app: &mut App, item: Entity) -> bool {
+    app.world()
+        .get::<BorderColor>(item)
+        .expect("項目は枠を持つ")
+        .top
+        == SELECTED_COLOR
+}
+
+/// 唯一のメニューの項目の(文字、選ばれているか)。並びは、子の順。
+pub fn menu_items(app: &mut App) -> Vec<(String, bool)> {
+    let world = app.world_mut();
+    let children = world
+        .query_filtered::<&Children, With<Menu>>()
+        .single(world)
+        .expect("メニューは1つ")
+        .to_vec();
+    children
+        .into_iter()
+        .map(|item| (item_text(app, item), is_selected(app, item)))
+        .collect()
+}
+
 /// 画面のすべての文字(UI の `Text` と、戦闘画面の `Text2d`)。
 pub fn texts(app: &mut App) -> Vec<String> {
     let world = app.world_mut();
@@ -649,6 +687,13 @@ pub fn tap(app: &mut App, key: KeyCode) {
     frame(app, 16, &[key], &[key]);
 }
 
+/// メニューの最後の項目を選ぶ(下キーを、項目の数より多く押す。下は、最後の項目で止まる)。
+pub fn select_last(app: &mut App) {
+    for _ in 0..12 {
+        tap(app, KeyCode::ArrowDown);
+    }
+}
+
 /// ラン終了画面から、決定キーでショップへ進み、「もどる」(最後の項目)を決めて、タイトルへ戻る。
 pub fn run_end_to_title(app: &mut App) {
     tap(app, KeyCode::Enter);
@@ -656,9 +701,9 @@ pub fn run_end_to_title(app: &mut App) {
     leave_shop(app);
 }
 
-/// ショップで「もどる」(最後の項目。上キーで先頭から末尾へ回る)を決めて、タイトルへ戻る。
+/// ショップで「もどる」(最後の項目)を決めて、タイトルへ戻る。
 pub fn leave_shop(app: &mut App) {
-    tap(app, KeyCode::ArrowUp);
+    select_last(app);
     tap(app, KeyCode::Enter);
     frame(app, 16, &[], &[]);
 }

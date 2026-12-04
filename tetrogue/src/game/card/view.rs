@@ -34,7 +34,8 @@ pub fn card_setup_system(
             if !offers.definitions().is_empty() {
                 screen.spawn((Text::new("カードを1枚選ぶ"), text_font(TITLE_FONT)));
             }
-            screen.spawn(Menu::default()).with_children(|menu| {
+            let menu = Menu::default();
+            screen.spawn((menu, menu.node())).with_children(|menu| {
                 for &definition in offers.definitions() {
                     let (caption, instances) =
                         definitions.get(definition).expect("提示の定義は消えない");
@@ -45,11 +46,16 @@ pub fn card_setup_system(
                         format!("Lv{} → Lv{}", owned, owned + 1)
                     };
                     menu.spawn((
-                        MenuItem::new(format!("{}  {}  {}", caption.name(), level, caption.text())),
+                        MenuItem::label(format!(
+                            "{}  {}  {}",
+                            caption.name(),
+                            level,
+                            caption.text()
+                        )),
                         Pick::new(definition),
                     ));
                 }
-                menu.spawn((MenuItem::new("スキップ → 次の階"), Skip));
+                menu.spawn((MenuItem::label("スキップ → 次の階"), Skip));
             });
             screen.spawn((
                 Text::new("同じカードを選ぶとレベルが上がる(最大 Lv5)。"),

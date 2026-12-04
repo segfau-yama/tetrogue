@@ -35,6 +35,7 @@ fn handling_config_は時間をミリ秒から変える() {
 fn control_config_はメニューのキーを持ち_決定にハードドロップのキーを使わない() {
     let config = ControlConfig::load();
     assert!(!config.menu_up.is_empty() && !config.menu_down.is_empty());
+    assert!(!config.menu_left.is_empty() && !config.menu_right.is_empty());
     assert_eq!(config.menu_confirm, vec![KeyCode::Enter]);
     assert!(
         config
@@ -177,7 +178,13 @@ fn メニューのキーは_戦闘の操作のキーと重ならない() {
         &config.rotate_half,
         &config.hold,
     ];
-    for menu in [&config.menu_up, &config.menu_down, &config.menu_confirm] {
+    for menu in [
+        &config.menu_up,
+        &config.menu_down,
+        &config.menu_left,
+        &config.menu_right,
+        &config.menu_confirm,
+    ] {
         for keys in battle {
             assert!(
                 menu.iter().all(|key| !keys.contains(key)),

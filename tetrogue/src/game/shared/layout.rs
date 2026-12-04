@@ -12,9 +12,11 @@ use bevy::window::PrimaryWindow;
 
 /// 設計解像度(16:9)。
 pub const DESIGN: Vec2 = Vec2::new(1920.0, 1080.0);
-/// メニューで選んでいる項目と、ほかの項目の文字の色(タイトル、レリック獲得)。
-pub const SELECTED_COLOR: Color = Color::srgb(1.0, 0.9, 0.3);
-pub const NORMAL_COLOR: Color = Color::srgb(0.6, 0.62, 0.7);
+/// 画面の背景(`ClearColor`)。
+pub const BACKGROUND_COLOR: Color = Color::srgb(0.043, 0.043, 0.051);
+/// メニューで選んでいる項目の枠の色と、ほかの項目の枠の色(`FRAME_COLOR`)。補助の文字の色は `NORMAL_COLOR`。
+pub const SELECTED_COLOR: Color = Color::srgb(0.91, 0.92, 0.93);
+pub const NORMAL_COLOR: Color = Color::srgb(0.6, 0.63, 0.65);
 /// 上端の帯(FLOOR)の高さ。`run` と `relic` で使う。
 pub const BANNER_HEIGHT: f32 = 60.0;
 /// 盤面の1マスの大きさ。
@@ -34,7 +36,8 @@ pub const GAUGE_GAP: f32 = 10.0;
 pub const GAUGE_SPACE: f32 = FRAME_THICKNESS + GAUGE_GAP + GAUGE_WIDTH;
 /// HOLD / NEXT の枠の見出しの帯の高さ、色、文字の大きさ、左の余白。
 pub const HEADER: f32 = 44.0;
-pub const HEADER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
+/// 見出しの帯、帯、選んでいる項目の地の色。
+pub const HEADER_COLOR: Color = Color::srgb(0.11, 0.114, 0.129);
 pub const FONT: f32 = 30.0;
 pub const HEADER_PADDING: f32 = 14.0;
 /// HOLD / NEXT の枠の中の、小さなミノの1マスの大きさ。
@@ -53,10 +56,10 @@ pub const Z_COVER: f32 = 6.0;
 pub const Z_TEXT: f32 = 3.0;
 
 /// 盤面と枠の地の色。黒い背景の上で、範囲が分かる程度の暗い色。
-pub const PANEL_COLOR: Color = Color::srgb(0.04, 0.04, 0.06);
-/// 外枠の太さと色。
-pub const FRAME_THICKNESS: f32 = 4.0;
-pub const FRAME_COLOR: Color = Color::srgba(0.75, 0.82, 1.0, 0.9);
+pub const PANEL_COLOR: Color = Color::srgb(0.071, 0.075, 0.086);
+/// 外枠の太さと色。UI の枠(`Node` の `border`)も、同じ太さ。
+pub const FRAME_THICKNESS: f32 = 2.0;
+pub const FRAME_COLOR: Color = Color::srgb(0.373, 0.388, 0.408);
 
 /// 獲得画面の3つの区画(上から、見出し、取ったレリックの行、カード)の(中心、大きさ)。区画はそれぞれ、絶対位置で置く(`ui_node`)。
 pub const REWARD_HEADER: (Vec2, Vec2) = (Vec2::new(0.0, 470.0), Vec2::new(1800.0, 60.0));

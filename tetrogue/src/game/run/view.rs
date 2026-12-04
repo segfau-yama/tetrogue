@@ -4,7 +4,8 @@ use crate::game::run::component::{Banner, Life, LifeText, Run, ToShop, ToTitle};
 use crate::game::save::component::Profile;
 use crate::game::shared::component::Player;
 use crate::game::shared::layout::{
-    BANNER_HEIGHT, DESIGN, FRAME_COLOR, REWARD_HEADER, Z_PANEL, Z_TEXT, text_font, ui_node,
+    BANNER_HEIGHT, DESIGN, FRAME_COLOR, FRAME_THICKNESS, HEADER_COLOR, REWARD_HEADER, Z_PANEL,
+    Z_TEXT, text_font, ui_node,
 };
 use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::{Menu, MenuItem, Screen};
@@ -12,7 +13,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 /// 帯の色、文字の大きさ、左右の余白。画面の上端にそろえる。
-pub const BANNER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
+pub const BANNER_COLOR: Color = HEADER_COLOR;
 pub const BANNER_FONT: f32 = 34.0;
 pub const BANNER_PADDING: f32 = 40.0;
 /// ボスの階の帯の文字の色。
@@ -116,9 +117,10 @@ pub fn run_end_setup_system(mut commands: Commands, run: Single<&Run, With<Playe
             ] {
                 screen.spawn((Text::new(line), text_font(LINE_FONT)));
             }
-            screen.spawn(Menu::default()).with_children(|menu| {
-                menu.spawn((MenuItem::new("ショップへ"), ToShop));
-                menu.spawn((MenuItem::new("タイトルへ"), ToTitle));
+            let menu = Menu::default();
+            screen.spawn((menu, menu.node())).with_children(|menu| {
+                menu.spawn((MenuItem::label("ショップへ"), ToShop));
+                menu.spawn((MenuItem::label("タイトルへ"), ToTitle));
             });
         });
 }
@@ -136,7 +138,7 @@ pub fn reward_header_setup_system(
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
             padding: UiRect::horizontal(Val::Px(24.0)),
-            border: UiRect::all(Val::Px(1.0)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
             ..ui_node(center, size)
         },
         BorderColor::all(FRAME_COLOR),

@@ -11,8 +11,8 @@ use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 
 /// 時間が来たライン、まだ来ていないラインの色。
-pub const DUE_COLOR: Color = Color::srgb(0.9, 0.2, 0.2);
-pub const PENDING_COLOR: Color = Color::srgb(0.95, 0.65, 0.2);
+pub const DUE_COLOR: Color = Color::srgb(0.541, 0.231, 0.231);
+pub const PENDING_COLOR: Color = Color::srgb(0.69, 0.38, 0.227);
 
 /// ゲージのバー(`T`)の、スプライトと位置。もう一方のバー(`U`)とは別の Entity。
 type Fill<'w, 's, T, U> =

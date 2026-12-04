@@ -1,10 +1,10 @@
-use crate::fixtures::{frame, title_app};
+use crate::fixtures::{frame, item_text, title_app};
 use bevy::prelude::*;
-use tetrogue::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR};
+use tetrogue::game::shared::layout::{FRAME_COLOR, HEADER_COLOR, SELECTED_COLOR};
 use tetrogue::game::shared::ui::component::{Menu, MenuItem};
 
-/// 項目が3つのメニューを作り、(文字、色)の並びを返す。
-fn shown(app: &mut App, menu: Entity) -> Vec<(String, Color)> {
+/// メニューの項目の(枠の色、地の色)の並び。
+fn looks(app: &mut App, menu: Entity) -> Vec<(Color, Color)> {
     let world = app.world_mut();
     let children = world.entity(menu).get::<Children>().unwrap().to_vec();
     children
@@ -12,44 +12,54 @@ fn shown(app: &mut App, menu: Entity) -> Vec<(String, Color)> {
         .map(|child| {
             let entity = world.entity(child);
             (
-                entity.get::<Text>().unwrap().0.clone(),
-                entity.get::<TextColor>().unwrap().0,
+                entity.get::<BorderColor>().unwrap().top,
+                entity.get::<BackgroundColor>().unwrap().0,
             )
         })
         .collect()
 }
 
+const PLAIN: (Color, Color) = (FRAME_COLOR, Color::NONE);
+const CHOSEN: (Color, Color) = (SELECTED_COLOR, HEADER_COLOR);
+
 #[test]
-fn 選んでいる項目だけに矢印と選択色が付き_選択が変わると移る() {
+fn 選んでいる項目だけ明るい枠と地になり_選択が変わると移る() {
     let mut app = title_app();
     let menu = app
         .world_mut()
         .spawn((
             Menu::default(),
-            children![MenuItem::new("a"), MenuItem::new("b"), MenuItem::new("c")],
+            children![
+                MenuItem::label("a"),
+                MenuItem::label("b"),
+                MenuItem::label("c")
+            ],
         ))
         .id();
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(
-        shown(&mut app, menu),
-        vec![
-            ("> a".to_string(), SELECTED_COLOR),
-            ("b".to_string(), NORMAL_COLOR),
-            ("c".to_string(), NORMAL_COLOR),
-        ]
-    );
+    assert_eq!(looks(&mut app, menu), vec![CHOSEN, PLAIN, PLAIN]);
     let mut moved = app.world_mut().entity_mut(menu);
     let down = moved.get::<Menu>().unwrap().down(3).down(3);
     *moved.get_mut::<Menu>().unwrap() = down;
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(
-        shown(&mut app, menu),
-        vec![
-            ("a".to_string(), NORMAL_COLOR),
-            ("b".to_string(), NORMAL_COLOR),
-            ("> c".to_string(), SELECTED_COLOR),
-        ]
-    );
+    assert_eq!(looks(&mut app, menu), vec![PLAIN, PLAIN, CHOSEN]);
+}
+
+#[test]
+fn 項目を足すと_その項目にも色が付き_文字は書き換えない() {
+    let mut app = title_app();
+    let menu = app
+        .world_mut()
+        .spawn((Menu::default(), children![MenuItem::label("a")]))
+        .id();
+    frame(&mut app, 16, &[], &[]);
+    let added = app
+        .world_mut()
+        .spawn((MenuItem::label("文字はそのまま"), ChildOf(menu)))
+        .id();
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(looks(&mut app, menu), vec![CHOSEN, PLAIN]);
+    assert_eq!(item_text(&mut app, added), "文字はそのまま");
 }
 
 #[test]
@@ -156,42 +166,4 @@ fn 戦闘の枠は_盤面_hold_next_敵の領域の4つで_それぞれ4辺を�
         })
         .collect::<Vec<_>>();
     assert_eq!(frames, vec![4; 4]);
-}
-
-#[test]
-fn 項目のラベルを書き換えると_選択はそのままで_その項目だけ描き直される() {
-    let mut app = title_app();
-    let menu = app
-        .world_mut()
-        .spawn((
-            Menu::default(),
-            children![MenuItem::new("a"), MenuItem::new("b"), MenuItem::new("c")],
-        ))
-        .id();
-    frame(&mut app, 16, &[], &[]);
-    let second = app.world().entity(menu).get::<Children>().unwrap()[1];
-    *app.world_mut()
-        .entity_mut(second)
-        .get_mut::<MenuItem>()
-        .unwrap() = MenuItem::new("B2");
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(
-        shown(&mut app, menu),
-        vec![
-            ("> a".to_string(), SELECTED_COLOR),
-            ("B2".to_string(), NORMAL_COLOR),
-            ("c".to_string(), NORMAL_COLOR),
-        ]
-    );
-    // 選んでいる項目の書き換えは、「> 」と選択色を保つ。
-    let first = app.world().entity(menu).get::<Children>().unwrap()[0];
-    *app.world_mut()
-        .entity_mut(first)
-        .get_mut::<MenuItem>()
-        .unwrap() = MenuItem::new("A2");
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(
-        shown(&mut app, menu)[0],
-        ("> A2".to_string(), SELECTED_COLOR)
-    );
 }

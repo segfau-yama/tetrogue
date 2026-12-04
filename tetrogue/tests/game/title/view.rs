@@ -1,19 +1,8 @@
-use crate::fixtures::{count, frame, go, tap, texts, title_app};
+use crate::fixtures::{count, frame, go, menu_items, tap, texts, title_app};
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-use tetrogue::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR};
 use tetrogue::game::shared::schedule::AppState;
-use tetrogue::game::shared::ui::component::{Menu, MenuItem};
-
-fn item(app: &mut App, index: usize) -> (String, Color) {
-    let world = app.world_mut();
-    let children = world.query::<(&Menu, &Children)>().single(world).unwrap().1;
-    let entity = world.entity(children[index]);
-    (
-        entity.get::<Text>().unwrap().0.clone(),
-        entity.get::<TextColor>().unwrap().0,
-    )
-}
+use tetrogue::game::shared::ui::component::MenuItem;
 
 #[test]
 fn タイトルとメニューの項目が出る() {
@@ -21,25 +10,27 @@ fn タイトルとメニューの項目が出る() {
     let shown = texts(&mut app);
     assert!(shown.contains(&"TETROGUE".to_string()));
     assert_eq!(count::<MenuItem>(&mut app), 3);
-    assert_eq!(item(&mut app, 0).0, "> ラン開始");
-    assert_eq!(item(&mut app, 1).0, "ショップ");
-    assert_eq!(item(&mut app, 2).0, "終了");
+    let labels = menu_items(&mut app)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect::<Vec<_>>();
+    assert_eq!(labels, ["ラン開始", "ショップ", "終了"]);
 }
 
 #[test]
-fn 選んでいる項目だけ色が違う() {
+fn 選んでいる項目だけ明るい枠になる() {
+    let selected = |app: &mut App| {
+        menu_items(app)
+            .into_iter()
+            .map(|(_, selected)| selected)
+            .collect::<Vec<_>>()
+    };
     let mut app = title_app();
-    assert_eq!(item(&mut app, 0).1, SELECTED_COLOR);
-    assert_eq!(item(&mut app, 1).1, NORMAL_COLOR);
-    assert_eq!(item(&mut app, 2).1, NORMAL_COLOR);
+    assert_eq!(selected(&mut app), [true, false, false]);
     tap(&mut app, KeyCode::ArrowDown);
     // 次の更新で、描画に反映される。
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(item(&mut app, 0), ("ラン開始".to_string(), NORMAL_COLOR));
-    assert_eq!(
-        item(&mut app, 1),
-        ("> ショップ".to_string(), SELECTED_COLOR)
-    );
+    assert_eq!(selected(&mut app), [false, true, false]);
 }
 
 #[test]
@@ -52,7 +43,7 @@ fn タイトルに戻ると_メニューが作り直される() {
     frame(&mut app, 16, &[], &[]);
     assert_eq!(count::<MenuItem>(&mut app), 3);
     // 選択は、先頭から。
-    assert_eq!(item(&mut app, 0).0, "> ラン開始");
+    assert_eq!(menu_items(&mut app)[0], ("ラン開始".to_string(), true));
 }
 
 #[test]
