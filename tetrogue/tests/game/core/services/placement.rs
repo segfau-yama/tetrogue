@@ -8,6 +8,7 @@ use tetris_core::services::spawn::SpawnService;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
+use tetrogue::game::core::services::logic::board::BoardService;
 use tetrogue::game::core::services::logic::mino::MinoService;
 use tetrogue::game::core::services::placement::Placement;
 use tetrogue::game::core::services::spawn::random::RandomSpawn;
@@ -174,7 +175,7 @@ fn clear_は消える数に合わせてライン数を数える() {
     let (cleared, sb) = <Placement as PlacementService>::clear(b, ScoreBoard::default(), None);
     assert_eq!(sb.last_lines(), 2);
     assert_eq!(cleared.clear_threshold(), 3);
-    assert!(<Board as BoardLogic>::check_perfect_clear(&cleared));
+    assert!(BoardService::check_perfect_clear(&cleared));
 }
 
 #[test]

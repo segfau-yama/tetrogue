@@ -1,8 +1,5 @@
 use bevy::prelude::Component;
 use num_complex::Complex;
-use rand::Rng;
-use std::iter::repeat_n;
-use tetris_core::logic::board::BoardLogic;
 
 /// 盤面のセルの値(実数)。せり上がりのブロックは、ミノの種類(`MinoKind::id`、1〜7)とは別の値にする。
 pub const GARBAGE: i32 = 8;
@@ -12,7 +9,7 @@ pub const MIN_WIDTH: usize = 4;
 /// 盤面。行 0 が上端で、上から `hidden_rows` 行は画面外。
 /// セルは実数で表す(0 が空き、0 以外は `MinoKind::id` か `GARBAGE`)。
 /// 行が消える条件も、盤面のデータで持つ: 行の 0 以外のセルの数が `clear_threshold` 以上なら、その行が消える(既定は幅。すべて埋まった行だけが消える)。
-/// フィールドは非公開。読み取りはアクセサ、変更は `BoardLogic` か、`Board::from_rows`・`with_clear_threshold` で新しい値を作る。
+/// フィールドは非公開。読み取りはアクセサ、変更は `BoardService` か、`Board::from_rows`・`with_clear_threshold`・`with_rows` で新しい値を作る。
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Board {
     cells: Vec<Vec<Complex<i32>>>,
@@ -74,6 +71,19 @@ impl Board {
         }
     }
 
+    /// 行を差し替えた盤面を返す。行数と幅は変えられない(`assert!` で拒否する)。
+    pub fn with_rows(self, rows: Vec<Vec<Complex<i32>>>) -> Self {
+        assert_eq!(rows.len(), self.cells.len(), "行数は変えない");
+        assert!(
+            rows.iter().all(|line| line.len() == self.width),
+            "行の長さは幅に揃える"
+        );
+        Self {
+            cells: rows,
+            ..self
+        }
+    }
+
     /// 行ごとのセル。先頭が上端(行 0)。
     pub fn rows(&self) -> &[Vec<Complex<i32>>] {
         &self.cells
@@ -104,51 +114,5 @@ impl Board {
             })
             .map(|(row, _)| row)
             .collect()
-    }
-}
-
-impl BoardLogic for Board {
-    type Board = Board;
-
-    fn add_line(board: Board) -> Board {
-        let hole = rand::rng().random_range(0..board.width);
-        let line = (0..board.width)
-            .map(|j| {
-                if j == hole {
-                    Complex::ZERO
-                } else {
-                    Complex::new(GARBAGE, 0)
-                }
-            })
-            .collect();
-        let cells = board.cells.into_iter().skip(1).chain([line]).collect();
-        Board { cells, ..board }
-    }
-
-    fn clear_line(board: Board) -> Board {
-        let rows = board.clear_rows();
-        let (cleared, remaining): (Vec<_>, Vec<_>) = board
-            .cells
-            .into_iter()
-            .enumerate()
-            .partition(|(row, _)| rows.contains(row));
-        let cells = repeat_n(vec![Complex::ZERO; board.width], cleared.len())
-            .chain(remaining.into_iter().map(|(_, line)| line))
-            .collect();
-        Board { cells, ..board }
-    }
-
-    fn check_top_out(board: &Board) -> bool {
-        board
-            .cells
-            .first()
-            .is_some_and(|line| line.iter().any(|&cell| cell != Complex::ZERO))
-    }
-
-    fn check_perfect_clear(board: &Board) -> bool {
-        board
-            .cells
-            .iter()
-            .all(|line| line.iter().all(|&cell| cell == Complex::ZERO))
     }
 }

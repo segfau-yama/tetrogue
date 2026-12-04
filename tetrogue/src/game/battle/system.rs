@@ -2,6 +2,7 @@ use crate::game::battle::component::{AttackQueue, BattleJudged, Bout, CountedSco
 use crate::game::board::component::{DefeatCause, Defeated, Field};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::score_board::ScoreBoard;
+use crate::game::core::services::logic::board::BoardService;
 use crate::game::enemy::component::{Bounty, Enemy, Health};
 use crate::game::run::component::Run;
 use crate::game::shared::component::Player;
@@ -63,7 +64,7 @@ pub fn damage_system(
     health.set_if_neq(damaged);
 }
 
-/// ライン消去のない固定があったとき、時間が来た攻撃のラインを、盤面(`Field`)の下からせり上がらせる(`BoardLogic::add_line`)。
+/// ライン消去のない固定があったとき、時間が来た攻撃のラインを、盤面(`Field`)の下からせり上がらせる(`BoardService::add_line`)。
 /// ライン消去のある固定では、せり上がらない。せり上がりでブロックが盤面の上端に届いたら(トップアウト)、敗北にする。
 /// ミノは固定で消えているので、せり上がりは、次のミノが出る(`Set::Next`)前に行う。
 pub fn rise_system(
@@ -88,8 +89,9 @@ pub fn rise_system(
     }
     queue.set_if_neq(rest);
     let (raised, top_out) = (0..lines).fold((board.clone(), false), |(before, out), _| {
-        let after = Board::add_line(before.clone());
-        let out = out || Board::check_top_out(&before) || Board::check_top_out(&after);
+        let after = BoardService::add_line(before.clone());
+        let out =
+            out || BoardService::check_top_out(&before) || BoardService::check_top_out(&after);
         (after, out)
     });
     board.set_if_neq(raised);

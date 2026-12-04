@@ -2,6 +2,7 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Index, Mino, MinoState};
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::collision::Collision;
+use crate::game::core::services::logic::board::BoardService;
 use crate::game::core::services::logic::mino::MinoService;
 use num_complex::Complex;
 use tetris_core::logic::board::BoardLogic;
@@ -69,7 +70,7 @@ impl PlacementService for Placement {
 
     fn clear(board: Board, score_board: ScoreBoard, spin: Option<&Mino>) -> (Board, ScoreBoard) {
         let lines = board.clear_rows().len() as u32;
-        let cleared = <Board as BoardLogic>::clear_line(board);
+        let cleared = BoardService::clear_line(board);
         let recorded = ScoreBoard::new(
             score_board.score(),
             score_board.lines(),
@@ -77,7 +78,7 @@ impl PlacementService for Placement {
             score_board.back_to_back(),
             lines,
             spin.map(Mino::kind),
-            <Board as BoardLogic>::check_perfect_clear(&cleared),
+            BoardService::check_perfect_clear(&cleared),
         )
         .with_table(score_board.table());
         (
