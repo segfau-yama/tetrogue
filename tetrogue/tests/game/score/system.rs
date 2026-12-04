@@ -2,7 +2,7 @@ use crate::fixtures::{app, battle_app, count, go, grant_cards, player, score_of,
 use bevy::prelude::*;
 use tetrogue::game::core::models::score_board::ScoreTable;
 use tetrogue::game::score::component::{B2bBonus, ComboBonus, PerfectClearBonus, SpinBonus};
-use tetrogue::game::shared::component::{Card, Limit};
+use tetrogue::game::shared::component::{Caption, Card, Limit};
 use tetrogue::game::shared::schedule::AppState;
 
 /// カードを `level` 枚持って、戦闘を作り直したときの点数表。
@@ -154,7 +154,7 @@ fn 定義は_レベルに数えられない() {
 }
 
 #[test]
-fn カードの定義は_最大レベル5で_1レベルあたり20パーセント() {
+fn カードの定義は_最大レベル5で_1レベルあたり20パーセントで_説明にもそれが出る() {
     let mut app = battle_app(1);
     let world = app.world_mut();
     let limits = world
@@ -163,10 +163,89 @@ fn カードの定義は_最大レベル5で_1レベルあたり20パーセン�
         .map(|limit| limit.get())
         .collect::<Vec<_>>();
     assert_eq!(limits, [5; 4]);
-    assert_eq!(
-        world.query::<&SpinBonus>().single(world).unwrap().percent(),
-        20
+    let percents = [
+        (
+            world
+                .query::<(&SpinBonus, &Caption)>()
+                .single(world)
+                .unwrap()
+                .0
+                .percent(),
+            world
+                .query::<(&SpinBonus, &Caption)>()
+                .single(world)
+                .unwrap()
+                .1
+                .text(),
+        ),
+        (
+            world
+                .query::<(&ComboBonus, &Caption)>()
+                .single(world)
+                .unwrap()
+                .0
+                .percent(),
+            world
+                .query::<(&ComboBonus, &Caption)>()
+                .single(world)
+                .unwrap()
+                .1
+                .text(),
+        ),
+        (
+            world
+                .query::<(&B2bBonus, &Caption)>()
+                .single(world)
+                .unwrap()
+                .0
+                .percent(),
+            world
+                .query::<(&B2bBonus, &Caption)>()
+                .single(world)
+                .unwrap()
+                .1
+                .text(),
+        ),
+        (
+            world
+                .query::<(&PerfectClearBonus, &Caption)>()
+                .single(world)
+                .unwrap()
+                .0
+                .percent(),
+            world
+                .query::<(&PerfectClearBonus, &Caption)>()
+                .single(world)
+                .unwrap()
+                .1
+                .text(),
+        ),
+    ];
+    for (percent, text) in percents {
+        assert_eq!(percent, 20);
+        assert!(text.contains(&format!("+{percent}%")), "{text}");
+    }
+}
+
+#[test]
+fn カードがなければ_戦闘の開始で_効果の項目は既定値に戻り_ほかの項目は残る() {
+    let base = ScoreTable::default();
+    let custom = ScoreTable::new(
+        [0, 200, 400, 600, 900],
+        base.spin_points(),
+        base.perfect_clear_points(),
+        base.perfect_clear_b2b_quad_points(),
+        80,
+        base.b2b_percent(),
     );
+    let mut app = battle_app(1);
+    let player = player(&mut app);
+    app.world_mut().entity_mut(player).insert(custom);
+    go(&mut app, AppState::Battle);
+    let table = table_of(&mut app);
+    assert_eq!(table.combo_points(), 50);
+    assert_eq!(table.line_points(), [0, 200, 400, 600, 900]);
+    assert_eq!(table, custom.with_combo_points(50));
 }
 
 #[test]

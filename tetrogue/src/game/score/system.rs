@@ -21,28 +21,32 @@ pub fn card_define_system(mut commands: Commands) {
         Card,
         SpinBonus::new(PERCENT_PER_LEVEL),
         Limit::new(MAX_LEVEL),
-        Caption::new("スピン強化", "SPIN", "スピンの点数が +20%"),
+        Caption::new("スピン強化", "SPIN", "スピンの点数が1レベルごとに +20%"),
         Name::new("spin_bonus"),
     ));
     commands.spawn((
         Card,
         ComboBonus::new(PERCENT_PER_LEVEL),
         Limit::new(MAX_LEVEL),
-        Caption::new("REN 強化", "REN", "REN の加点が +20%"),
+        Caption::new("REN 強化", "REN", "REN の加点が1レベルごとに +20%"),
         Name::new("combo_bonus"),
     ));
     commands.spawn((
         Card,
         B2bBonus::new(PERCENT_PER_LEVEL),
         Limit::new(MAX_LEVEL),
-        Caption::new("B2B 強化", "B2B", "B2B の倍率の上乗せが +20%"),
+        Caption::new("B2B 強化", "B2B", "B2B の倍率の上乗せが1レベルごとに +20%"),
         Name::new("b2b_bonus"),
     ));
     commands.spawn((
         Card,
         PerfectClearBonus::new(PERCENT_PER_LEVEL),
         Limit::new(MAX_LEVEL),
-        Caption::new("PC 強化", "PC", "パーフェクトクリアの点数が +20%"),
+        Caption::new(
+            "PC 強化",
+            "PC",
+            "パーフェクトクリアの点数が1レベルごとに +20%",
+        ),
         Name::new("perfect_clear_bonus"),
     ));
 }
