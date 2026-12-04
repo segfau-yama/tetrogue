@@ -40,34 +40,35 @@ fn タイトルと獲得とラン終了の画面は_画面の部品を持つ() {
 
 #[test]
 fn メニューは先頭の項目から始まり_上下で巡る() {
-    let menu = Menu::new(3);
+    let menu = Menu::default();
     assert_eq!(menu.selected(), 0);
-    assert_eq!(menu.down().selected(), 1);
-    assert_eq!(menu.down().down().down().selected(), 0);
-    assert_eq!(menu.up().selected(), 2);
-    assert_eq!(menu.up().up().up().selected(), 0);
+    assert_eq!(menu.down(3).selected(), 1);
+    assert_eq!(menu.down(3).down(3).down(3).selected(), 0);
+    assert_eq!(menu.up(3).selected(), 2);
+    assert_eq!(menu.up(3).up(3).up(3).selected(), 0);
 }
 
 #[test]
-fn メニューは_選んでいる項目だけを選んでいると答える() {
-    let menu = Menu::new(2).down();
-    assert!(!menu.selects(&MenuItem::new(0, "a")));
-    assert!(menu.selects(&MenuItem::new(1, "b")));
-}
-
-#[test]
-#[should_panic]
-fn 項目のないメニューは作れない() {
-    Menu::new(0);
-}
-
-#[test]
-fn 項目は番号とラベルを持ち_文字と色が必須の部品として付く() {
+fn メニューは_選んでいる子の_entity_を答える() {
     let mut app = title_app();
     let world = app.world_mut();
-    let item = world.spawn(MenuItem::new(2, "ラベル")).id();
+    let menu = world
+        .spawn((
+            Menu::default().down(2),
+            children![MenuItem::new("a"), MenuItem::new("b")],
+        ))
+        .id();
+    let children = world.entity(menu).get::<Children>().unwrap();
+    let chosen = world.entity(menu).get::<Menu>().unwrap().chosen(children);
+    assert_eq!(chosen, Some(children[1]));
+}
+
+#[test]
+fn 項目はラベルを持ち_文字と色が必須の部品として付く() {
+    let mut app = title_app();
+    let world = app.world_mut();
+    let item = world.spawn(MenuItem::new("ラベル")).id();
     let item = world.entity(item);
-    assert_eq!(item.get::<MenuItem>().unwrap().index(), 2);
     assert_eq!(item.get::<MenuItem>().unwrap().label(), "ラベル");
     assert!(item.contains::<Text>());
     assert_eq!(item.get::<TextColor>().unwrap().0, NORMAL_COLOR);
@@ -87,27 +88,4 @@ fn ゲージは空から始まり_割合は_0_から_1_に丸められる() {
     assert_eq!(half.filled(), Vec2::new(50.0, 10.0));
     assert_eq!(half.center_x(), -25.0);
     assert_eq!(gauge.with_fraction(1.0).center_x(), 0.0);
-}
-
-#[test]
-fn 枠は地の外側を囲む4辺を持つ() {
-    use tetrogue::game::shared::layout::FRAME_THICKNESS;
-    use tetrogue::game::shared::ui::component::Frame;
-    let frame = Frame::new(Vec2::new(100.0, 50.0));
-    let t = FRAME_THICKNESS;
-    assert_eq!(
-        frame.bars(),
-        [
-            (
-                Vec2::new(0.0, 25.0 + t / 2.0),
-                Vec2::new(100.0 + 2.0 * t, t)
-            ),
-            (
-                Vec2::new(0.0, -25.0 - t / 2.0),
-                Vec2::new(100.0 + 2.0 * t, t)
-            ),
-            (Vec2::new(-50.0 - t / 2.0, 0.0), Vec2::new(t, 50.0)),
-            (Vec2::new(50.0 + t / 2.0, 0.0), Vec2::new(t, 50.0)),
-        ]
-    );
 }

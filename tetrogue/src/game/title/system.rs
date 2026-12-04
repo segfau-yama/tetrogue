@@ -1,6 +1,6 @@
 use crate::game::shared::config::ControlConfig;
 use crate::game::shared::schedule::AppState;
-use crate::game::shared::ui::component::{Menu, MenuItem};
+use crate::game::shared::ui::component::Menu;
 use crate::game::title::component::{Quit, Start};
 use bevy::app::AppExit;
 use bevy::input::ButtonInput;
@@ -18,31 +18,28 @@ pub fn quit_system(
     }
 }
 
-/// 上下のキーで項目を選び、決定キーで、選んでいる項目の印(`Start`・`Quit`)の動作を行う。上のキーが先に効く。
+/// 決定キーで、選んでいる項目の印(`Start`・`Quit`)の動作を行う。選択を動かすのは `menu_input_system`。
 /// 「ラン開始」は、戦闘へ進む(ランの最初の戦闘で、`run` がプレイヤーと新しい `Run` を作る)。「終了」はアプリを終了する。
 pub fn menu_system(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
-    mut menu: Single<&mut Menu>,
-    starts: Query<&MenuItem, With<Start>>,
-    quits: Query<&MenuItem, With<Quit>>,
+    menu: Single<(&Menu, &Children)>,
+    starts: Query<(), With<Start>>,
+    quits: Query<(), With<Quit>>,
     mut next: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    let pressed = |codes: &[KeyCode]| keys.any_just_pressed(codes.iter().copied());
-    if pressed(&control.menu_up) {
-        let moved = menu.up();
-        menu.set_if_neq(moved);
-    } else if pressed(&control.menu_down) {
-        let moved = menu.down();
-        menu.set_if_neq(moved);
+    if !keys.any_just_pressed(control.menu_confirm.iter().copied()) {
+        return;
     }
-    if pressed(&control.menu_confirm) {
-        if starts.iter().any(|item| menu.selects(item)) {
-            next.set(AppState::Battle);
-        }
-        if quits.iter().any(|item| menu.selects(item)) {
-            exit.write(AppExit::Success);
-        }
+    let (menu, children) = *menu;
+    let Some(chosen) = menu.chosen(children) else {
+        return;
+    };
+    if starts.contains(chosen) {
+        next.set(AppState::Battle);
+    }
+    if quits.contains(chosen) {
+        exit.write(AppExit::Success);
     }
 }

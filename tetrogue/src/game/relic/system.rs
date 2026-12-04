@@ -4,7 +4,7 @@ use crate::game::shared::component::{Instances, Limit, Player, Relic};
 use crate::game::shared::config::ControlConfig;
 use crate::game::shared::schedule::AppState;
 use crate::game::shared::system::Grant;
-use crate::game::shared::ui::component::{Menu, MenuItem};
+use crate::game::shared::ui::component::Menu;
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
@@ -32,7 +32,7 @@ pub fn restore_relics_system(
     }
 }
 
-/// 獲得画面(`OnEnter(Reward)`)で、取れるレリックの定義(持っている数が `Limit` 未満)から、ランダムに1つ選んで提示する(`Offer`)。選択の `Menu` と一緒に、画面の Entity に付ける。
+/// 獲得画面(`OnEnter(Reward)`)で、取れるレリックの定義(持っている数が `Limit` 未満)から、ランダムに1つ選んで提示する(`Offer`)。画面の Entity に付ける。
 /// 永続のレリックも、持っている数に入る。候補は `Name` の順に並べてから選ぶ(登録の順に左右されない)。
 /// 候補が空なら、提示を作らずに戦闘へ進む(`reward_setup_system` は、提示がなければ画面を作らない)。
 pub fn offer_system(
@@ -53,39 +53,36 @@ pub fn offer_system(
         return;
     }
     let (_, offer) = candidates[rand::random_range(0..candidates.len())];
-    commands.spawn((
-        Offer::new(offer),
-        Menu::new(2),
-        DespawnOnExit(AppState::Reward),
-    ));
+    commands.spawn((Offer::new(offer), DespawnOnExit(AppState::Reward)));
 }
 
-/// 上下のキーで項目を選び、決定キーで、選んでいる項目を実行する。上のキーが先に効く。
+/// 決定キーで、選んでいる項目を実行する。選択を動かすのは `menu_input_system`。
 /// 「取る」(`Take` の項目)は、提示された定義に `Grant` を積む。どちらも、戦闘(次の階)へ進む。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Bevy の system の引数は、部品ごとに分ける"
+)]
 pub fn reward_system(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
-    mut screen: Single<(&mut Menu, &Offer)>,
-    takes: Query<&MenuItem, With<Take>>,
+    menu: Single<(&Menu, &Children)>,
+    offer: Single<&Offer>,
+    takes: Query<(), With<Take>>,
     player: Single<Entity, With<Player>>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    let pressed = |codes: &[KeyCode]| keys.any_just_pressed(codes.iter().copied());
-    let (menu, offer) = &mut *screen;
-    if pressed(&control.menu_up) {
-        let moved = menu.up();
-        menu.set_if_neq(moved);
-    } else if pressed(&control.menu_down) {
-        let moved = menu.down();
-        menu.set_if_neq(moved);
+    if !keys.any_just_pressed(control.menu_confirm.iter().copied()) {
+        return;
     }
-    if pressed(&control.menu_confirm) {
-        if takes.iter().any(|item| menu.selects(item)) {
-            commands
-                .entity(offer.definition())
-                .queue(Grant::new(*player));
-        }
-        next.set(AppState::Battle);
+    let (menu, children) = *menu;
+    if menu
+        .chosen(children)
+        .is_some_and(|item| takes.contains(item))
+    {
+        commands
+            .entity(offer.definition())
+            .queue(Grant::new(*player));
     }
+    next.set(AppState::Battle);
 }

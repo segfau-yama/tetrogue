@@ -43,14 +43,19 @@ fn corner(top: bool) -> Node {
     }
 }
 
-/// タイトル画面(UI)。`OnEnter(Title)` で作り、タイトルを出るときに消える。選択の `Menu` は、ここで作る。
+/// タイトル画面(UI)。`OnEnter(Title)` で作り、タイトルを出るときに消える。メニュー(`Menu`)は、ここで作る。
 pub fn title_setup_system(mut commands: Commands, profile: Res<Profile>) {
     commands
-        .spawn((Menu::new(2), Screen, DespawnOnExit(AppState::Title)))
+        .spawn((Screen, DespawnOnExit(AppState::Title)))
         .with_children(|screen| {
             screen.spawn((Text::new("TETROGUE"), text_font(TITLE_FONT)));
-            screen.spawn((MenuItem::new(0, "ラン開始"), Start));
-            screen.spawn((MenuItem::new(1, "終了"), Quit));
+            screen.spawn((
+                Menu::default(),
+                children![
+                    (MenuItem::new("ラン開始"), Start),
+                    (MenuItem::new("終了"), Quit)
+                ],
+            ));
             // 右上にゴールド、右下に最高到達階。
             screen.spawn((
                 Text::new(gold_text(&profile)),

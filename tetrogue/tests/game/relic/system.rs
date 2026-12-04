@@ -479,6 +479,45 @@ fn 取るを決めると_持ち物に増えて_次の階で効く() {
 }
 
 #[test]
+fn 決定の動作は_項目の印に従い_並びの位置には従わない() {
+    // 「取る」を2番目に並べ替える。先頭(取らない)を決めても取らず、2番目(取る)を決めると取る。
+    let reorder = |app: &mut App| {
+        let world = app.world_mut();
+        let take = world
+            .query_filtered::<Entity, With<Take>>()
+            .single(world)
+            .unwrap();
+        let skip = world
+            .query_filtered::<Entity, With<Skip>>()
+            .single(world)
+            .unwrap();
+        let menu = world
+            .query_filtered::<Entity, With<Menu>>()
+            .single(world)
+            .unwrap();
+        world.entity_mut(menu).replace_children(&[skip, take]);
+    };
+    let mut app = battle_app(1);
+    win(&mut app, 100);
+    set_offer(&mut app, "srs");
+    reorder(&mut app);
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert!(owned(&mut app).is_empty());
+
+    let mut app = battle_app(1);
+    win(&mut app, 100);
+    set_offer(&mut app, "srs");
+    reorder(&mut app);
+    tap(&mut app, KeyCode::ArrowDown);
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(owned(&mut app), [("srs".to_string(), 1)]);
+}
+
+#[test]
 fn 取るを2回続けると_重ねられるレリックは数が増える() {
     let mut app = battle_app(1);
     for _ in 0..2 {

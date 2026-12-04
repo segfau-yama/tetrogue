@@ -1,4 +1,4 @@
-use crate::game::shared::layout::{FRAME_THICKNESS, NORMAL_COLOR, text_font};
+use crate::game::shared::layout::{NORMAL_COLOR, text_font};
 use bevy::prelude::*;
 
 /// 全画面の UI の印。全画面・縦並び・中央の `Node` を必須にする(タイトル、獲得画面、ラン終了画面)。
@@ -24,54 +24,55 @@ impl Screen {
     }
 }
 
-/// メニュー(縦に並ぶ項目から1つ選ぶ)。項目(`MenuItem`)を子に持つ Entity に付ける。選んでいる項目の番号と、項目の数を持つ。先頭から始まる。
-/// どの項目で何をするかは、項目に付けた印の Component で決める(番号では決めない)。描くのは `menu_view_system`。
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+/// メニュー(縦に並ぶ項目から1つ選ぶ)。項目(`MenuItem`)だけを子に持つ Entity に付ける。選んでいる項目の位置(子の順。先頭から始まる)を持つ。項目の数は、子の数。
+/// どの項目で何をするかは、項目に付けた印の Component で決める(位置では決めない)。動かすのは `menu_input_system`、描くのは `menu_view_system`。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[require(Node = Menu::node())]
 pub struct Menu {
     selected: usize,
-    count: usize,
 }
 
 impl Menu {
-    /// 項目が `count` 個のメニュー。0 個は `assert!` で拒否する。
-    pub fn new(count: usize) -> Self {
-        assert!(count > 0, "メニューには項目が要る");
-        Self { selected: 0, count }
+    fn node() -> Node {
+        Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(Screen::ROW_GAP),
+            ..default()
+        }
     }
 
-    /// 選んでいる項目の番号。
+    /// 選んでいる項目の位置(子の順)。
     pub fn selected(&self) -> usize {
         self.selected
     }
 
-    /// `item` が選ばれているか。
-    pub fn selects(&self, item: &MenuItem) -> bool {
-        item.index == self.selected
+    /// 選んでいる項目の Entity。`children` は、このメニューの子。
+    pub fn chosen(&self, children: &Children) -> Option<Entity> {
+        children.get(self.selected).copied()
     }
 
-    /// 1つ上の項目を選ぶ。先頭の上は末尾。
-    pub fn up(self) -> Self {
-        self.step(self.count - 1)
+    /// 項目が `count` 個あるとき(`count` は 1 以上)、1つ上の項目を選ぶ。先頭の上は末尾。
+    pub fn up(self, count: usize) -> Self {
+        self.step(count, count - 1)
     }
 
-    /// 1つ下の項目を選ぶ。末尾の下は先頭。
-    pub fn down(self) -> Self {
-        self.step(1)
+    /// 項目が `count` 個あるとき、1つ下の項目を選ぶ。末尾の下は先頭。
+    pub fn down(self, count: usize) -> Self {
+        self.step(count, 1)
     }
 
-    fn step(self, offset: usize) -> Self {
+    fn step(self, count: usize, offset: usize) -> Self {
         Self {
-            selected: (self.selected + offset) % self.count,
-            ..self
+            selected: (self.selected + offset) % count,
         }
     }
 }
 
-/// メニューの項目の文字(UI)。メニューの番号とラベルを持つ。文字と色は `menu_view_system` が決める(選んでいれば「> 」と選択色)。
+/// メニューの項目の文字(UI)。ラベルを持つ。文字と色は `menu_view_system` が決める(選んでいれば「> 」と選択色)。`Menu` の子にする。
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 #[require(Text, TextFont = text_font(MenuItem::FONT), TextColor = TextColor(NORMAL_COLOR))]
 pub struct MenuItem {
-    index: usize,
     label: String,
 }
 
@@ -79,15 +80,10 @@ impl MenuItem {
     /// 項目の文字の大きさ。
     pub const FONT: f32 = 48.0;
 
-    pub fn new(index: usize, label: impl Into<String>) -> Self {
+    pub fn new(label: impl Into<String>) -> Self {
         Self {
-            index,
             label: label.into(),
         }
-    }
-
-    pub fn index(&self) -> usize {
-        self.index
     }
 
     pub fn label(&self) -> &str {
@@ -149,17 +145,5 @@ impl Frame {
 
     pub fn size(&self) -> Vec2 {
         self.size
-    }
-
-    /// 外枠の4辺(中心、大きさ)。地の外側に、`FRAME_THICKNESS` の太さで囲む。中心は、地の中心からの相対。
-    pub fn bars(&self) -> [(Vec2, Vec2); 4] {
-        let t = FRAME_THICKNESS;
-        let Vec2 { x, y } = self.size;
-        [
-            (Vec2::new(0.0, (y + t) / 2.0), Vec2::new(x + 2.0 * t, t)),
-            (Vec2::new(0.0, -(y + t) / 2.0), Vec2::new(x + 2.0 * t, t)),
-            (Vec2::new(-(x + t) / 2.0, 0.0), Vec2::new(t, y)),
-            (Vec2::new((x + t) / 2.0, 0.0), Vec2::new(t, y)),
-        ]
     }
 }

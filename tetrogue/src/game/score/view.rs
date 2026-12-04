@@ -56,7 +56,7 @@ pub fn scorer_setup_system(mut commands: Commands, table: Single<&ScoreTable, Wi
         });
 }
 
-/// 数字の文字(`T`)。ほかの2つ(`U`、`V`)とは別の Entity。
+/// 数字の文字(`T`)。ほかの2つ(`U`、`V`)とは別の Entity。同じ `Text2d` を3つの `Single` で可変に借りるので、`Without` で互いに重ならないと示して、クエリの衝突を避ける。
 type Digit<'w, 's, T, U, V> =
     Single<'w, 's, &'static mut Text2d, (With<T>, Without<U>, Without<V>)>;
 

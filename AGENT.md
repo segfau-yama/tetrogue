@@ -76,7 +76,7 @@ tetrogue/             ゲーム本体。依存: tetris_core、bevy ほか
 tetrogue/src/game/
   core/      tetris_core の trait を実装するデータ型とサービス。Bevy の system・Plugin・設定は置かない
   shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`、レリックの部品(`Relic`・`Limit`・`Caption`・`InstanceOf`)とレリックを持たせる `Grant`・能力の印を付け外しする `flag_system`)
-    ui/      UI の部品(`component.rs`)とその描画(`view.rs`)。影つきの文字、`Screen`(全画面の縦並び)、`Menu` + `MenuItem`(`menu_view_system` が「> 」と選択色を描く。項目の動作は、項目に付ける印の Component で決める。例: 獲得画面の `Take`・`Skip`)、`Gauge`(横のバーの中身。`gauge_view_system` が幅を決める)、`Frame`(枠つきの地。付けると、地のスプライトと4辺の子が付く)。画面は、部品を付けるだけにする
+    ui/      UI の部品(`component.rs`)とその描画(`view.rs`)。影つきの文字、`Screen`(全画面の縦並び)、`Menu` + `MenuItem`(項目だけを子に持つ。選択は `menu_input_system` が動かし、位置は子の順で決まる。`menu_view_system` が「> 」と選択色を描く。項目の動作は、項目に付ける印の Component で決める。例: 獲得画面の `Take`・`Skip`)、`Gauge`(横のバーの中身。`gauge_view_system` が幅を決める)、`Frame`(枠つきの地。付けると、地のスプライトと4辺の子が付く)。画面は、部品を付けるだけにする
   関心事のフォルダ: board, mino, next, hold, score, battle, enemy, run, relic, save, title(のちに card, shop, debuff)
 ```
 

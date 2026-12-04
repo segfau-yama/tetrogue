@@ -3,16 +3,16 @@ use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetrogue::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR};
 use tetrogue::game::shared::schedule::AppState;
-use tetrogue::game::shared::ui::component::MenuItem;
+use tetrogue::game::shared::ui::component::{Menu, MenuItem};
 
 fn item(app: &mut App, index: usize) -> (String, Color) {
     let world = app.world_mut();
-    world
-        .query::<(&MenuItem, &Text, &TextColor)>()
-        .iter(world)
-        .find(|(item, _, _)| item.index() == index)
-        .map(|(_, text, color)| (text.0.clone(), color.0))
-        .expect("項目がある")
+    let children = world.query::<(&Menu, &Children)>().single(world).unwrap().1;
+    let entity = world.entity(children[index]);
+    (
+        entity.get::<Text>().unwrap().0.clone(),
+        entity.get::<TextColor>().unwrap().0,
+    )
 }
 
 #[test]

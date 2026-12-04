@@ -25,12 +25,8 @@ fn 選んでいる項目だけに矢印と選択色が付き_選択が変わる�
     let menu = app
         .world_mut()
         .spawn((
-            Menu::new(3),
-            children![
-                MenuItem::new(0, "a"),
-                MenuItem::new(1, "b"),
-                MenuItem::new(2, "c")
-            ],
+            Menu::default(),
+            children![MenuItem::new("a"), MenuItem::new("b"), MenuItem::new("c")],
         ))
         .id();
     frame(&mut app, 16, &[], &[]);
@@ -43,7 +39,7 @@ fn 選んでいる項目だけに矢印と選択色が付き_選択が変わる�
         ]
     );
     let mut moved = app.world_mut().entity_mut(menu);
-    let down = moved.get::<Menu>().unwrap().down().down();
+    let down = moved.get::<Menu>().unwrap().down(3).down(3);
     *moved.get_mut::<Menu>().unwrap() = down;
     frame(&mut app, 16, &[], &[]);
     assert_eq!(
@@ -88,7 +84,9 @@ fn ゲージの中身は_割合に合わせた幅になり_左端にそろう() 
 
 #[test]
 fn 枠を付けると_地のスプライトと4辺の子ができる() {
-    use tetrogue::game::shared::layout::{FRAME_COLOR, PANEL_COLOR, Z_GRID, Z_PANEL};
+    use tetrogue::game::shared::layout::{
+        FRAME_COLOR, FRAME_THICKNESS, PANEL_COLOR, Z_GRID, Z_PANEL,
+    };
     use tetrogue::game::shared::ui::component::Frame;
     let mut app = title_app();
     let size = Vec2::new(100.0, 50.0);
@@ -112,7 +110,20 @@ fn 枠を付けると_地のスプライトと4辺の子ができる() {
     assert_eq!(*entity.get::<Visibility>().unwrap(), Visibility::Hidden);
     let children = entity.get::<Children>().unwrap();
     assert_eq!(children.len(), 4);
-    for (child, (offset, bar)) in children.iter().zip(Frame::new(size).bars()) {
+    let t = FRAME_THICKNESS;
+    let bars = [
+        (
+            Vec2::new(0.0, 25.0 + t / 2.0),
+            Vec2::new(100.0 + 2.0 * t, t),
+        ),
+        (
+            Vec2::new(0.0, -25.0 - t / 2.0),
+            Vec2::new(100.0 + 2.0 * t, t),
+        ),
+        (Vec2::new(-50.0 - t / 2.0, 0.0), Vec2::new(t, 50.0)),
+        (Vec2::new(50.0 + t / 2.0, 0.0), Vec2::new(t, 50.0)),
+    ];
+    for (child, (offset, bar)) in children.iter().zip(bars) {
         let child = world.entity(child);
         let sprite = child.get::<Sprite>().unwrap();
         assert_eq!((sprite.color, sprite.custom_size), (FRAME_COLOR, Some(bar)));

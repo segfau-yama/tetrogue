@@ -5,7 +5,7 @@ use crate::game::relic::component::{Offer, RelicBar, Skip, Take};
 use crate::game::shared::component::{Caption, Instances, Limit, Relic};
 use crate::game::shared::layout::{BANNER_HEIGHT, DESIGN, SELECTED_COLOR, Z_TEXT, text_font};
 use crate::game::shared::schedule::AppState;
-use crate::game::shared::ui::component::{MenuItem, Screen};
+use crate::game::shared::ui::component::{Menu, MenuItem, Screen};
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
 
@@ -52,14 +52,19 @@ pub fn reward_setup_system(
                 screen.spawn((Text::new(line), text_font(TEXT_FONT)));
             }
             screen.spawn((
-                MenuItem::new(0, "取る"),
-                Take,
-                Node {
-                    margin: UiRect::top(Val::Px(MENU_MARGIN)),
-                    ..default()
-                },
+                Menu::default(),
+                children![
+                    (
+                        MenuItem::new("取る"),
+                        Take,
+                        Node {
+                            margin: UiRect::top(Val::Px(MENU_MARGIN)),
+                            ..default()
+                        },
+                    ),
+                    (MenuItem::new("取らない"), Skip),
+                ],
             ));
-            screen.spawn((MenuItem::new(1, "取らない"), Skip));
         });
 }
 
