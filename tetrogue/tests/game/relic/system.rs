@@ -8,7 +8,7 @@ use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
 use tetrogue::game::board::component::{BoardSize, MinoColors};
-use tetrogue::game::core::models::mino::{MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Mino, MinoKind, MinoState};
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::hold::component::{HoldEnabled, HoldPanel};
 use tetrogue::game::mino::component::{GhostVisible, LockDown, RotationRule};
@@ -415,6 +415,10 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
     kill_enemy(&mut app, 100);
     // 判定の更新(1回目): 階は進むが、戦闘はまだ前の階のまま。
     frame(&mut app, 16, &[], &[]);
+    assert!(matches!(
+        app.world().resource::<NextState<AppState>>(),
+        NextState::Pending(AppState::Battle)
+    ));
     assert_eq!(run_of(&app).floor(), 2);
     assert_eq!(enemy_of(&mut app).floor(), 1);
     // 遷移の更新(2回目): 次の階の戦闘が始まる。
@@ -513,15 +517,15 @@ fn 取るを決めると_持ち物がちょうど1つ増え_次の階の戦闘�
 fn ロックダウンのレリック1つ_やり直し0回では_接地中に動かすとすぐ固定される() {
     let mut app = battle_app_with_relics(&[(RelicKind::LockDown, 1)]);
     let state = moving(&mut app).state();
+    assert!(matches!(state, MinoState::Move { count: 1, .. }));
+    let grounded = grounded_t();
     put(
         &mut app,
-        tetrogue::game::core::models::mino::Mino::new(
-            MinoKind::T,
-            grounded_t().index(),
-            grounded_t().direction(),
-            state,
-        ),
+        Mino::new(MinoKind::T, grounded.index(), grounded.direction(), state),
     );
+    // 入力なし: 接地しただけでは固定されない(古典ルールなら、ここで固定される)。
+    frame(&mut app, 16, &[], &[]);
+    assert!(locked(&mut app).is_empty());
     frame(&mut app, 16, &[KeyCode::KeyA], &[]);
     assert_eq!(locked(&mut app).len(), 1);
 }

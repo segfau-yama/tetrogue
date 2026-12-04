@@ -48,9 +48,12 @@ pub fn relic_description(kind: RelicKind, config: &RelicConfig) -> String {
 /// 取ったときの変化。`owned` は、いま持っている数。
 /// 重ねられるものは数の変化(Next は個数、ロックダウンはやり直しの回数)、ほかは「なし → あり」。
 pub fn relic_change(kind: RelicKind, owned: u32, config: &RelicConfig) -> String {
-    let resets = |stacks: u32| match config.lock_down(stacks).0 {
-        0 => "なし".to_string(),
-        count => (count - 1).to_string(),
+    let resets = |stacks: u32| {
+        let (count, _) = config.lock_down(stacks);
+        match count {
+            0 => "なし".to_string(),
+            count => (count - 1).to_string(),
+        }
     };
     match kind {
         RelicKind::LockDown => format!(

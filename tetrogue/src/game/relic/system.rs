@@ -22,6 +22,7 @@ pub fn relic_apply_system(
     player: Single<Entity, With<Player>>,
 ) {
     let owned = |kind| relics.count(kind) > 0;
+    let (count, time) = config.lock_down(relics.count(RelicKind::LockDown));
     commands.entity(*player).insert((
         if owned(RelicKind::Srs) {
             RotationRule::Srs
@@ -36,10 +37,7 @@ pub fn relic_apply_system(
         HoldEnabled::new(owned(RelicKind::Hold)),
         GhostVisible::new(owned(RelicKind::Ghost)),
         MinoColors::new(owned(RelicKind::Color)),
-        {
-            let (count, time) = config.lock_down(relics.count(RelicKind::LockDown));
-            LockDown::new(count, time)
-        },
+        LockDown::new(count, time),
         NextVisible::new(relics.count(RelicKind::Next) as usize),
     ));
 }
