@@ -2,9 +2,10 @@
 //! 獲得画面は、見出し、レリックの名前・説明・数の変化、「取る」「取らない」のメニュー。選んでいる項目は、色と「>」で示す。
 //! 文字は、フォントのサブセットに入っている字だけを使う。
 use crate::game::relic::component::{Offer, RelicBar, RewardItem, RewardMenu, Skip, Take};
-use crate::game::run::view::BANNER_HEIGHT;
 use crate::game::shared::component::{Caption, Instances, Limit, Relic};
-use crate::game::shared::layout::{DESIGN, NORMAL_COLOR, SELECTED_COLOR, Z_TEXT, text_font};
+use crate::game::shared::layout::{
+    BANNER_HEIGHT, DESIGN, NORMAL_COLOR, SELECTED_COLOR, Z_TEXT, text_font,
+};
 use crate::game::shared::schedule::AppState;
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
@@ -14,13 +15,32 @@ const TITLE_FONT: f32 = 72.0;
 const NAME_FONT: f32 = 60.0;
 const TEXT_FONT: f32 = 36.0;
 const GAP: f32 = 18.0;
-/// 項目の上の余白。
+/// 項目の上の余白と、項目の文字の大きさ。
 const MENU_MARGIN: f32 = 40.0;
+const ITEM_FONT: f32 = 48.0;
 
 /// 帯の下の、持っているレリックの行の高さ、文字の大きさ、色。盤面の上端(帯の下端から 40)の手前に収まる。
 const RELICS_HEIGHT: f32 = 36.0;
 const RELICS_FONT: f32 = 26.0;
 const RELICS_COLOR: Color = Color::srgb(0.75, 0.82, 1.0);
+
+impl RewardItem {
+    /// 項目の部品。`marker` は、何をする項目かの印(`Take`・`Skip`)。`margin` は上の余白。
+    pub fn bundle(self, margin: f32, marker: impl Bundle) -> impl Bundle {
+        (
+            self,
+            marker,
+            Text::new(self.label()),
+            text_font(ITEM_FONT),
+            TextColor(NORMAL_COLOR),
+            TextShadow::default(),
+            Node {
+                margin: UiRect::top(Val::Px(margin)),
+                ..default()
+            },
+        )
+    }
+}
 
 /// 獲得画面(UI)。`OnEnter(Reward)` で、提示(`Offer`)のある Entity を、画面にする。提示がなければ(候補がなく、すぐ戦闘へ進むとき)、何も作らない。出るときは Entity ごと消える。
 /// 提示の定義の `Caption` から、名前と説明を出す。変化の行は、重ねられるもの(`Limit` が2以上)は「×n → ×(n+1)」、重ねられないものは「なし → あり」。

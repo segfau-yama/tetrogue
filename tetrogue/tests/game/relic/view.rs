@@ -5,8 +5,7 @@ use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetrogue::game::relic::component::{RelicBar, RewardItem, Skip, Take};
 use tetrogue::game::run::component::Banner;
-use tetrogue::game::run::view::BANNER_HEIGHT;
-use tetrogue::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR};
+use tetrogue::game::shared::layout::{BANNER_HEIGHT, NORMAL_COLOR, SELECTED_COLOR};
 use tetrogue::game::shared::schedule::AppState;
 
 fn has(texts: &[String], text: &str) -> bool {
@@ -147,5 +146,5 @@ fn 持っているレリックの行は_帯の下端より下にある() {
         .unwrap()
         .translation
         .y;
-    assert!(bar < banner - BANNER_HEIGHT / 2.0, "{bar} {banner}");
+    assert!(bar + 18.0 <= banner - BANNER_HEIGHT / 2.0, "{bar} {banner}");
 }

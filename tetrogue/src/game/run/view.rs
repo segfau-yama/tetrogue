@@ -3,13 +3,12 @@ use crate::game::board::component::DefeatCause;
 use crate::game::run::component::{Banner, Run};
 use crate::game::save::component::Profile;
 use crate::game::shared::component::Player;
-use crate::game::shared::layout::{DESIGN, Z_PANEL, Z_TEXT, text_font};
+use crate::game::shared::layout::{BANNER_HEIGHT, DESIGN, Z_PANEL, Z_TEXT, text_font};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
-/// 帯の高さ、色、文字の大きさ、左右の余白。画面の上端にそろえる。
-pub const BANNER_HEIGHT: f32 = 60.0;
+/// 帯の色、文字の大きさ、左右の余白。画面の上端にそろえる。
 pub const BANNER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
 pub const BANNER_FONT: f32 = 34.0;
 pub const BANNER_PADDING: f32 = 40.0;

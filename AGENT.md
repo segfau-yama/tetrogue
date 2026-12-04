@@ -162,7 +162,7 @@ tetrogue/src/game/
 
 - 条件に合わない `Single` は、エラーにならず黙って飛ばされる(2.2)。
 - レリックの定義と持っている1つも、効果の部品(`Srs`・`Hold` など)を持つ。`Player` のルールの値を読む `Single`・`Query` は、必ず `With<Player>` を付ける。
-- レリックの定義は `Startup` のあとにできる。定義を読むのは `Battle`・`Reward` だけなので問題ないが、`Startup` より前に `Player` を作ると、永続のレリックが戻らない。定義は `Startup` で作る。`Player` はそのあとに作る。
+- レリックの定義は `Startup` で作り、`Startup` のあとにそろう。`Player` はそのあとに作る。
 - `OnEnter(初期 State)` は `Startup` より先に動く。画面が読む Resource は、`Plugin::build` で入れるか `FromWorld` にする。
 - 親の State の `OnEnter` は、計算された State(`InRun`)の `OnEnter` より先に動く。
 - 同じ State への遷移(`Battle` → `Battle`)でも、既定では `OnExit`・`OnEnter` が走る。`InRun` は `ALLOW_SAME_STATE_TRANSITIONS = false` にしてある。
