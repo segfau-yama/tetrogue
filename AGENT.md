@@ -565,7 +565,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
   | 種類(`RelicKind`) | 効果 | 重ねる |
   | --- | --- | --- |
   | `Srs` | 回転を SRS(壁蹴りあり)にする | 不可 |
-  | `LockDown` | 接地後に 0.5 秒の猶予。1つ目はやり直し0回で、2つ目から3回ずつ増える(機会の数は `3 * (n - 1) + 1`。6つ目で機会 16、やり直し 15 回)。やり直しを使い切ったあと接地中に動かすと、すぐ固定される | 可(上限 6) |
+  | `LockDown` | 接地後に 0.5 秒の猶予。1つ目はやり直し0回で、2つ目から3回ずつ増える(機会の数は `3 * (n - 1) + 1`。6つ目で機会 16、やり直し 15 回)。やり直しを使い切ったあと接地中に動かすと、すぐ固定される。下へ落ちて最下行を更新すると、やり直しの回数と猶予が戻る(回転・壁蹴りでは戻らない。ガイドラインとの差) | 可(上限 6) |
   | `Hold` | ミノを1つ保持できる | 不可 |
   | `Next` | Next を n 個表示する | 可(上限 6) |
   | `SevenBag` | ミノの順番を7種1巡にする | 不可 |
@@ -851,7 +851,7 @@ config/     relic.toml、control.toml(menu_up・menu_down から W・S を外し
 ```
 
 - **`RelicKind`(`shared/config.rs`、`RelicConfig` の隣):** 7種(`Srs`・`LockDown`・`Hold`・`Next`・`SevenBag`・`Ghost`・`Color`)。`ALL` が画面に出す順。保存名は `#[serde(rename_all = "snake_case")]` で固定した(`lock_down`・`seven_bag` など)。表示用の文字(名前・説明、帯の略号)は shared に置かず、画面側の関数(`relic/view.rs` の `relic_name`・`relic_description`・`relic_change`、`run/view.rs` の `relic_label`)。`RelicKind::LockDown` は、`mino` の `LockDown`(Component)と紛らわしいので、常に `RelicKind::` を付けて書く(`use RelicKind::*` はしない)。
-- **`RelicConfig`(`relic.toml`):** `lock_down_max`(6)・`next_max`(6)・`lock_time_ms`(500)・`lock_resets_per_stack`(3)。`parse` が、上限は1以上、`next_max` は `NEXT_LEN` 以下、猶予は 0 より大きく 60000 以下、`lock_resets_per_stack * (lock_down_max - 1) + 1` が `u32` に収まること、を確かめる(外れたら panic)。**上限は `RelicConfig::limit(kind)` だけが返し**(ロックダウンと Next は設定の値、ほかは1)、**ロックダウンの式は `RelicConfig::lock_down(n) -> LockDown` だけが持つ**(0個なら古典ルールの 0・0、1個以上なら機会 `resets_per_stack * (n - 1) + 1`・猶予 `lock_time_ms`)。`relic_apply_system` と獲得画面の表示が、どちらもこれを使う。数(15、16 など)はコードに書かない。`RelicConfig` が `LockDown`(`mino/`)を返すので、`shared/config.rs` は `mino/component.rs` を使う(`shared` の「下の層」の規則の例外。値から値を求める式を1か所にまとめるため)。
+- **`RelicConfig`(`relic.toml`):** `lock_down_max`(6)・`next_max`(6)・`lock_time_ms`(500)・`lock_resets_per_stack`(3)。`parse` が、上限は1以上、`next_max` は `NEXT_LEN` 以下、猶予は 0 より大きく 60000 以下、`lock_resets_per_stack * (lock_down_max - 1) + 1` が `u32` に収まること、を確かめる(外れたら panic)。**上限は `RelicConfig::limit(kind)` だけが返し**(ロックダウンと Next は設定の値、ほかは1)、**ロックダウンの式は `RelicConfig::lock_down(n) -> (u32, Duration)` だけが持つ**(0個なら古典ルールの 0・0、1個以上なら機会 `resets_per_stack * (n - 1) + 1`・猶予 `lock_time_ms`)。`relic_apply_system` と獲得画面の表示が、どちらもこれを使う。数(15、16 など)はコードに書かない。`lock_down` は値(機会の数と猶予)を返し、`LockDown` の Component は `relic_apply_system` が `LockDown::new` で作る(`shared` は `mino` を使わない)。
 - **`Relics`(`run/component.rs` の Resource):** ラン中の持ち物(種類ごとの数。永続を含む)。フィールドは private で、`count(kind)`・`add(kind) -> Self`・`candidates(&RelicConfig) -> Vec<RelicKind>`(持っている数が上限未満のもの。`ALL` の順)・`permanent(&Profile, &RelicConfig)`(永続のレリックから作る。上限で切る)。`Run` のフィールドではなく、別の Resource(プレイヤーの Entity にも持たせない。ラン単位の記録)。`Plugin::build` で `init_resource`(空)し、`EnterSet::Run` の `relics_setup_system` が、ランの最初の戦闘で毎回 `Profile` から作り直して上書きする(前のランで取ったものは消える)。**勝ったあとの遷移(獲得画面を出すか)と獲得画面の提示は、どちらも `candidates` を使う**。
 - **`relic_apply_system`(`EnterSet::Build`):** `Relics` から、レリックが持ち主の7つの値(`RotationRule`・`SpawnRule`・`HoldEnabled`・`GhostVisible`・`MinoColors`・`LockDown`・`NextVisible`)を、毎戦闘まるごと作り直して insert する。持っていなければ、古典ルールの値(observer の既定値と同じ。テストで固定した)。`ScoreTable`・盤面の閾値・`BoardSize` などには触れない。ルールの値の持ち主はレリックだけで、カード・デバフ(5c・5e)が同じ値を制限・変更するときは、`Build` の中でレリックのあとに、修正する(別の Component を重ねる方針は、`Build` に一本化したので採らない)。
 - **獲得画面(`AppState::RelicReward`。`InRun` に含める):**

@@ -1,6 +1,6 @@
 use crate::game::board::component::{MinoColors, Player};
 use crate::game::hold::component::HoldEnabled;
-use crate::game::mino::component::{GhostVisible, RotationRule};
+use crate::game::mino::component::{GhostVisible, LockDown, RotationRule};
 use crate::game::next::component::{NextVisible, SpawnRule};
 use crate::game::relic::component::{Decision, Offer, RewardMenu};
 use crate::game::run::component::Relics;
@@ -36,7 +36,10 @@ pub fn relic_apply_system(
         HoldEnabled::new(owned(RelicKind::Hold)),
         GhostVisible::new(owned(RelicKind::Ghost)),
         MinoColors::new(owned(RelicKind::Color)),
-        config.lock_down(relics.count(RelicKind::LockDown)),
+        {
+            let (count, time) = config.lock_down(relics.count(RelicKind::LockDown));
+            LockDown::new(count, time)
+        },
         NextVisible::new(relics.count(RelicKind::Next) as usize),
     ));
 }

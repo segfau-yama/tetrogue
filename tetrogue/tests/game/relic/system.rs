@@ -1,13 +1,14 @@
 use crate::fixtures::{
-    all_but, battle_app, battle_app_with, battle_app_with_relics, block_spawn, count, frame, go,
-    kill_enemy, moving, next_count, offer_of, player, profile_with_relics, relics_of, set_offer,
-    state_of, tap, title_app, win, win_and_skip, win_and_take,
+    all_but, battle_app, battle_app_with, battle_app_with_relics, block_spawn, count, enemy_of,
+    frame, go, grounded_t, kill_enemy, locked, moving, next_count, offer_of, player,
+    profile_with_relics, put, relics_of, run_of, set_offer, state_of, tap, title_app, win,
+    win_and_skip, win_and_take,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
 use tetrogue::game::board::component::{BoardSize, MinoColors};
-use tetrogue::game::core::models::mino::MinoState;
+use tetrogue::game::core::models::mino::{MinoKind, MinoState};
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::hold::component::{HoldEnabled, HoldPanel};
 use tetrogue::game::mino::component::{GhostVisible, LockDown, RotationRule};
@@ -169,7 +170,8 @@ fn ロックダウンは重ねるごとに_機会が_4_7_と増え_6つで16に�
     for (stacks, count) in [(1, 1), (2, 4), (3, 7), (6, 16)] {
         let mut app = battle_app_with_relics(&[(RelicKind::LockDown, stacks)]);
         assert_eq!(rules(&mut app).5, LockDown::new(count, ms(500)), "{stacks}");
-        assert_eq!(rules(&mut app).5, RelicConfig::load().lock_down(stacks));
+        let (count, time) = RelicConfig::load().lock_down(stacks);
+        assert_eq!(rules(&mut app).5, LockDown::new(count, time));
     }
 }
 
@@ -305,7 +307,10 @@ fn 取るを決めると_持ち物に増えて_次の階で効く() {
         let mut expected = defaults();
         match kind {
             RelicKind::Srs => expected.0 = RotationRule::Srs,
-            RelicKind::LockDown => expected.5 = config.lock_down(1),
+            RelicKind::LockDown => {
+                let (count, time) = config.lock_down(1);
+                expected.5 = LockDown::new(count, time);
+            }
             RelicKind::Hold => expected.2 = HoldEnabled::new(true),
             RelicKind::Next => expected.6 = NextVisible::new(1),
             RelicKind::SevenBag => expected.1 = SpawnRule::SevenBag,
@@ -408,9 +413,15 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
         .collect::<Vec<_>>();
     let mut app = battle_app_with_relics(&full);
     kill_enemy(&mut app, 100);
+    // 判定の更新(1回目): 階は進むが、戦闘はまだ前の階のまま。
     frame(&mut app, 16, &[], &[]);
+    assert_eq!(run_of(&app).floor(), 2);
+    assert_eq!(enemy_of(&mut app).floor(), 1);
+    // 遷移の更新(2回目): 次の階の戦闘が始まる。
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(run_of(&app).floor(), 2);
+    assert_eq!(enemy_of(&mut app).floor(), 2);
     assert_eq!(count::<Offer>(&mut app), 0);
 }
 
@@ -496,4 +507,21 @@ fn 取るを決めると_持ち物がちょうど1つ増え_次の階の戦闘�
             .sum::<u32>(),
         1
     );
+}
+
+#[test]
+fn ロックダウンのレリック1つ_やり直し0回では_接地中に動かすとすぐ固定される() {
+    let mut app = battle_app_with_relics(&[(RelicKind::LockDown, 1)]);
+    let state = moving(&mut app).state();
+    put(
+        &mut app,
+        tetrogue::game::core::models::mino::Mino::new(
+            MinoKind::T,
+            grounded_t().index(),
+            grounded_t().direction(),
+            state,
+        ),
+    );
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    assert_eq!(locked(&mut app).len(), 1);
 }
