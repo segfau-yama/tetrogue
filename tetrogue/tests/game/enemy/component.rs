@@ -17,22 +17,27 @@ fn 能力値は階とボスで決まる() {
         stats(1, false),
         EnemyStats {
             hp: 1000,
-            interval: ms(12_000),
+            interval: ms(14_000),
             lines: 1,
             delay: ms(6_000),
-            gold: 10,
+            gold: 20,
         }
     );
-    // 2階: HP は 1000 + 300 + 20、間隔は 300 ミリ秒短い。
+    // 2階: HP は 1000 + 200 + 10、間隔は 200 ミリ秒短い。
     let second = stats(2, false);
-    assert_eq!(second.hp, 1320);
-    assert_eq!(second.interval, ms(11_700));
+    assert_eq!(second.hp, 1210);
+    assert_eq!(second.interval, ms(13_800));
     assert_eq!(second.lines, 1);
-    // 4階: ライン数が 3 階ごとに 1 増える。
+    // 4階: ライン数はまだ 1(5 階ごとに 1 増える)。
     let fourth = stats(4, false);
-    assert_eq!(fourth.hp, 2080);
-    assert_eq!(fourth.interval, ms(11_100));
-    assert_eq!(fourth.lines, 2);
+    assert_eq!(fourth.hp, 1690);
+    assert_eq!(fourth.interval, ms(13_400));
+    assert_eq!(fourth.lines, 1);
+    // 6階: ライン数が 2 になる。
+    let sixth = stats(6, false);
+    assert_eq!(sixth.hp, 2250);
+    assert_eq!(sixth.interval, ms(13_000));
+    assert_eq!(sixth.lines, 2);
 }
 
 #[test]
@@ -40,12 +45,12 @@ fn ボスは能力値が高い() {
     // 10階のボス: HP は通常の3倍、間隔は7割、ライン数は 1 多く、せり上がりまでの時間は短い。
     let boss = stats(10, true);
     let normal = stats(10, false);
-    assert_eq!(normal.hp, 5320);
-    assert_eq!(boss.hp, 15_960);
-    assert_eq!(normal.interval, ms(9_300));
-    assert_eq!(boss.interval, ms(6_510));
-    assert_eq!(normal.lines, 4);
-    assert_eq!(boss.lines, 5);
+    assert_eq!(normal.hp, 3610);
+    assert_eq!(boss.hp, 10_830);
+    assert_eq!(normal.interval, ms(12_200));
+    assert_eq!(boss.interval, ms(8_540));
+    assert_eq!(normal.lines, 2);
+    assert_eq!(boss.lines, 3);
     assert_eq!(boss.delay, ms(4_000));
     assert!(boss.delay < normal.delay);
 }
@@ -168,10 +173,10 @@ fn 攻撃バーは出すライン数と時間を持つ() {
 
 #[test]
 fn 倒したときのゴールドは階とボスで決まる() {
-    assert_eq!(stats(1, false).gold, 10);
-    assert_eq!(stats(9, false).gold, 26);
-    // ボスの10階: (10 + 2 * 9) * 300%。
-    assert_eq!(stats(10, true).gold, 84);
+    assert_eq!(stats(1, false).gold, 20);
+    assert_eq!(stats(9, false).gold, 60);
+    // ボスの10階: (20 + 5 * 9) * 300%。
+    assert_eq!(stats(10, true).gold, 195);
 }
 
 #[test]

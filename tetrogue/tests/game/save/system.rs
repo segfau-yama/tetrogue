@@ -31,18 +31,18 @@ fn lose(app: &mut App) {
 fn 勝つとゴールドと到達した階が保存データに入り_ランにも数える() {
     let mut app = battle_app(1);
     win(&mut app);
-    // 1階の敵は 10 ゴールド。
-    assert_eq!(profile(&app).gold(), 10);
+    // 1階の敵は 20 ゴールド。
+    assert_eq!(profile(&app).gold(), 20);
     assert_eq!(profile(&app).best_floor(), 2);
-    assert_eq!(run_of(&mut app).gold_earned(), 10);
+    assert_eq!(run_of(&mut app).gold_earned(), 20);
 }
 
 #[test]
 fn ボスの階は倍率でゴールドが増える() {
     let mut app = battle_app(10);
     win(&mut app);
-    assert_eq!(profile(&app).gold(), 84);
-    assert_eq!(run_of(&mut app).gold_earned(), 84);
+    assert_eq!(profile(&app).gold(), 195);
+    assert_eq!(run_of(&mut app).gold_earned(), 195);
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn 負けてもゴールドは残り_最高到達階が更新される() {
     win(&mut app);
     lose(&mut app);
     assert_eq!(state_of(&app), AppState::RunEnd);
-    assert_eq!(profile(&app).gold(), 10);
+    assert_eq!(profile(&app).gold(), 20);
     assert_eq!(profile(&app).best_floor(), 2);
 }
 
@@ -80,8 +80,8 @@ fn 二回目のランでも_ゴールドは累積し_ランの獲得は数え直
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(run_of(&mut app).gold_earned(), 0);
     win(&mut app);
-    assert_eq!(profile(&app).gold(), 20);
-    assert_eq!(run_of(&mut app).gold_earned(), 10);
+    assert_eq!(profile(&app).gold(), 40);
+    assert_eq!(run_of(&mut app).gold_earned(), 20);
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn 勝つたびにファイルへ保存される() {
     go(&mut app, AppState::Battle);
     win(&mut app);
     let saved: Profile = toml::from_str(&fs::read_to_string(dir.save()).unwrap()).unwrap();
-    assert_eq!(saved.gold(), 10);
+    assert_eq!(saved.gold(), 20);
     assert_eq!(saved.best_floor(), 2);
 }
 

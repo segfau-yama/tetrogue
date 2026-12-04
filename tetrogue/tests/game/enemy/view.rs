@@ -88,8 +88,8 @@ fn 攻撃バー_敵の見た目_hp_バーが上から順に並ぶ() {
 fn 攻撃バーに次の攻撃のライン数と残り時間が出る() {
     let mut app = app();
     frame(&mut app, 16, &[], &[]);
-    // 1 階: 1 ライン、12 秒ごと。
-    assert_eq!(text_of::<AttackText>(&mut app), "次の攻撃  1ライン  12.0秒");
+    // 1 階: 1 ライン、14 秒ごと。
+    assert_eq!(text_of::<AttackText>(&mut app), "次の攻撃  1ライン  14.0秒");
     set_bar(
         &mut app,
         AttackBar::new(Duration::from_secs(4), 3, Duration::from_secs(6)),

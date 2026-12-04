@@ -48,14 +48,14 @@ fn control_config_はメニューのキーを持ち_決定にハードドロッ�
 fn enemy_config_は敵の能力値の係数を読む() {
     let config = EnemyConfig::load();
     assert_eq!(config.base_hp, 1000);
-    assert_eq!(config.hp_per_floor, 300);
-    assert_eq!(config.hp_per_floor_squared, 20);
+    assert_eq!(config.hp_per_floor, 200);
+    assert_eq!(config.hp_per_floor_squared, 10);
     assert_eq!(config.boss_hp_percent, 300);
-    assert_eq!(config.base_interval_ms, 12_000);
-    assert_eq!(config.interval_step_ms, 300);
-    assert_eq!(config.min_interval_ms, 3_000);
+    assert_eq!(config.base_interval_ms, 14_000);
+    assert_eq!(config.interval_step_ms, 200);
+    assert_eq!(config.min_interval_ms, 4_000);
     assert_eq!(config.boss_interval_percent, 70);
-    assert_eq!(config.floors_per_extra_line, 3);
+    assert_eq!(config.floors_per_extra_line, 5);
     assert_eq!(config.boss_extra_lines, 1);
     assert_eq!(config.delay_ms, 6_000);
     assert_eq!(config.boss_delay_ms, 4_000);
@@ -145,8 +145,8 @@ fn battle_config_は相殺の基準が0だと読み込めない() {
 #[test]
 fn enemy_config_はゴールドの係数を読む() {
     let config = EnemyConfig::load();
-    assert_eq!(config.base_gold, 10);
-    assert_eq!(config.gold_per_floor, 2);
+    assert_eq!(config.base_gold, 20);
+    assert_eq!(config.gold_per_floor, 5);
     assert_eq!(config.boss_gold_percent, 300);
 }
 
