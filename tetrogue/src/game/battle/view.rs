@@ -3,8 +3,7 @@
 use crate::game::battle::component::{AttackQueue, DueFill, PendingFill};
 use crate::game::core::models::board::Board;
 use crate::game::shared::layout::{
-    BOARD_CENTER, CELL, FRAME_THICKNESS, GAUGE_GAP, GAUGE_WIDTH, PANEL_COLOR, Z_GRID, Z_PANEL,
-    board_size,
+    BOARD_CENTER, CELL, GAUGE_SPACE, GAUGE_WIDTH, PANEL_COLOR, Z_GRID, Z_PANEL, board_size,
 };
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -21,11 +20,7 @@ type Fill<'w, 's, T, U> =
 fn gauge(board: &Board) -> (Vec2, Vec2) {
     let size = board_size(board);
     (
-        BOARD_CENTER
-            - Vec2::new(
-                size.x / 2.0 + FRAME_THICKNESS + GAUGE_GAP + GAUGE_WIDTH / 2.0,
-                0.0,
-            ),
+        BOARD_CENTER - Vec2::new(size.x / 2.0 + GAUGE_SPACE - GAUGE_WIDTH / 2.0, 0.0),
         Vec2::new(GAUGE_WIDTH, size.y),
     )
 }
