@@ -1,4 +1,4 @@
-//! 複数のフォルダが使う system と命令。レリックを持たせる `Grant` と、能力の印を `Player` に付け外しする `flag_system`。
+//! 複数のフォルダが使う system と命令。定義(レリックかカード)を持たせる `Grant` と、能力の印を `Player` に付け外しする `flag_system`。
 use crate::game::shared::component::{Caption, InstanceOf, Instances, Limit, Player};
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
@@ -19,7 +19,7 @@ pub fn flag_system<T: Component + Clone>(
     };
 }
 
-/// レリックを1つ持たせる命令。レリックの定義の Entity に対して使う(`commands.entity(定義).queue(Grant::new(player))`)。
+/// 定義(レリックかカード)を1つ持たせる命令。定義の Entity に対して使う(`commands.entity(定義).queue(Grant::new(player))`)。
 /// 持っている数(`Instances`。ないなら 0)が上限(`Limit`)未満のときだけ、定義を複製して、`player` の子にする。複製しない部品は、定義だけのもの(`Limit`・`Caption`・`Name`・`Instances`)。
 /// 効果の部品を列挙しないので、効果を足しても、この命令は変わらない(効果の部品は `Clone` を持つ)。
 /// 続けて積んだ `Grant` は、前の `Grant` の結果(`Instances`)を見る。

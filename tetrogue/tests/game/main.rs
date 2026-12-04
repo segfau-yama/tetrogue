@@ -1,6 +1,7 @@
 //! tetrogue の統合テスト。`tests/game/` は `src/game/` と同じフォルダ構成にする。
 mod battle;
 mod board;
+mod card;
 mod core;
 mod enemy;
 mod fixtures;

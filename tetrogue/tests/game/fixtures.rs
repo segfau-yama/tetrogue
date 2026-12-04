@@ -19,9 +19,11 @@ use tetrogue::game::relic::component::Offer;
 use tetrogue::game::run::component::Run;
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
-use tetrogue::game::shared::component::{BoardSize, InstanceOf, Instances, Limit, Player, Relic};
+use tetrogue::game::shared::component::{
+    BoardSize, Caption, Card, InstanceOf, Instances, Limit, Player, Relic,
+};
 use tetrogue::game::shared::message::Locked;
-use tetrogue::game::shared::schedule::AppState;
+use tetrogue::game::shared::schedule::{AppState, RewardStep};
 use tetrogue::game::shared::system::Grant;
 
 /// 古典ルールの操作中のミノ(ロックダウンの回数・猶予とも 0)。
@@ -648,4 +650,63 @@ impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// いまの獲得画面の段(獲得画面にいないときは panic)。
+pub fn step_of(app: &App) -> RewardStep {
+    *app.world().resource::<State<RewardStep>>().get()
+}
+
+/// カードの定義を、`cards`(名前、上限、持っている数)だけにする。もとの定義(持っているものも含む)はすべて消す。
+/// 持っている数は、`Player` に `Grant` を積んで作る。説明は、すべて「説明」。
+pub fn set_cards(app: &mut App, cards: &[(&'static str, u32, u32)]) {
+    let world = app.world_mut();
+    let old = world
+        .query_filtered::<Entity, With<Card>>()
+        .iter(world)
+        .collect::<Vec<_>>();
+    old.into_iter().for_each(|entity| {
+        world.despawn(entity);
+    });
+    let player = player(app);
+    for &(name, limit, owned) in cards {
+        let definition = app
+            .world_mut()
+            .spawn((
+                Card,
+                Limit::new(limit),
+                Caption::new(name, name, "説明"),
+                Name::new(name),
+            ))
+            .id();
+        for _ in 0..owned {
+            app.world_mut()
+                .commands()
+                .entity(definition)
+                .queue(Grant::new(player));
+        }
+    }
+    app.world_mut().flush();
+}
+
+/// 持っているカードの、名前ごとの数。
+pub fn cards_of(app: &mut App) -> BTreeMap<String, u32> {
+    let world = app.world_mut();
+    world
+        .query_filtered::<(&Name, &Instances), With<Card>>()
+        .iter(world)
+        .map(|(name, instances)| (name.as_str().to_string(), instances.len() as u32))
+        .collect()
+}
+
+/// 勝って、獲得画面のレリックの段で「取る」を決め、カードの段に入るまで進める(その前に、カードの定義を `cards` にする)。
+pub fn to_card_step(cards: &[(&'static str, u32, u32)]) -> App {
+    let mut app = battle_app(1);
+    set_cards(&mut app, cards);
+    win(&mut app, 100);
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Reward);
+    assert_eq!(step_of(&app), RewardStep::Card);
+    app
 }

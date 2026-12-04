@@ -45,7 +45,12 @@ impl BoardSize {
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Relic;
 
-/// レリックを持てる数の上限(定義の部品)。永続のレリックと、ラン中に取ったものの合計にかかる。
+/// カードの印。`Relic` と同じ作りで、定義(アプリの間ずっと残る)と、持っている1つ(`Player` の子。ラン中だけ残る。ラン中のみで、保存しない)のどちらにも付く。
+/// 定義は、`Limit` と `Caption` を持つ(`(With<Card>, With<Limit>)` で選ぶ)。持っている数がカードのレベル。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Card;
+
+/// 定義(レリックかカード)を持てる数の上限(定義の部品)。レリックは、永続のものと、ラン中に取ったものの合計にかかる。カードは、持っている数がレベルで、上限が最大レベル。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit(u32);
 
@@ -59,7 +64,7 @@ impl Limit {
     }
 }
 
-/// レリックの表示用の文字(定義の部品)。名前、帯に出す略号、説明。
+/// 定義(レリックかカード)の表示用の文字(定義の部品)。名前、帯に出す略号、説明。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Caption {
     name: &'static str,
@@ -88,7 +93,7 @@ impl Caption {
     }
 }
 
-/// 持っているレリックの1つが、どの定義の複製かを表す(Bevy の関係)。定義の側には、`Instances` が自動で付く。
+/// 持っている1つ(レリックかカード)が、どの定義の複製かを表す(Bevy の関係)。定義の側には、`Instances` が自動で付く。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[relationship(relationship_target = Instances)]
 pub struct InstanceOf(Entity);
@@ -103,7 +108,7 @@ impl InstanceOf {
     }
 }
 
-/// 定義から複製した、持っているレリックの一覧(定義の側。Bevy が `InstanceOf` から保つ)。持っている数は `len`。空になると Bevy が外すので、`Option` で読む(ないなら 0 個)。
+/// 定義から複製した、持っているもの(レリックかカード)の一覧(定義の側。Bevy が `InstanceOf` から保つ)。持っている数は `len`。空になると Bevy が外すので、`Option` で読む(ないなら 0 個)。
 #[derive(Component, Debug, PartialEq, Eq)]
 #[relationship_target(relationship = InstanceOf)]
 pub struct Instances(Vec<Entity>);

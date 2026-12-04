@@ -21,11 +21,6 @@ impl bevy::prelude::Plugin for Plugin {
                 OnEnter(RewardStep::Relic),
                 (offer_system, reward_setup_system).chain(),
             )
-            // カードの段ができるまでの仮の流れ(次のコミットで置き換える)。
-            .add_systems(
-                OnEnter(RewardStep::Card),
-                |mut next: ResMut<NextState<AppState>>| next.set(AppState::Battle),
-            )
             .add_systems(
                 Update,
                 reward_system
