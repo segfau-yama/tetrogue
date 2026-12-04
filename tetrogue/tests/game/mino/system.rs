@@ -1,5 +1,5 @@
 use crate::fixtures::{
-    BOTTOM, app, battle_app_with_rules, block, board_of, edited, floating_t, frame, frame_held,
+    BOTTOM, app, battle_app_with_relics, block, board_of, edited, floating_t, frame, frame_held,
     grounded_t, is_defeated, locked, mino, mino_with_lock, moving, next_count, put, score_of,
     set_board, wait,
 };
@@ -9,7 +9,7 @@ use std::time::Duration;
 use tetris_core::models::mino::MinoModel;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::mino::component::{Gravity, LockDown, RotationRule, Shift, SoftDrop};
-use tetrogue::game::shared::config::BoardConfig;
+use tetrogue::game::shared::config::{BoardConfig, RelicKind};
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
     match mino.state() {
@@ -339,9 +339,7 @@ fn 回転のルールは既定で_normal_で_壁蹴りしない() {
 
 #[test]
 fn 回転のルールが_srs_なら壁蹴りできる() {
-    let mut app = battle_app_with_rules(|player| {
-        player.insert(RotationRule::Srs);
-    });
+    let mut app = battle_app_with_relics(&[(RelicKind::Srs, 1)]);
     blocked_on_left(&mut app);
     frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
     let rotated = moving(&mut app);

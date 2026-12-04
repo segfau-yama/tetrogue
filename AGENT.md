@@ -154,7 +154,8 @@ crates/classic/tests/
 - どれか1つだけが有効なルール(回転など)は、enum の Component にし、値を書き換えて切り替える。マーカー Component の付け外しにはしない。
 - 重ねられる強化(Tスピンのスコアアップなど)は、値を持つ Component にする。
 - ミノの追加は、出現するミノの一覧を持つ Component で表す。
-- 重ねられる強化と、ミノの追加は、まだ実装していない。必要になったときに作る。
+- 重ねられる強化は、値を持つ Component を、持ち物の数から作る(段階5b-2のレリックの重ね: ロックダウンの回数、Next の表示数)。ミノの追加はまだ実装していない。必要になったときに作る。
+- ルールの Component の持ち主は、1つに決める。レリックが持ち主の値(`RotationRule`・`SpawnRule`・`HoldEnabled`・`GhostVisible`・`MinoColors`・`LockDown`・`NextVisible`)は、戦闘の開始時にレリックが基準値から作り直す。カード・デバフが修正する Component は、毎戦闘、修正の前に基準値から作り直されていること(9章「ルールの表し方」)。
 - `cui_new` の回転は、現在は常に SRS(`BevySuperRotationService`)で、切り替える仕組みはない。回転のルールを切り替えるときは、上の方針(enum の Component を書き換える)で設計する。
 
 ## 4. `tetris_core` の契約
@@ -536,7 +537,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 ## 9. tetrogue(ローグライク)の仕様
 
-確定した仕様。段階5b-1まで実装した(カード・レリック・ゴールド・ショップは段階5以降)。実装は「実装の構成」の順に進め、段階ごとにアーキテクチャの監視(後述)を通す。
+確定した仕様。段階5b-2まで実装した(カードとショップは段階5c以降)。実装は「実装の構成」の順に進め、段階ごとにアーキテクチャの監視(後述)を通す。
 
 ### 概要
 
@@ -559,16 +560,29 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 
 ### レリック(ルールの開放)
 
-- ルールの開放は、カードではなくレリック。例: SRS、ロックダウン、Hold、Next の表示、列の増減、全部埋まっていなくても消える。
-- 入手経路は2つ。戦闘ごとにランダムで1つ落ちる(そのラン限り)。ラン終了後のショップで、ゴールドで買う(永続)。
-- 同じレリックは重複して出ない。永続で持っているレリックは、戦闘では落ちない。
+- ルールの開放は、カードではなくレリック。レリックは、現代のテトリスガイドラインにある機能の7種。
+
+  | 種類(`RelicKind`) | 効果 | 重ねる |
+  | --- | --- | --- |
+  | `Srs` | 回転を SRS(壁蹴りあり)にする | 不可 |
+  | `LockDown` | 接地後に 0.5 秒の猶予。1つ目はやり直し0回で、2つ目から3回ずつ増える(機会の数は `3 * (n - 1) + 1`。6つ目で機会 16、やり直し 15 回)。やり直しを使い切ったあと接地中に動かすと、すぐ固定される | 可(上限 6) |
+  | `Hold` | ミノを1つ保持できる | 不可 |
+  | `Next` | Next を n 個表示する | 可(上限 6) |
+  | `SevenBag` | ミノの順番を7種1巡にする | 不可 |
+  | `Ghost` | 着地位置の影を出す | 不可 |
+  | `Color` | ミノが種類ごとの色になる | 不可 |
+
+  - 上限(ロックダウンと Next)と、ロックダウンの式の係数(猶予、1つ重ねるごとのやり直しの回数)は `config/relic.toml`。上限は `RelicConfig::limit`、ロックダウンの式は `RelicConfig::lock_down` が、それぞれ1か所だけで持つ。
+  - 入手経路は2つ。戦闘に勝つたびに、獲得画面でランダムに1つ提示される(そのラン限り。「取る / 取らない」を選べる)。ラン終了後のショップで、ゴールドで買う(永続。段階5d)。
+  - 重ねられないレリックは重複して出ない。永続で持っているレリックは、戦闘では出ない。重ねられるレリックは、永続とラン中の合計が上限まで(永続も重ねて買える)。取れるレリックがなければ、獲得画面を飛ばして次の階へ進む。
+  - 「列の追加」「9マスで消える」などの盤面を変える変化は、レリックではなくカード(段階5c)。
 
 ### カード(ラン中のみ)
 
 - 戦闘のあとに3枚から1枚を選ぶ。同じカードを重ねるとレベルが上がる。レベルは5段階で、上限に達したカードは候補に出ない。
 - 種類:
   - スコア強化: 各スピン、REN、B2B、パーフェクトクリアなど。
-  - ルールの数値強化: ロックダウンの回数・猶予時間など。対応するレリックを持っているときだけ候補に出る。
+  - ルールの数値強化: ロックダウンの回数・猶予時間など。ロックダウンのレリックを重ねる仕組み(段階5b-2)に吸収されたので、段階5cで必要か見直す。
   - 代償つき強化: 回転制限、落下速度アップ、開始時のライン、Hold 禁止などと引き換えに強化する。
 
 ### ゴールドとショップ
@@ -584,7 +598,7 @@ Ubuntu では、ウィンドウを開くために `libxkbcommon-x11-0` が必要
 ### UI
 
 - 全画面推奨。左に自分の盤面、右に敵の画面(上から攻撃バー、敵の見た目、HP バー)。
-- 画面の状態(Bevy の States): タイトル → 戦闘 → カード選択 → 次の階 / ラン終了 → ショップ → タイトル。
+- 画面の状態(Bevy の States): タイトル → 戦闘 → レリック獲得(`RelicReward`。段階5cでカード選択と統合する予定) → 次の階 / ラン終了 → ショップ → タイトル。
 
 ### ルールの差し替え
 
@@ -616,6 +630,7 @@ tetrogue/             新しいゲーム本体。依存: tetris_core、bevy
 - 関心事のフォルダは、`tetrogue/src/game/` の直下に置く: `mino/`、`board/`、`next/`、`score/`、`hold/`、`run/`、`title/`、`battle/`、`enemy/`、`debuff/`、`card/`、`relic/`、`shop/`。各フォルダは `mod.rs`(宣言だけ)、`plugin.rs`(Plugin)、`component.rs`、`system.rs`、`view.rs`(描画)のうち、必要なものを持つ。`ui/` は作らず、描画は各関心事の `view.rs` に置く。
   - `next/` と `hold/` は、処理(補充、Hold の操作)と、そのルールの値(`SpawnRule`・`NextVisible`、`HoldEnabled`)の置き場。Next と Hold は、3章のとおり `Mino` の状態で表す。
   - `shared/`: 本当に共通のものだけ(設定、`Locked` などの Message と、observer が受ける Event(`BattleWon`・`RunEnded`)、SystemSet、画面の配置 `layout.rs`)。
+  - `relic/`(段階5b-2): レリックの適用(`relic_apply_system`)と獲得画面。`run/`(`Relics`)・`mino/`・`next/`・`hold/`・`board/`・`shared/` に依存する。
   - `save/`(段階5a): 保存データ(`save.toml`)。`shared` だけに依存し、`run/`・`title/` が `save/` を読む。`battle/`・`enemy/` は `save/` を見ない(通知の Event だけで繋ぐ)。
 - テストは `tetrogue/tests/` に置く。classic のテスト用ヘルパーは再利用しない。
 - `classic` には、禁止している `pub(in …)` が残っている(`cui_new`)。いまは保留で、`tetrogue` には写さない。
@@ -692,10 +707,13 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 ### ルールの表し方とデータの置き場(段階4.5で決めた方針)
 
 - **ルールの表し方:** ルールの追加は、プレイヤーの Entity の Component の追加・変更・削除で表す。system は最初からすべて登録しておき、Component があるか、値がいくつかで動きを変える。system の停止・再開や、動的な追加はしない。
-- **プレイヤーの寿命:** プレイヤーの Entity(`Player`)は、ランの間ずっと残す(戦闘ごとには作り直さない)。ランの最初の戦闘の `OnEnter(Battle)`(`EnterSet::Run`。`EnterSet::Run` のセットに `run_if(not(any_with_component::<Player>))` を付けてあるので、セットの system はすべてランの最初の戦闘にだけ動く)で作り、`DespawnOnExit(InRun)` で消す(`InRun` は `AppState` から計算する ComputedState。いまは `Battle` のときだけ。段階5でカード選択などを足す)。レリックやカードは、取ったときに1回 insert や値の変更をするだけなので、上書きの順番の問題が起きない。
-  - ランの間ずっと残す値(ルールの値)の既定値は、`Player` が追加されたとき(`On<Add<Player>>` の observer)に、各関心事が自分の Component を付ける(`board`: `BoardSize`、`mino`: `GravityInterval`・`LockDown`、`next`: `NextVisible`、`battle`: `OffsetRate`)。`On<Add<Board>>` のように、戦闘ごとに入れ直す Component を見る observer は作らない(`Add` は初回にしか発火せず、2回目の戦闘から動かないため)。
+- **プレイヤーの寿命:** プレイヤーの Entity(`Player`)は、ランの間ずっと残す(戦闘ごとには作り直さない)。ランの最初の戦闘の `OnEnter(Battle)`(`EnterSet::Run`。`EnterSet::Run` のセットに `run_if(not(any_with_component::<Player>))` を付けてあるので、セットの system はすべてランの最初の戦闘にだけ動く)で作り、`DespawnOnExit(InRun)` で消す(`InRun` は `AppState` から計算する ComputedState。`Battle` と `RelicReward` のとき。段階5cでカード選択を統合する)。
+  - ランの間ずっと残す値(ルールの値)の既定値(基準値)は、`Player` が追加されたとき(`On<Add<Player>>` の observer)に、各関心事が自分の Component を付ける(`board`: `BoardSize`・`MinoColors`・`ScoreTable`、`mino`: `GravityInterval`・`LockDown`・`RotationRule`・`GhostVisible`、`next`: `NextVisible`・`SpawnRule`、`hold`: `HoldEnabled`、`battle`: `OffsetRate`)。`On<Add<Board>>` のように、戦闘ごとに入れ直す Component を見る observer は作らない(`Add` は初回にしか発火せず、2回目の戦闘から動かないため)。
+  - **ルールの値は、戦闘の開始時に作り直す(段階5b-2)。** `OnEnter(Battle)` は `Run → Build → Player → Rule → View` の順(`EnterSet` を `.chain()`)。`EnterSet::Run`: プレイヤーの作成(ランの最初だけ)と、`Relics`(ラン中のレリックの持ち物)の作り直し(永続のレリックから)。`EnterSet::Build`: ルールの値を、基準値(上の既定値)の上に、毎戦闘まるごと書き直して最終の値にする。いまはレリック(`relic_apply_system`)だけで、段階5cでカード、段階5eでデバフを、レリックのあとに足す。`Changed` は使わない。`Rule` 以降の system は、`Build` の最終の値だけを読む。
+    - **不変条件:** カード・デバフが修正する Component は、毎戦闘、修正の前に基準値から作り直されていること。作り直さない Component を修正すると、前の戦闘の修正が残る。レリックが持ち主の7つ(`RotationRule`・`SpawnRule`・`HoldEnabled`・`GhostVisible`・`MinoColors`・`LockDown`・`NextVisible`)は、`relic_apply_system` が毎戦闘作り直す。`ScoreTable`・`BoardSize`・`GravityInterval`・`OffsetRate` は、いまは observer が初回だけ基準値を付けるので、5c で修正対象にするときは、作り直す system を `Build` に足す。
+    - **持ち主は1つ:** 上の7つの値を書くのは、`Build` の中の1つの系統(レリック → カード → デバフの順の修正)だけ。ほかの system は書かない。
   - 戦闘ごとに作り直すものは、`OnEnter(Battle)` で、プレイヤーの Entity へ insert して置き換える。`EnterSet::Player`: `Board`(`BoardSize` から作る)・`ScoreBoard`・`AttackQueue`・`CountedScore`、前の戦闘の `Defeated` を外す(remove。勝ちと敗北が同じ更新で重なると、勝ちを優先して `Defeated` が付いたまま次の階へ進むため、外さないとすぐ負けになる)。`EnterSet::Rule`: ルールの値から作る戦闘ごとの状態(`Gravity` のタイマー(`GravityInterval` から)・`Shift`・`SoftDrop`)。別の Entity(ミノ、敵、描画)は、`DespawnOnExit(Battle)` で消えて、`EnterSet::Player`・`EnterSet::View` で作り直される。`Messages<Attacked>` と `Messages<Locked>` は、戦闘の開始時に空にする。
-- **デバフ(段階5eで実装):** デバフの Component を、戦闘の開始時にプレイヤーに付け、戦闘の終了時に外す。ルールの値は書き換えず、Component を重ねるだけにする。デバフの Component は、影響を受ける関心事(`mino/`、`next/`、`board/`(盤面を隠すなど))に置き、付け外しは、上の層の `debuff/` で行う。
+- **デバフ(段階5eで実装):** 戦闘の開始時(`EnterSet::Build`。レリックとカードのあと)に、`debuff/` がルールの値を修正する(基準値から作り直したあとに修正するので、前の戦闘に残らない)。デバフの Component を新しく付けるときは、影響を受ける関心事(`mino/`、`next/`、`board/`(盤面を隠すなど))に置き、戦闘の終了時に外す。
 - **`OnEnter(初期 State)` は `Startup` より先に動く。画面が読む Resource は、build で入れるか `FromWorld` にする。`Startup` には頼らない。** `Textures` は `FromWorld`(`AssetServer` が必要)、フォントは `Plugin::build` で `Assets<Font>` を差し替える。そのため、`MinimalPlugins` のテストは、`AssetPlugin` と `init_asset::<Image>()`・`init_asset::<Font>()` を足す(`fixtures::title_app`。画像やフォントの読み込みは起きない)。カメラは `Startup` に残す(どの `OnEnter` の system も読まず、UI の描画は最初のフレームまでにカメラを見つけるため)。
 - **型に置く関数:** 3章の規則(コンストラクタ、アクセサ、`Mino::cells` のような値から値を求める関数、Component の純粋な状態遷移)に加えて、設定と大きさの検証(`Board::check_size`、`EnemyStats::check`)も型に置いてよい(検証を1か所にまとめるため)。また、IO を持つ保存先のアダプタ(`SaveStore`)は、読み書きのメソッド(`load`・`write`)を型に持つ。
 - **3種類のデータの使い分け:**
@@ -709,7 +727,7 @@ assets/gui/   block.png(classic からコピーしたファイル。コードの
 
 ```text
 game/
-  shared/   schedule.rs に `AppState`(Title・Battle・RunEnd)、`Set`(Battle・Judge を追加)、`EnterSet`(段階4はPlayer・View。段階4.5で Run・Rule を足し、Run→Player→Rule→View の順になった。`StartupSet` の後継)。message.rs に `Attacked`
+  shared/   schedule.rs に `AppState`(Title・Battle・RunEnd)、`Set`(Battle・Judge を追加)、`EnterSet`(段階4はPlayer・View。段階4.5で Run・Rule を足し、段階5b-2で Build を足して、Run→Build→Player→Rule→View の順になった。`StartupSet` の後継)。message.rs に `Attacked`
   run/      component.rs(Run: 階・倒した数・合計スコア・敗因)、system.rs(ラン終了画面の決定キー)、view.rs(戦闘の上部の帯、ラン終了画面)、plugin.rs
   title/    component.rs(Menu・Choice・MenuItem)、system.rs(menu_system・quit_system)、view.rs(タイトル画面)、plugin.rs
   enemy/    component.rs(Enemy・Health・AttackBar・EnemyStats(能力値の式)・描画の印)、system.rs(敵の作成・攻撃バーの進行)、view.rs(右半分の領域)、plugin.rs
@@ -735,7 +753,7 @@ game/
   - `rise_system` は、そのフレームに「ライン消去のない `Locked`」があったときだけ、時間が来た(残り時間 0)攻撃を取り出し、そのライン数だけ `BoardModel::add_line` で盤面へせり上がらせる(1 回の固定でのライン数に上限はない)。ライン消去のある固定では、せり上がらない(時間が来た攻撃は、次の消去のない固定まで残る)。穴の位置は、`add_line` が行ごとにランダムに決める。
   - せり上がりの前後で `BoardModel::check_top_out` が真(ブロックが最上段に届く、または押し出される)なら、`Defeated`(`DefeatCause::TopOut`)を付ける。せり上がりのあとに出たミノが置けなければ、いつもどおりブロックアウト(`DefeatCause::BlockOut`)。
   - 固定でミノの Entity は消えているので、せり上がりは、次のミノが出る `Set::Next` の前の `Set::Battle` で行う。
-- **敗北:** `Defeated` は原因(`DefeatCause`: `BlockOut`・`LockOut`・`TopOut`)を持つ。`judge_system` は `Without<BattleJudged>` のプレイヤーを判定し、勝敗確定時に `BattleJudged` を付けて同じ戦闘での二重発火を防ぐ(`battle::reset_system` で外す)。敗北時は `Run::lost` で敗因とスコアを記録して `RunEnd` へ進む。勝ったときは `Run::won` で、階・倒した数・スコアの合計を進めて `Battle` へ進む。
+- **敗北:** `Defeated` は原因(`DefeatCause`: `BlockOut`・`LockOut`・`TopOut`)を持つ。`judge_system` は `Without<BattleJudged>` のプレイヤーを判定し、勝敗確定時に `BattleJudged` を付けて同じ戦闘での二重発火を防ぐ(`battle::reset_system` で外す)。敗北時は `Run::lost` で敗因とスコアを記録して `RunEnd` へ進む。勝ったときは `Run::won` で、階・倒した数・スコアの合計を進める。次は、取れるレリックがあれば `RelicReward`、なければ `Battle`(段階5b-2。`Relics::candidates` が空かで決める)。
 - **能力値の式(`enemy/component.rs` の `EnemyStats::of(&EnemyConfig, floor, boss)`。係数は `enemy.toml` の12個。せり上がりまでの時間も敵の能力値なので `enemy.toml`):** `step = floor - 1`。
   - HP = `(1000 + 300 * step + 20 * step^2)`。ボスは 300%。
   - 攻撃の間隔 = `max(3000ms, (12000ms - 300ms * step))`。ボスは、(12000ms - 300ms * step) を 70% にしてから、下限(3000ms)を適用する。
@@ -747,10 +765,10 @@ game/
 - **`Textures`:** `enemy/` は画像を使わない(プレースホルダーは色つきの四角)ので、`board/component.rs` のまま。enemy が画像を使うときに `shared/` へ移す。
 - **テスト:** `tetrogue/tests/game/` に、`src/game/` と同じ構成(`run/`・`title/`・`enemy/`・`battle/` を追加)。`fixtures::title_app()`(`StatesPlugin` 付き、タイトルから)、`app()`(1階の戦闘中)、`battle_app(floor)`、`go`(State を進める)、`tap`(キーを押して離す)、`frame_held`(敗北のあとの盤面を、ラン終了へ進まないまま確かめる)。ランダムな結果(ミノの種類、せり上がりの穴の位置)に左右される検証は、ミノを固定するか、性質(1行に穴が1つ、など)で確かめる。
 - **段階5への申し送り:**
-  - 勝ったあとのカード選択は、`judge_system`(勝ち)が `Battle` へ進む前に、`CardSelect` などの State を挟む。`Run` に、カード・レリック・ゴールドを足す。
-  - ルールの値(`LockDown`・`NextVisible`・`BoardSize`・`OffsetRate` など)は、プレイヤーの Entity の Component。カードとレリックの効果は、取ったときに1回、プレイヤーへ insert か値の変更をするだけ(observer の中で上書きしない)。ゴールドの累計は `Profile`(`save.toml`。`save/`)、このランで得た量は `Run.gold_earned`。カードとレリックは `Run` に足す(段階5c以降)。
-  - 永続のレリックは、observer ではなく、`EnterSet::Run` の中で、プレイヤーを作る system(`player_spawn_system`)の後ろに `.after(player_spawn_system)` で順序を付けて適用する。`EnterSet::Run` のセット全体が「プレイヤーがいないときだけ」の条件を持つので、レリックの system に個別の条件は要らない(ランの最初の戦闘にだけ動く。テストあり)。順序を付けるのは、プレイヤーの Entity が、ルールの値の既定値を付けたあとに上書きするため)。
-  - ボスのデバフは、`Enemy::is_boss()` を見て、戦闘の開始時に `debuff/` がプレイヤーにデバフの Component を付け、終了時に外す(`Set::Battle` に system は足さない)。
+  - 勝ったあとのカード選択は、段階5b-2のレリック獲得画面(`RelicReward`)と統合する(`CardSelect` などの State を挟む)。カードは `run/` に置く(レリックの `Relics` と同じ形)。
+  - ルールの値(`LockDown`・`NextVisible`・`BoardSize`・`OffsetRate` など)は、プレイヤーの Entity の Component。カードとレリックの効果は、取ったときに持ち物へ記録するだけで、ルールの値は、戦闘の開始時に `EnterSet::Build` で、基準値と持ち物から作り直す(`relic_apply_system` の後ろに、カードとデバフの system を足す。observer の中では上書きしない)。ゴールドの累計は `Profile`(`save.toml`。`save/`)、このランで得た量は `Run.gold_earned`。ラン中のレリックは `Relics`(`run/component.rs` の Resource)。
+  - 永続のレリックは、`EnterSet::Run` の `relics_setup_system` が `Profile` から `Relics` を作り直し(ランの最初の戦闘にだけ動く)、`Build` の `relic_apply_system` が効かせる。ランの最初の戦闘から効く(テストあり)。
+  - ボスのデバフは、`Enemy::is_boss()` を見て、戦闘の開始時(`EnterSet::Build`)に `debuff/` がルールの値を修正する(`Set::Battle` に system は足さない)。
   - 能力値の式(`enemy.toml`)と `OffsetRate`(`battle.toml`)は、実機で遊んで調整する。
 
 ### 段階5aの実装(ゴールドと保存データ)
@@ -803,7 +821,7 @@ config/           control.toml に hold = ["ShiftLeft", "KeyC"]
   | `MinoColors(bool)` | `board/` | 種類ごとの色で描くか(偽なら全ミノが同じ灰色) | 偽 |
   | `ScoreTable` | `board/` | 点数表 | 既定定数 |
 
-  段階5b-2では、`relic` が戦闘の開始時に、持っているレリックから、これらの値をまとめて書く。カードやデバフの制限は、値を書き換えずに、別の Component を重ねる予定。ルールの値が戦闘中に変わることはない(描画の Entity と待ち行列は、戦闘の開始時の値で作る。`SpawnRule` を変えたときは、次の戦闘から効く)。
+  段階5b-2で、`relic` が戦闘の開始時(`EnterSet::Build`)に、持っているレリックから、レリックが持ち主の7つの値をまとめて書くようにした(下の「段階5b-2の実装」)。カードやデバフの修正は、同じ `Build` の中で、レリックのあとに足す。ルールの値が戦闘中に変わることはない(描画の Entity と待ち行列は、戦闘の開始時の値で作る。`SpawnRule` を変えたときは、次の戦闘から効く)。
 - **`Display::of(kind, &MinoColors)`:** 色の選び方はここ1か所。盤面のセルは `Display::of_cell(cell, &MinoColors)`(せり上がりと空きは設定によらない)。ミノの Entity の `Display` は、出現時に `MinoColors` から決まるので、Next・Hold の描画も同じ色になる。ゴーストも `of` の色を薄くする。色なしの灰色(0.75)は、せり上がり(0.5)より明るい。
 - **SRS(`SrsRotation`):** ガイドラインの壁蹴りの表(J・L・S・T・Z 共通と I)を、向きの組(`from`, `to`)ごとに1つの表にした。表は y が上向きなので、ミノの座標(行は下向きに増える)に直すとき、行は `y` を引く。O はその場だけ。180度回転は壁蹴りなし(`NormalRotation` と同じ)。`rotate_system` が `RotationRule` を match して選ぶ。
 - **7種1巡(`SevenBagSpawn`):** `supply` が7種の袋(ランダムな鍵の `BTreeMap` で並べ替える。`mut` なし)、`fill_next` は `spawn::fill_with`(`spawn/mod.rs`) で袋ごとに足し、`next` は `RandomSpawn::next` に任せる。待ち行列は袋の連なりなので、先頭から7個ごとに全種がそろう。`refill_system`・`spawn_system` が `SpawnRule` を match して選ぶ。
@@ -816,4 +834,35 @@ config/           control.toml に hold = ["ShiftLeft", "KeyC"]
 - **HOLD の枠(`hold/view.rs`):** 盤面の左、被弾予定のゲージの左に、盤面の上端にそろえて置く(`layout::left_panel`。ゲージの幅は `GAUGE_SPACE`)。`HoldEnabled` が偽なら、`OnEnter(Battle)` の `EnterSet::View` で作らない。枠の見出しの定数(`HEADER` など)と `MINI_CELL` は、`next/` と共有するので `shared/layout.rs` に移した。ホールド中のミノの描画は `hold_mino_system`。`look.update(*mino, 0)` を呼ぶ: `mino_system`・`next_system` と同じ `Look` で変化を見るため。呼ばないと、出現位置から動かさずにホールドして戻したとき、`mino_system` が「前と同じ」と見なして、枠の位置のまま戻らない(テストあり)。
 - **ゴースト:** `GhostVisible` が偽なら `ghost_system` が隠す(Entity は作る)。
 - **依存の向き:** `shared` ← `board` ← `mino` ← `next`、`mino` ← `hold`(`hold` は `next` を見ない。`next` も `hold` を見ない)。`hold` は `board`(`Player`・`Defeated`)、`mino`(`LockDown`・`Shift`・`Look`・描画の関数)、`core`、`shared` を使う。
-- **テスト:** `tests/game/hold/`(`component`・`system`・`view`)と、各関心事のテスト。`fixtures::battle_app_with_rules(|player| ...)` は、戦闘を作ってから、プレイヤーにルールの Component を入れ、戦闘を作り直す(`go(Battle)`)。描画の Entity と待ち行列は、戦闘の開始時と最初の更新で作られるため。操作だけを確かめるテストは、`insert` や値の書き換えだけでよい。
+- **テスト:** `tests/game/hold/`(`component`・`system`・`view`)と、各関心事のテスト。段階5b-1では `fixtures::battle_app_with_rules(|player| ...)` が、戦闘を作ってから、プレイヤーにルールの Component を入れ、戦闘を作り直した(段階5b-2で、レリックが毎戦闘ルールの値を上書きするようになったので、`battle_app_with_relics`・`battle_app_with` に置き換えた)。描画の Entity と待ち行列は、戦闘の開始時と最初の更新で作られるため。操作だけを確かめるテストは、`insert` や値の書き換えだけでよい。
+
+### 段階5b-2の実装(レリック: 獲得画面・永続の適用)
+
+戦闘に勝つたびに、レリックを1つ提示され(取る / 取らない)、ルールを開放できる。永続のレリック(`Profile.relics`。書くのは段階5d)は、ランの最初の戦闘から効く。
+
+```text
+game/
+  shared/   config.rs に RelicKind・RelicConfig。schedule.rs に AppState::RelicReward・EnterSet::Build。layout.rs にメニューの色(SELECTED_COLOR・NORMAL_COLOR)
+  run/      component.rs に Relics(Resource)、system.rs に relics_setup_system、view.rs に帯の下のレリックの略号(relic_label)
+  relic/    component.rs(Offer・Decision・RewardMenu・RewardItem)、system.rs(relic_apply_system・offer_system・reward_system)、view.rs(獲得画面)、plugin.rs、mod.rs
+  battle/   system.rs の judge_system が、勝ったあとの遷移先を RelicReward / Battle から選ぶ
+  save/     component.rs の Profile に relics(BTreeMap<RelicKind, u32>)
+config/     relic.toml、control.toml(menu_up・menu_down から W・S を外した)
+```
+
+- **`RelicKind`(`shared/config.rs`、`RelicConfig` の隣):** 7種(`Srs`・`LockDown`・`Hold`・`Next`・`SevenBag`・`Ghost`・`Color`)。`ALL` が画面に出す順。保存名は `#[serde(rename_all = "snake_case")]` で固定した(`lock_down`・`seven_bag` など)。表示用の文字(名前・説明、帯の略号)は shared に置かず、画面側の関数(`relic/view.rs` の `relic_name`・`relic_description`・`relic_change`、`run/view.rs` の `relic_label`)。`RelicKind::LockDown` は、`mino` の `LockDown`(Component)と紛らわしいので、常に `RelicKind::` を付けて書く(`use RelicKind::*` はしない)。
+- **`RelicConfig`(`relic.toml`):** `lock_down_max`(6)・`next_max`(6)・`lock_time_ms`(500)・`lock_resets_per_stack`(3)。`parse` が、上限は1以上、`next_max` は `NEXT_LEN` 以下、猶予は 0 より大きく 60000 以下、`lock_resets_per_stack * (lock_down_max - 1) + 1` が `u32` に収まること、を確かめる(外れたら panic)。**上限は `RelicConfig::limit(kind)` だけが返し**(ロックダウンと Next は設定の値、ほかは1)、**ロックダウンの式は `RelicConfig::lock_down(n) -> LockDown` だけが持つ**(0個なら古典ルールの 0・0、1個以上なら機会 `resets_per_stack * (n - 1) + 1`・猶予 `lock_time_ms`)。`relic_apply_system` と獲得画面の表示が、どちらもこれを使う。数(15、16 など)はコードに書かない。`RelicConfig` が `LockDown`(`mino/`)を返すので、`shared/config.rs` は `mino/component.rs` を使う(`shared` の「下の層」の規則の例外。値から値を求める式を1か所にまとめるため)。
+- **`Relics`(`run/component.rs` の Resource):** ラン中の持ち物(種類ごとの数。永続を含む)。フィールドは private で、`count(kind)`・`add(kind) -> Self`・`candidates(&RelicConfig) -> Vec<RelicKind>`(持っている数が上限未満のもの。`ALL` の順)・`permanent(&Profile, &RelicConfig)`(永続のレリックから作る。上限で切る)。`Run` のフィールドではなく、別の Resource(プレイヤーの Entity にも持たせない。ラン単位の記録)。`Plugin::build` で `init_resource`(空)し、`EnterSet::Run` の `relics_setup_system` が、ランの最初の戦闘で毎回 `Profile` から作り直して上書きする(前のランで取ったものは消える)。**勝ったあとの遷移(獲得画面を出すか)と獲得画面の提示は、どちらも `candidates` を使う**。
+- **`relic_apply_system`(`EnterSet::Build`):** `Relics` から、レリックが持ち主の7つの値(`RotationRule`・`SpawnRule`・`HoldEnabled`・`GhostVisible`・`MinoColors`・`LockDown`・`NextVisible`)を、毎戦闘まるごと作り直して insert する。持っていなければ、古典ルールの値(observer の既定値と同じ。テストで固定した)。`ScoreTable`・盤面の閾値・`BoardSize` などには触れない。ルールの値の持ち主はレリックだけで、カード・デバフ(5c・5e)が同じ値を制限・変更するときは、`Build` の中でレリックのあとに、修正する(別の Component を重ねる方針は、`Build` に一本化したので採らない)。
+- **獲得画面(`AppState::RelicReward`。`InRun` に含める):**
+  - `judge_system` が、勝ったとき、`Relics::candidates` が空なら `Battle`(2回の更新で次の階の戦闘。判定の更新が1回目、遷移の更新が2回目)、空でなければ `RelicReward` へ予約する(`ALLOW_SAME_STATE_TRANSITIONS = false` は残す)。`BattleWon`・`RunEnded`・`BattleJudged` は変えない。勝ちと敗北が同時のときも、勝ちが優先(`Defeated` は、次の戦闘の `EnterSet::Player` で外れる)。
+  - `OnEnter(RelicReward)` で、`offer_system` が候補から `rand` で1つ選び、`Offer` と `RewardMenu` を持つ Entity を作り(`DespawnOnExit(RelicReward)`)、`reward_setup_system` がその Entity を画面(UI)にする(`.chain()`)。テストが `Offer` を差し替えられるように、提示は Component に持たせる。
+  - 画面(`relic/view.rs`): 見出し「レリック獲得」、名前、説明、変化(例: 「Next 表示 1 → 2」「ロックダウン やり直し 0 → 3 回」。ロックダウンが0個のときは「やり直し なし → 0 回」。重ねられないものは「なし → あり」)、メニュー「取る」「取らない」。メニューの操作と見た目は、title の `Menu` を写した(2択の小さな Component `RewardMenu`。共通化は、3つ目の画面(5c のカード選択)が出てから考える)。
+  - `reward_system`: 上下(`menu_up`・`menu_down`)で選び、決定(`menu_confirm`)で、「取る」なら `Relics::add` して、どちらも `Battle` へ進む。`RelicReward → Battle` は `InRun` が変わらないので、プレイヤーの Entity は残り、`EnterSet::Run` は動かない。
+  - **メニューのキーは、戦闘の操作のキーと重ならない:** `menu_up`・`menu_down` から `KeyW`・`KeyS` を外した(戦闘のハードドロップとソフトドロップの連打で、獲得画面の選択が動かないため)。重ならないことは、`tests/game/shared/config.rs` で確かめる。
+  - 文字は、フォントのサブセットに入っている字だけ(`assets/fonts/README.md`)。
+- **帯の表示(`run/view.rs`):** 持っているレリックを略号で、帯の下の1行に出す(SRS、LD×n、HOLD、NEXT×n、7BAG、GHOST、COLOR。持っていなければ行を作らない)。帯の中ではなく別の行にしたのは、最大の「SRS LD×6 HOLD NEXT×6 7BAG GHOST COLOR」が、FLOOR・GOLD・ボスまでの階数とぶつからないようにするため。`run` は `Relics` を読むが、`relic` は見ない(`Relics` が `run/` にあるため、向きは `relic` → `run`)。
+- **`Profile.relics`(`save/`):** 永続のレリックの種類ごとの数(`BTreeMap<RelicKind, u32>`、`serde(default)`。toml では最後に置く)。段階5b-2では読むだけ(`relic_count`)。書くのは段階5d。**移行の注意:** `RelicKind` を改名するときは `#[serde(alias = "旧名")]` を足す。消すときは variant を残して `ALL` から外す(variant を消すと、古いセーブの読み込みが失敗する)。知らない variant を含む `save.toml` は、`Profile` 全体が読めず、`.broken` に退避されて既定値で始まる。形式を変えるときは `VERSION` を上げて `migrated` で移行する。
+- **Hold の表示:** ホールドが使用済み(`locked`)の間は、HOLD 枠のミノを暗く(`LOCKED_ALPHA`)描く。操作中に戻ったミノの色は、`mino_system` が元に戻す。
+- **依存の向き:** `relic` → `run`・`mino`・`next`・`hold`・`board`・`shared`(`save` は見ない。`Profile` を読むのは `run` の `relics_setup_system`)。`run` は `relic` を見ない。`battle`(`judge_system`)は `run`(`Relics`)と `shared`(`RelicConfig`)を読む。
+- **テスト:** `tests/game/relic/`(`component`・`system`・`view`)。`fixtures::battle_app_with_relics(&[(RelicKind, u32)])` は、`Relics` を入れて戦闘を作り直す(`go(Battle)`)。`battle_app_with(relics, |player| ...)` は、レリックが持ち主でない値(`ScoreTable`・`GravityInterval` など)も入れる。レリックが持ち主の値を `insert` しても、戦闘の開始時に作り直されるので、持ち物(`Relics`)で表す。`fixtures::win`(獲得画面に入るまで)・`win_and_take`・`win_and_skip`(獲得画面で決めて、次の階の戦闘に入るまで)・`set_offer`(提示の差し替え)・`profile_with_relics`(永続のレリックを持つ `Profile`。`toml` から作る)・`all_but`(1種類だけ取れる持ち物)。

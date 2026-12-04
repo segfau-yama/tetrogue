@@ -1,7 +1,8 @@
 use crate::fixtures::{
-    app, battle_app, block, block_spawn, board_of, cells, edited, empty_board, enemy_of, frame,
-    frame_held, go, grounded_t, health_of, kill_enemy, locked, player, put, queue_of, run_of,
-    score_of, set_bar, set_board, set_queue, set_score, state_of,
+    app, battle_app, battle_app_with_relics, block, block_spawn, board_of, cells, edited,
+    empty_board, enemy_of, frame, frame_held, go, grounded_t, health_of, kill_enemy, locked,
+    player, put, queue_of, run_of, score_of, set_bar, set_board, set_queue, set_score, state_of,
+    win_and_skip,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -11,6 +12,7 @@ use tetrogue::game::board::component::{DefeatCause, Defeated};
 use tetrogue::game::core::models::board::{Board, GARBAGE};
 use tetrogue::game::core::models::mino::{Direction, MinoKind};
 use tetrogue::game::enemy::component::{AttackBar, EnemyStats};
+use tetrogue::game::shared::config::RelicKind;
 use tetrogue::game::shared::message::{Attacked, BattleWon};
 use tetrogue::game::shared::schedule::AppState;
 
@@ -364,18 +366,45 @@ fn せり上がりのあとに出たミノが置けなければ_ブロックア�
 // 勝敗
 
 #[test]
-fn 敵の_hp_が_0_になると_次の階の戦闘に進む() {
+fn 敵の_hp_が_0_になると_レリック獲得画面を経て次の階の戦闘に進む() {
     let mut app = app();
     let before = player(&mut app);
     kill_enemy(&mut app, 100);
     frame(&mut app, 16, &[], &[]);
-    // 階とスコアは、すぐに記録される。戦闘のやり直しは、次の更新で行われる。
+    // 階とスコアは、すぐに記録される。獲得画面への遷移は、次の更新で行われる。
     assert_eq!(run_of(&app).floor(), 2);
     assert_eq!(run_of(&app).defeated_enemies(), 1);
     assert_eq!(run_of(&app).total_score(), 100);
+    assert_eq!(state_of(&app), AppState::Battle);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::RelicReward);
+    // 獲得画面の間も、プレイヤーの Entity は同じ。決定すると、次の階の戦闘に入る。
+    assert_eq!(player(&mut app), before);
+    crate::fixtures::tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
-    // プレイヤーの Entity は、ランの間ずっと同じ。
+    assert_eq!(player(&mut app), before);
+}
+
+#[test]
+fn 取れるレリックがなければ_獲得画面を飛ばして_次の階の戦闘に進む() {
+    // 取れるものがすべて上限(判定の更新から数えて、2回目の更新で戦闘に入る)。
+    let mut app = battle_app_with_relics(&[
+        (RelicKind::Srs, 1),
+        (RelicKind::LockDown, 6),
+        (RelicKind::Hold, 1),
+        (RelicKind::Next, 6),
+        (RelicKind::SevenBag, 1),
+        (RelicKind::Ghost, 1),
+        (RelicKind::Color, 1),
+    ]);
+    let before = player(&mut app);
+    kill_enemy(&mut app, 100);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(run_of(&app).floor(), 2);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(enemy_of(&mut app).floor(), 2);
     assert_eq!(player(&mut app), before);
 }
 
@@ -389,9 +418,7 @@ fn 次の階の戦闘では_盤面とスコアと敵が新しくなる() {
         }),
     );
     set_queue(&mut app, AttackQueue::default().push(2, ms(9000)));
-    kill_enemy(&mut app, 1000);
-    frame(&mut app, 16, &[], &[]);
-    frame(&mut app, 16, &[], &[]);
+    win_and_skip(&mut app, 1000);
     let board = board_of(&mut app);
     assert!(board.rows().iter().all(|row| row.iter().all(|c| c.re == 0)));
     assert_eq!(score_of(&mut app).score(), 0);
@@ -418,9 +445,7 @@ fn 次の階の戦闘では_盤面とスコアと敵が新しくなる() {
 #[test]
 fn 次の階のスコアは前の階のダメージに数えない() {
     let mut app = app();
-    kill_enemy(&mut app, 500);
-    frame(&mut app, 16, &[], &[]);
-    frame(&mut app, 16, &[], &[]);
+    win_and_skip(&mut app, 500);
     let max = health_of(&mut app).max();
     frame(&mut app, 16, &[], &[]);
     assert_eq!(health_of(&mut app).current(), max);
@@ -470,16 +495,14 @@ fn 敵を倒したのと敗北が同時なら_敵を倒したほうを優先す�
     assert_eq!(run_of(&app).floor(), 2);
     assert_eq!(run_of(&app).cause(), None);
     frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(state_of(&app), AppState::RelicReward);
 }
 
 #[test]
 fn 勝つたびに階とスコアの合計が積み上がる() {
     let mut app = battle_app(1);
     for expected in 2..=4 {
-        kill_enemy(&mut app, 100);
-        frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
+        win_and_skip(&mut app, 100);
         assert_eq!(run_of(&app).floor(), expected);
     }
     assert_eq!(run_of(&app).defeated_enemies(), 3);

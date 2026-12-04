@@ -1,11 +1,11 @@
 use super::board::component::Player;
 use super::shared::config::{
-    BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
+    BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig, RelicConfig,
 };
 use super::shared::layout::{camera_setup_system, install_font, ui_scale_system};
 use super::shared::message::{Attacked, Locked};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
-use super::{battle, board, enemy, hold, mino, next, run, save, score, title};
+use super::{battle, board, enemy, hold, mino, next, relic, run, save, score, title};
 use bevy::prelude::*;
 
 /// ゲーム全体。設定の読み込み、メッセージ(`Locked`、`Attacked`)の登録、画面の State(`AppState`)と system の実行順の設定を行い、関心事ごとの Plugin を束ねる。
@@ -30,6 +30,7 @@ impl bevy::prelude::Plugin for Plugin {
             .insert_resource(HandlingConfig::load())
             .insert_resource(EnemyConfig::load())
             .insert_resource(BattleConfig::load())
+            .insert_resource(RelicConfig::load())
             .configure_sets(
                 OnEnter(AppState::Battle),
                 EnterSet::Run.run_if(not(any_with_component::<Player>)),
@@ -38,6 +39,7 @@ impl bevy::prelude::Plugin for Plugin {
                 OnEnter(AppState::Battle),
                 (
                     EnterSet::Run,
+                    EnterSet::Build,
                     EnterSet::Player,
                     EnterSet::Rule,
                     EnterSet::View,
@@ -69,6 +71,7 @@ impl bevy::prelude::Plugin for Plugin {
                 score::Plugin,
                 save::Plugin,
                 run::Plugin,
+                relic::Plugin,
                 title::Plugin,
                 enemy::Plugin,
                 battle::Plugin,

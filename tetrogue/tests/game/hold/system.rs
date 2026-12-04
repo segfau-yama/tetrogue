@@ -1,6 +1,7 @@
 use crate::fixtures::{
-    app, battle_app_with_rules, block, board_of, cells, edited, empty_board, frame, frame_held,
-    grounded_t, held, is_defeated, locked, mino, mino_where, moving, put, set_board, tap, wait,
+    app, battle_app_with, battle_app_with_relics, block, board_of, cells, edited, empty_board,
+    frame, frame_held, grounded_t, held, is_defeated, locked, mino, mino_where, moving, put,
+    set_board, tap, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -8,14 +9,12 @@ use std::time::Duration;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::hold::component::HoldEnabled;
-use tetrogue::game::mino::component::{GravityInterval, LockDown};
-use tetrogue::game::shared::config::HandlingConfig;
+use tetrogue::game::mino::component::GravityInterval;
+use tetrogue::game::shared::config::{HandlingConfig, RelicKind};
 
 /// ホールドできるルールの、1階の戦闘中のアプリ。
 pub fn hold_app() -> App {
-    battle_app_with_rules(|player| {
-        player.insert(HoldEnabled::new(true));
-    })
+    battle_app_with_relics(&[(RelicKind::Hold, 1)])
 }
 
 #[test]
@@ -100,19 +99,15 @@ fn 固定するとロックが解除され_入れ替えられる() {
 
 #[test]
 fn ホールドから出たミノにも_ロックダウンの値が効く() {
-    let mut app = battle_app_with_rules(|player| {
-        player.insert((
-            HoldEnabled::new(true),
-            LockDown::new(3, Duration::from_millis(500)),
-        ));
-    });
+    // ロックダウンを2つ重ねた値(機会 4 回、猶予 500ms)。
+    let mut app = battle_app_with_relics(&[(RelicKind::Hold, 1), (RelicKind::LockDown, 2)]);
     tap(&mut app, KeyCode::KeyC);
     tap(&mut app, KeyCode::Space);
     tap(&mut app, KeyCode::KeyC);
     assert_eq!(
         moving(&mut app).state(),
         MinoState::Move {
-            count: 3,
+            count: 4,
             timer: Duration::from_millis(500),
             lock_time: Duration::from_millis(500),
             last_rotation: None,
@@ -233,14 +228,13 @@ fn ホールドの直後の_dcd_は_そのフレームの時間で削られな�
 
 #[test]
 fn 初回のホールドでも入れ替えでも_出たミノは同じ扱いで_そのフレームの重力を受けない() {
-    let lock_down = LockDown::new(3, Duration::from_millis(500));
-    let mut app = battle_app_with_rules(|player| {
-        player.insert((
-            HoldEnabled::new(true),
-            lock_down,
-            GravityInterval::new(0.05),
-        ));
-    });
+    // ロックダウンを2つ重ねた値(機会 4 回、猶予 500ms)。
+    let mut app = battle_app_with(
+        &[(RelicKind::Hold, 1), (RelicKind::LockDown, 2)],
+        |player| {
+            player.insert(GravityInterval::new(0.05));
+        },
+    );
     let board = board_of(&mut app);
     let expected = |mino: Mino| {
         assert_eq!(mino.index(), mino.kind().spawn_index(&board));
@@ -248,7 +242,7 @@ fn 初回のホールドでも入れ替えでも_出たミノは同じ扱いで_
         assert_eq!(
             mino.state(),
             MinoState::Move {
-                count: 3,
+                count: 4,
                 timer: Duration::from_millis(500),
                 lock_time: Duration::from_millis(500),
                 last_rotation: None,

@@ -1,6 +1,6 @@
 use crate::fixtures::{
-    app, battle_app_with_rules, block, block_spawn, edited, empty_board, frame, frame_held,
-    is_defeated, moving, remove_moving, score_of, set_board,
+    app, battle_app_with, block, block_spawn, edited, empty_board, frame, frame_held, is_defeated,
+    moving, remove_moving, score_of, set_board,
 };
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::Mino;
@@ -42,7 +42,7 @@ fn 戦闘の開始時に_プレイヤーの点数表から得点板を作り直�
         80,
         200,
     );
-    let mut app = battle_app_with_rules(|player| {
+    let mut app = battle_app_with(&[], |player| {
         player.insert(table);
     });
     assert_eq!(score_of(&mut app).table(), table);

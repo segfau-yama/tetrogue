@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use num_complex::Complex;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 use tetrogue::game;
 use tetrogue::game::battle::component::AttackQueue;
@@ -15,8 +15,11 @@ use tetrogue::game::core::models::score_board::ScoreBoard;
 use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
 use tetrogue::game::mino::component::LockDown;
 use tetrogue::game::next::component::NextVisible;
-use tetrogue::game::run::component::Run;
+use tetrogue::game::relic::component::Offer;
+use tetrogue::game::run::component::{Relics, Run};
+use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
+use tetrogue::game::shared::config::{RelicConfig, RelicKind};
 use tetrogue::game::shared::message::Locked;
 use tetrogue::game::shared::schedule::AppState;
 
@@ -185,14 +188,94 @@ pub fn battle_app(floor: u32) -> App {
     app
 }
 
-/// ルールの Component を入れた1階の戦闘中のアプリ。`rules` でプレイヤーの Entity に Component を入れてから、戦闘を作り直す(`go(Battle)`)。
-/// 描画の Entity と待ち行列は、戦闘の開始時と最初の更新で作られるので、それらが読むルールの値は、作り直す前に入れる。
-pub fn battle_app_with_rules(rules: impl FnOnce(&mut EntityWorldMut)) -> App {
+/// レリックを持った1階の戦闘中のアプリ。`relics` は(種類、数)の一覧で、`Relics` に入れてから戦闘を作り直す(`go(Battle)`)。
+/// ルールの値は、戦闘の開始時に、`Relics` から `relic_apply_system` が作り直す。描画の Entity と待ち行列は、戦闘の開始時と最初の更新で作られる。
+pub fn battle_app_with_relics(relics: &[(RelicKind, u32)]) -> App {
+    battle_app_with(relics, |_| {})
+}
+
+/// `battle_app_with_relics` と同じで、レリックが持ち主でないルールの Component(`GravityInterval`、`OffsetRate`、`BoardSize`、`ScoreTable` など)を、
+/// `rules` でプレイヤーの Entity に入れてから、戦闘を作り直す。レリックの Component(`LockDown` など)は、作り直しで上書きされるので、`relics` で表す。
+pub fn battle_app_with(
+    relics: &[(RelicKind, u32)],
+    rules: impl FnOnce(&mut EntityWorldMut),
+) -> App {
     let mut app = app();
+    let owned = relics
+        .iter()
+        .fold(Relics::default(), |owned, &(kind, count)| {
+            (0..count).fold(owned, |owned, _| owned.add(kind))
+        });
+    app.insert_resource(owned);
     let player = player(&mut app);
     rules(&mut app.world_mut().entity_mut(player));
     go(&mut app, AppState::Battle);
     app
+}
+
+/// 勝って、獲得画面に入るまで進める(敵を倒し、判定の更新と、遷移の更新)。`score` は、その戦闘のスコア。
+pub fn win(app: &mut App, score: u64) {
+    kill_enemy(app, score);
+    frame(app, 16, &[], &[]);
+    frame(app, 16, &[], &[]);
+}
+
+/// 勝って、獲得画面で「取る」を決め、次の階の戦闘に入るまで進める。
+pub fn win_and_take(app: &mut App, score: u64) {
+    win(app, score);
+    tap(app, KeyCode::Enter);
+    frame(app, 16, &[], &[]);
+}
+
+/// 勝って、獲得画面で「取らない」を決め、次の階の戦闘に入るまで進める。
+pub fn win_and_skip(app: &mut App, score: u64) {
+    win(app, score);
+    let keys = [KeyCode::ArrowDown, KeyCode::Enter];
+    frame(app, 16, &keys, &keys);
+    frame(app, 16, &[], &[]);
+}
+
+/// 永続のレリックを持つ保存データ(5d のショップの API は足さず、toml から作る)。
+pub fn profile_with_relics(relics: &[(RelicKind, u32)]) -> Profile {
+    let owned = relics.iter().copied().collect::<BTreeMap<_, _>>();
+    let text = format!("[relics]\n{}", toml::to_string(&owned).expect("書ける"));
+    toml::from_str(&text).expect("読める")
+}
+
+/// すべてのレリックを上限まで持った持ち物(種類と数の一覧)から、`kind` だけを `count` にしたもの。
+/// 獲得画面の候補が `kind` だけ(`count` が上限未満のとき)になる。
+pub fn all_but(kind: RelicKind, count: u32) -> Vec<(RelicKind, u32)> {
+    let config = RelicConfig::load();
+    RelicKind::ALL
+        .into_iter()
+        .map(|other| {
+            (
+                other,
+                if other == kind {
+                    count
+                } else {
+                    config.limit(other)
+                },
+            )
+        })
+        .collect()
+}
+
+/// 獲得画面で提示されているレリック。
+pub fn offer_of(app: &mut App) -> RelicKind {
+    let world = app.world_mut();
+    world.query::<&Offer>().single(world).unwrap().kind()
+}
+
+/// 獲得画面の提示を、`kind` に差し替える(効果を確かめるテストだけが使う)。
+pub fn set_offer(app: &mut App, kind: RelicKind) {
+    let world = app.world_mut();
+    *world.query::<&mut Offer>().single_mut(world).unwrap() = Offer::new(kind);
+}
+
+/// ラン中の持ち物。
+pub fn relics_of(app: &App) -> Relics {
+    app.world().resource::<Relics>().clone()
 }
 
 /// `ms` ミリ秒進めて1回更新する。前の更新のキーを消してから、`pressed` を押し、`released` を離す。

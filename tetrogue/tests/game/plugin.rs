@@ -85,8 +85,9 @@ fn 重力で落ち続けると接地して固定され_次のミノが出る() {
 
 mod states {
     use crate::fixtures::{
-        battle_app, block_spawn, board_of, count, frame, go, grounded_t, is_defeated, kill_enemy,
-        player, queue_of, run_of, score_of, set_queue, state_of, tap, texts, title_app,
+        battle_app, battle_app_with, battle_app_with_relics, block_spawn, board_of, count, frame,
+        go, grounded_t, is_defeated, kill_enemy, player, queue_of, run_of, score_of, set_queue,
+        state_of, tap, texts, title_app, win_and_skip,
     };
     use bevy::input::keyboard::KeyCode;
     use bevy::prelude::*;
@@ -104,6 +105,8 @@ mod states {
     use tetrogue::game::mino::component::{Gravity, GravityInterval, LockDown};
     use tetrogue::game::next::component::NextPanel;
     use tetrogue::game::next::component::NextVisible;
+    use tetrogue::game::run::component::Relics;
+    use tetrogue::game::shared::config::RelicKind;
     use tetrogue::game::shared::message::{Attacked, LockResult, Locked};
     use tetrogue::game::shared::schedule::AppState;
     use tetrogue::game::title::component::{Menu, MenuItem};
@@ -163,9 +166,7 @@ mod states {
         let first = battle_entities(&mut app);
         let texts_first = texts(&mut app).len();
         for _ in 0..3 {
-            kill_enemy(&mut app, 100);
-            frame(&mut app, 16, &[], &[]);
-            frame(&mut app, 16, &[], &[]);
+            win_and_skip(&mut app, 100);
             assert_eq!(battle_entities(&mut app), first);
             assert_eq!(texts(&mut app).len(), texts_first);
             assert_eq!(camera(&mut app), 1);
@@ -192,10 +193,8 @@ mod states {
         tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
-        // 1階の敵を倒して、2階へ。
-        kill_enemy(&mut app, 100);
-        frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
+        // 1階の敵を倒して、レリックを取らずに2階へ。
+        win_and_skip(&mut app, 100);
         assert_eq!(run_of(&app).floor(), 2);
         // 2階で敗北する。
         block_spawn(&mut app);
@@ -225,10 +224,9 @@ mod states {
 
     // プレイヤーの寿命とルールの値
 
+    /// 勝って、レリックを取らずに、次の階の戦闘に入る。
     fn win(app: &mut App) {
-        kill_enemy(app, 100);
-        frame(app, 16, &[], &[]);
-        frame(app, 16, &[], &[]);
+        win_and_skip(app, 100);
     }
 
     /// `EnterSet::Run` で動いた回数と、そのときプレイヤーがいたか。
@@ -292,14 +290,16 @@ mod states {
     }
 
     #[test]
-    fn プレイヤーの_entity_は_次の階の戦闘に進んでも同じで_ルールの値も残る() {
-        let mut app = battle_app(1);
-        let first = player(&mut app);
-        let lock_down = LockDown::new(15, Duration::from_millis(500));
-        insert_on_player(
-            &mut app,
-            (lock_down, NextVisible::new(3), OffsetRate::new(321)),
+    fn プレイヤーの_entity_は_次の階の戦闘に進んでも同じで_ルールの値は持ち物から作り直されて残る()
+    {
+        // ロックダウン 6 つ(機会 16、猶予 500ms)と Next 3 つ。相殺の基準は、レリックが持ち主ではない値。
+        let mut app = battle_app_with(
+            &[(RelicKind::LockDown, 6), (RelicKind::Next, 3)],
+            |player| {
+                player.insert(OffsetRate::new(321));
+            },
         );
+        let first = player(&mut app);
         win(&mut app);
         win(&mut app);
         assert_eq!(run_of(&app).floor(), 3);
@@ -310,9 +310,29 @@ mod states {
             .query::<(&LockDown, &NextVisible, &OffsetRate)>()
             .single(world)
             .unwrap();
-        assert_eq!(*lock, lock_down);
+        assert_eq!(*lock, LockDown::new(16, Duration::from_millis(500)));
         assert_eq!(visible.count(), 3);
         assert_eq!(rate.points(), 321);
+    }
+
+    #[test]
+    fn 戦闘中に変えたレリックのルールの値は_次の戦闘の開始時に持ち物から作り直される() {
+        let mut app = battle_app_with_relics(&[(RelicKind::Next, 2)]);
+        insert_on_player(
+            &mut app,
+            (
+                NextVisible::new(5),
+                LockDown::new(9, Duration::from_millis(100)),
+            ),
+        );
+        win(&mut app);
+        let world = app.world_mut();
+        let (lock, visible) = world
+            .query::<(&LockDown, &NextVisible)>()
+            .single(world)
+            .unwrap();
+        assert_eq!(*lock, LockDown::default());
+        assert_eq!(visible.count(), 2);
     }
 
     #[test]
@@ -324,9 +344,7 @@ mod states {
             &mut app,
             AttackQueue::default().push(5, Duration::from_secs(9)),
         );
-        kill_enemy(&mut app, 3000);
-        frame(&mut app, 16, &[], &[]);
-        frame(&mut app, 16, &[], &[]);
+        win_and_skip(&mut app, 3000);
         let new_cells = cell_entities(&mut app);
         let new_minos = mino_entities(&mut app);
         assert_eq!(new_cells.len(), cells.len());
@@ -458,8 +476,13 @@ mod states {
         block_spawn(&mut app);
         kill_enemy(&mut app, 100);
         frame(&mut app, 16, &[], &[]);
-        // この更新で、勝ちが優先され、`Defeated` が付いたまま、次の戦闘へ進む。
+        // この更新で、勝ちが優先され、`Defeated` が付いたまま、獲得画面へ進む。
         assert!(is_defeated(&mut app));
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::RelicReward);
+        assert!(is_defeated(&mut app));
+        // 獲得画面で決めると、次の戦闘が始まり、`Defeated` は外れる。
+        tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Battle);
         assert_eq!(run_of(&app).floor(), 2);
@@ -481,17 +504,16 @@ mod states {
     }
 
     #[test]
-    fn 二回目の戦闘でも_表示数が1以上なら_next_の枠が出る() {
+    fn 二回目の戦闘でも_next_のレリックを持っていれば_next_の枠が出る() {
         let mut app = battle_app(1);
         assert_eq!(next_panels_shown(&mut app), vec![false, false]);
-        insert_on_player(&mut app, NextVisible::new(2));
-        frame(&mut app, 16, &[], &[]);
+        let mut app = battle_app_with_relics(&[(RelicKind::Next, 2)]);
         assert_eq!(next_panels_shown(&mut app), vec![true, true]);
         win(&mut app);
         // 作り直した枠も、作るときに表示数を読んで出る。
         assert_eq!(next_panels_shown(&mut app), vec![true, true]);
-        // 表示数を 0 に戻すと、次の戦闘では出ない。
-        insert_on_player(&mut app, NextVisible::new(0));
+        // 持ち物から Next がなくなれば、次の戦闘では出ない。
+        app.insert_resource(Relics::default());
         win(&mut app);
         assert_eq!(next_panels_shown(&mut app), vec![false, false]);
     }

@@ -1,6 +1,6 @@
 use crate::fixtures::{
     TempDir, battle_app, block_spawn, frame, go, health_of, is_defeated, kill_enemy, run_of,
-    state_of, tap, title_app_with,
+    state_of, tap, title_app_with, win_and_skip,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -15,10 +15,9 @@ fn profile(app: &App) -> Profile {
     app.world().resource::<Profile>().clone()
 }
 
+/// 勝って、獲得画面で「取らない」を決め、次の階の戦闘に入る。
 fn win(app: &mut App) {
-    kill_enemy(app, 100);
-    frame(app, 16, &[], &[]);
-    frame(app, 16, &[], &[]);
+    win_and_skip(app, 100);
 }
 
 /// 盤面の出現位置をふさいで、ブロックアウトで負ける。1回目の更新で判定し、2回目の更新で State が `RunEnd` に変わる。

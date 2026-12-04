@@ -1,5 +1,5 @@
 use crate::fixtures::{
-    BOTTOM, app, battle_app_with_rules, frame, grounded_t, mino, moving, next_count, put,
+    BOTTOM, app, battle_app_with_relics, frame, grounded_t, mino, moving, next_count, put,
     set_lock_down, wait,
 };
 use bevy::input::keyboard::KeyCode;
@@ -9,6 +9,7 @@ use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::spawn::NEXT_LEN;
 use tetrogue::game::mino::component::LockDown;
 use tetrogue::game::next::component::{NextVisible, SpawnRule};
+use tetrogue::game::shared::config::RelicKind;
 
 fn counts(app: &mut App) -> Vec<u32> {
     let world = app.world_mut();
@@ -164,9 +165,7 @@ fn 供給のルールの既定値は完全ランダム() {
 #[test]
 fn 供給のルールが7種1巡なら_最初から7個ごとに全種がそろう() {
     for _ in 0..20 {
-        let mut app = battle_app_with_rules(|player| {
-            player.insert(SpawnRule::SevenBag);
-        });
+        let mut app = battle_app_with_relics(&[(RelicKind::SevenBag, 1)]);
         frame(&mut app, 16, &[], &[]);
         let kinds = sequence(&mut app);
         assert!(kinds.len() >= 13);
@@ -181,9 +180,7 @@ fn 供給のルールが7種1巡なら_最初から7個ごとに全種がそろ�
 
 #[test]
 fn 七種一巡のルールは出して補充しても袋が続く() {
-    let mut app = battle_app_with_rules(|player| {
-        player.insert(SpawnRule::SevenBag);
-    });
+    let mut app = battle_app_with_relics(&[(RelicKind::SevenBag, 1)]);
     // 固定して次のミノを出すのを、14回繰り返し、出た順を集める。
     let spawned = (0..14)
         .map(|_| {

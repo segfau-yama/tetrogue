@@ -122,7 +122,7 @@ pub fn next_system(
             Visibility::Hidden
         });
         for (child, offset) in children.iter().zip(offsets) {
-            if let Ok((mut block_transform, mut block_visibility)) = blocks.get_mut(child) {
+            if let Ok((mut block_transform, mut block_visibility, _)) = blocks.get_mut(child) {
                 block_transform.translation = offset.extend(0.0);
                 block_visibility.set_if_neq(Visibility::Inherited);
             }

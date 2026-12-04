@@ -12,6 +12,9 @@ use bevy::window::PrimaryWindow;
 
 /// 設計解像度(16:9)。
 pub const DESIGN: Vec2 = Vec2::new(1920.0, 1080.0);
+/// メニューで選んでいる項目と、ほかの項目の文字の色(タイトル、レリック獲得)。
+pub const SELECTED_COLOR: Color = Color::srgb(1.0, 0.9, 0.3);
+pub const NORMAL_COLOR: Color = Color::srgb(0.6, 0.62, 0.7);
 /// 盤面の1マスの大きさ。
 pub const CELL: f32 = 44.0;
 /// 盤面の中心。画面の左半分(自分の領域)の中央に置く。

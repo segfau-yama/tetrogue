@@ -8,6 +8,7 @@ mod hold;
 mod mino;
 mod next;
 mod plugin;
+mod relic;
 mod run;
 mod save;
 mod score;

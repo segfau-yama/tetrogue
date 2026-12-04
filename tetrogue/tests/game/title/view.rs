@@ -1,9 +1,9 @@
 use crate::fixtures::{count, frame, go, tap, texts, title_app};
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
+use tetrogue::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR};
 use tetrogue::game::shared::schedule::AppState;
 use tetrogue::game::title::component::{Choice, MenuItem};
-use tetrogue::game::title::view::{NORMAL_COLOR, SELECTED_COLOR};
 
 fn item(app: &mut App, choice: Choice) -> (String, Color) {
     let world = app.world_mut();

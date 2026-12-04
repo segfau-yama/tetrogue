@@ -1,7 +1,8 @@
 //! 戦闘の上部の帯(FLOOR と、ボスまでの階数)と、ラン終了画面。どちらも、作ったあとは書き換えない(ランが進むときは作り直す)。
 use crate::game::board::component::DefeatCause;
-use crate::game::run::component::Run;
+use crate::game::run::component::{Relics, Run};
 use crate::game::save::component::Profile;
+use crate::game::shared::config::RelicKind;
 use crate::game::shared::layout::{DESIGN, text_font, ui_node};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -11,6 +12,10 @@ pub const BANNER_HEIGHT: f32 = 60.0;
 pub const BANNER_COLOR: Color = Color::srgb(0.12, 0.14, 0.22);
 pub const BANNER_FONT: f32 = 34.0;
 pub const BANNER_PADDING: f32 = 40.0;
+/// 帯の下の、持っているレリックの行の高さ、文字の大きさ、色。盤面の上端(帯の下端から 40)の手前に収まる。
+pub const RELICS_HEIGHT: f32 = 36.0;
+pub const RELICS_FONT: f32 = 26.0;
+pub const RELICS_COLOR: Color = Color::srgb(0.75, 0.82, 1.0);
 /// ボスの階の帯の文字の色。
 pub const BOSS_COLOR: Color = Color::srgb(1.0, 0.45, 0.4);
 /// ラン終了画面の文字の大きさ、行の間隔。
@@ -27,8 +32,37 @@ pub fn cause_label(cause: DefeatCause) -> &'static str {
     }
 }
 
+/// レリックの略号。`count` は持っている数で、重ねられるもの(ロックダウン、Next)だけ `×n` を付ける。
+pub fn relic_label(kind: RelicKind, count: u32) -> String {
+    match kind {
+        RelicKind::Srs => "SRS".to_string(),
+        RelicKind::LockDown => format!("LD×{count}"),
+        RelicKind::Hold => "HOLD".to_string(),
+        RelicKind::Next => format!("NEXT×{count}"),
+        RelicKind::SevenBag => "7BAG".to_string(),
+        RelicKind::Ghost => "GHOST".to_string(),
+        RelicKind::Color => "COLOR".to_string(),
+    }
+}
+
+/// 持っているレリックの略号を、`RelicKind::ALL` の順に空白でつないだ文字。持っていなければ空。
+fn relics_text(relics: &Relics) -> String {
+    RelicKind::ALL
+        .into_iter()
+        .filter(|&kind| relics.count(kind) > 0)
+        .map(|kind| relic_label(kind, relics.count(kind)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// 画面上部の帯(UI)。左に FLOOR、中央に GOLD(累計)、右に「ボスまで n 階」(ボスの階は BOSS FLOOR)。
-pub fn banner_setup_system(mut commands: Commands, run: Res<Run>, profile: Res<Profile>) {
+/// 帯の下に、持っているレリックの略号の行(`relic_label`)を出す(持っていなければ作らない)。
+pub fn banner_setup_system(
+    mut commands: Commands,
+    run: Res<Run>,
+    profile: Res<Profile>,
+    relics: Res<Relics>,
+) {
     let font = text_font(BANNER_FONT);
     let center = Vec2::new(0.0, (DESIGN.y - BANNER_HEIGHT) / 2.0);
     let (boss_text, boss_color) = if run.is_boss() {
@@ -65,6 +99,25 @@ pub fn banner_setup_system(mut commands: Commands, run: Res<Run>, profile: Res<P
                 TextShadow::default(),
             ));
         });
+    let shown = relics_text(&relics);
+    if shown.is_empty() {
+        return;
+    }
+    let row = Vec2::new(0.0, (DESIGN.y - BANNER_HEIGHT - RELICS_HEIGHT) / 2.0);
+    commands.spawn((
+        Node {
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..ui_node(row, Vec2::new(DESIGN.x, RELICS_HEIGHT))
+        },
+        DespawnOnExit(AppState::Battle),
+        children![(
+            Text::new(shown),
+            text_font(RELICS_FONT),
+            TextColor(RELICS_COLOR),
+            TextShadow::default(),
+        )],
+    ));
 }
 
 /// ラン終了画面(UI)。敗因、到達した階、倒した敵の数、合計スコア、このランで得たゴールド、タイトルへ戻る案内。

@@ -1,5 +1,6 @@
 //! HOLD の枠と、ホールド中のミノの描画。`HoldEnabled` が偽(古典ルール)なら、枠は作らない。
 //! 枠は盤面の左(被弾予定のゲージの左)に、盤面の上端にそろえて置く。
+use crate::game::board::component::Display;
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::hold::component::{HoldEnabled, HoldPanel};
@@ -14,6 +15,8 @@ use bevy::prelude::*;
 
 /// ホールドのミノを置く場所の高さ。
 pub const SLOT: f32 = 88.0;
+/// ホールドが使用済み(`locked`。固定するまで使えない)のミノの不透明度。元の色のまま、暗くする。
+pub const LOCKED_ALPHA: f32 = 0.35;
 
 /// HOLD 枠の(中心、大きさ)。
 fn panel(board: &Board) -> (Vec2, Vec2) {
@@ -67,20 +70,21 @@ pub fn hold_setup_system(mut commands: Commands, player: Single<(&Board, &HoldEn
 /// `hold_mino_system` が更新する、ミノの Entity の Component。
 type HoldLook = (
     &'static Mino,
+    &'static Display,
     &'static mut Look,
     &'static mut Transform,
     &'static mut Visibility,
     &'static Children,
 );
 
-/// hold 状態のミノを、枠の中に小さく置く。
+/// hold 状態のミノを、枠の中に小さく置く。ホールドが使用済み(`locked`)の間は、暗く(`LOCKED_ALPHA`)描く。
 /// `Look` を更新するのは、`mino_system`・`next_system` と同じ見分け方で変化を見るため。
 /// 出現位置から動かさずにホールドして、すぐ戻したとき、`mino_system` が「前と同じ」と見なして位置を置き直さないのを防ぐ。
 pub fn hold_mino_system(board: Single<&Board>, mut minos: Query<HoldLook>, mut blocks: Blocks) {
-    for (mino, mut look, mut transform, mut visibility, children) in &mut minos {
-        if !matches!(mino.state(), MinoState::Hold { .. }) {
+    for (mino, display, mut look, mut transform, mut visibility, children) in &mut minos {
+        let MinoState::Hold { locked } = mino.state() else {
             continue;
-        }
+        };
         if !look.update(*mino, 0) {
             continue;
         }
@@ -92,10 +96,18 @@ pub fn hold_mino_system(board: Single<&Board>, mut minos: Query<HoldLook>, mut b
         transform.translation = (slot(*board) - center * scale).extend(Z_BLOCK);
         transform.scale = Vec3::new(scale, scale, 1.0);
         visibility.set_if_neq(Visibility::Inherited);
+        let color = if locked {
+            display.color().with_alpha(LOCKED_ALPHA)
+        } else {
+            display.color()
+        };
         for (child, offset) in children.iter().zip(offsets) {
-            if let Ok((mut block_transform, mut block_visibility)) = blocks.get_mut(child) {
+            if let Ok((mut block_transform, mut block_visibility, mut sprite)) =
+                blocks.get_mut(child)
+            {
                 block_transform.translation = offset.extend(0.0);
                 block_visibility.set_if_neq(Visibility::Inherited);
+                sprite.color = color;
             }
         }
     }

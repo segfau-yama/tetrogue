@@ -72,6 +72,7 @@ pub fn ghost_setup_system(mut commands: Commands, textures: Res<Textures>) {
 /// `mino_system` が更新する、ミノの Entity の Component。
 type MinoLook = (
     &'static Mino,
+    &'static Display,
     &'static mut Look,
     &'static mut Transform,
     &'static mut Visibility,
@@ -79,14 +80,22 @@ type MinoLook = (
 );
 
 /// ミノの子のスプライト(4マスのブロック)。
-pub type Blocks<'w, 's> =
-    Query<'w, 's, (&'static mut Transform, &'static mut Visibility), (With<Sprite>, Without<Mino>)>;
+pub type Blocks<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Transform,
+        &'static mut Visibility,
+        &'static mut Sprite,
+    ),
+    Without<Mino>,
+>;
 
-/// 操作中のミノの見た目が変わったとき、盤面の位置と、子のスプライトの位置を更新する。
+/// 操作中のミノの見た目が変わったとき、盤面の位置と、子のスプライトの位置と色を更新する。
 /// 接地中のロックダウンのタイマーだけの変化は、処理しない。盤面の上にはみ出した(隠し行の)マスは描かない。
 pub fn mino_system(board: Single<&Board>, mut minos: Query<MinoLook>, mut blocks: Blocks) {
     let board = *board;
-    for (mino, mut look, mut transform, mut visibility, children) in &mut minos {
+    for (mino, display, mut look, mut transform, mut visibility, children) in &mut minos {
         if !matches!(mino.state(), MinoState::Move { .. }) {
             continue;
         }
@@ -110,7 +119,8 @@ pub fn mino_system(board: Single<&Board>, mut minos: Query<MinoLook>, mut blocks
         transform.scale = Vec3::ONE;
         visibility.set_if_neq(Visibility::Inherited);
         for ((child, cell), offset) in children.iter().zip(mino.cells()).zip(offsets(mino)) {
-            let Ok((mut block_transform, mut block_visibility)) = blocks.get_mut(child) else {
+            let Ok((mut block_transform, mut block_visibility, mut sprite)) = blocks.get_mut(child)
+            else {
                 continue;
             };
             block_transform.translation = offset.extend(0.0);
@@ -119,6 +129,10 @@ pub fn mino_system(board: Single<&Board>, mut minos: Query<MinoLook>, mut blocks
             } else {
                 Visibility::Inherited
             });
+            // ホールドから戻ったミノの、暗くした色(`hold_mino_system`)を元に戻す。
+            if sprite.color != display.color() {
+                sprite.color = display.color();
+            }
         }
     }
 }

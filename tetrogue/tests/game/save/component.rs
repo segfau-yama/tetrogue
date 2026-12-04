@@ -30,6 +30,66 @@ fn 項目が足りない保存データは_足りない項目を既定値で補�
 
 #[test]
 fn 知らない項目があっても読める() {
-    let profile: Profile = toml::from_str("gold = 7\nrelics = [1]").expect("読める");
+    let profile: Profile = toml::from_str("gold = 7\nunknown = [1]").expect("読める");
     assert_eq!(profile.gold(), 7);
+}
+
+mod relics {
+    use std::collections::BTreeMap;
+    use tetrogue::game::save::component::Profile;
+    use tetrogue::game::shared::config::RelicKind;
+
+    #[test]
+    fn 新しい保存データに永続のレリックはない() {
+        let profile = Profile::default();
+        assert!(
+            RelicKind::ALL
+                .iter()
+                .all(|&kind| profile.relic_count(kind) == 0)
+        );
+    }
+
+    #[test]
+    fn 永続のレリックは_種類ごとの数を_snake_case_の名前で読み書きできる() {
+        let profile: Profile =
+            toml::from_str("[relics]\nsrs = 1\nlock_down = 3\nseven_bag = 1").expect("読める");
+        assert_eq!(profile.relic_count(RelicKind::Srs), 1);
+        assert_eq!(profile.relic_count(RelicKind::LockDown), 3);
+        assert_eq!(profile.relic_count(RelicKind::SevenBag), 1);
+        assert_eq!(profile.relic_count(RelicKind::Hold), 0);
+        let written = toml::to_string(&profile).expect("書ける");
+        let again: Profile = toml::from_str(&written).expect("読み直せる");
+        assert_eq!(again, profile);
+        assert!(written.contains("lock_down = 3"), "{written}");
+    }
+
+    #[test]
+    fn すべての種類が保存名で往復できる() {
+        let all = RelicKind::ALL
+            .into_iter()
+            .map(|kind| (kind, 1))
+            .collect::<BTreeMap<_, u32>>();
+        let text = format!("[relics]\n{}", toml::to_string(&all).expect("書ける"));
+        let profile: Profile = toml::from_str(&text).expect("読める");
+        assert!(
+            RelicKind::ALL
+                .iter()
+                .all(|&kind| profile.relic_count(kind) == 1)
+        );
+    }
+
+    #[test]
+    fn 永続のレリックの項目がない保存データは_空で読める() {
+        let profile: Profile = toml::from_str("gold = 7").expect("読める");
+        assert!(
+            RelicKind::ALL
+                .iter()
+                .all(|&kind| profile.relic_count(kind) == 0)
+        );
+    }
+
+    #[test]
+    fn 知らない種類のレリックを含む保存データは読めない() {
+        assert!(toml::from_str::<Profile>("[relics]\nunknown_relic = 1").is_err());
+    }
 }

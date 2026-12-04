@@ -81,3 +81,61 @@ fn 出現位置から動かさずにホールドして戻すと_操作中の位�
     // 入れ替わりで、ホールドの枠に出るミノも変わる。
     assert!(held(&mut app).is_some());
 }
+
+/// ミノの Entity の、子のスプライトの色。
+fn block_colors(app: &App, entity: Entity) -> Vec<Color> {
+    app.world()
+        .get::<Children>(entity)
+        .unwrap()
+        .iter()
+        .map(|child| app.world().get::<Sprite>(child).unwrap().color)
+        .collect()
+}
+
+#[test]
+fn 使用済みのホールドは暗く出て_固定すると元の色に戻る() {
+    use tetrogue::game::hold::view::LOCKED_ALPHA;
+    let mut app = hold_app();
+    let entity = moving_entity(&mut app);
+    let color = app
+        .world()
+        .get::<tetrogue::game::board::component::Display>(entity)
+        .unwrap()
+        .color();
+    tap(&mut app, KeyCode::KeyC);
+    frame(&mut app, 16, &[], &[]);
+    assert!(
+        block_colors(&app, entity)
+            .iter()
+            .all(|&shown| shown == color.with_alpha(LOCKED_ALPHA))
+    );
+    // 次のミノを固定すると、ホールドの使用済みが解除され、元の色で出る。
+    tap(&mut app, KeyCode::Space);
+    frame(&mut app, 16, &[], &[]);
+    assert!(
+        block_colors(&app, entity)
+            .iter()
+            .all(|&shown| shown == color)
+    );
+}
+
+#[test]
+fn ホールドから操作中に戻ったミノは_暗くない() {
+    let mut app = hold_app();
+    let first = moving_entity(&mut app);
+    let color = app
+        .world()
+        .get::<tetrogue::game::board::component::Display>(first)
+        .unwrap()
+        .color();
+    tap(&mut app, KeyCode::KeyC);
+    tap(&mut app, KeyCode::Space);
+    tap(&mut app, KeyCode::KeyC);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(moving_entity(&mut app), first);
+    assert!(
+        block_colors(&app, first)
+            .iter()
+            .all(|&shown| shown == color)
+    );
+}

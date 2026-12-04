@@ -1,7 +1,9 @@
 use crate::game::core::models::board::Board;
+use crate::game::core::services::spawn::NEXT_LEN;
+use crate::game::mino::component::LockDown;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::Resource;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// 盤面の初期値と重力。値は、プレイヤーの Entity を作るときに、`Board` などのデータになる。
@@ -168,5 +170,111 @@ impl BattleConfig {
             "points_per_line は0より大きくする"
         );
         config
+    }
+}
+
+/// レリックの種類。ルールを開放する。保存データ(`Profile`)が参照するので、`shared/` に置く。
+/// 表示用の文字(名前、説明、略号)は、画面側の関数が持つ。
+/// 保存名は `snake_case` で固定している。改名するときは `#[serde(alias = "旧名")]` を足し、消すときは variant を残し、`ALL`(候補の元)から外す。
+/// 知らない variant を含む `save.toml` は、`Profile` 全体の読み込みに失敗し、`.broken` に退避される。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelicKind {
+    /// 回転を SRS(壁蹴りあり)にする。
+    Srs,
+    /// ロックダウン(接地後の猶予とやり直し)。重ねられる。
+    LockDown,
+    /// ホールド。
+    Hold,
+    /// Next の表示。重ねられる。
+    Next,
+    /// ミノの順番を7種1巡にする。
+    SevenBag,
+    /// ゴースト(着地位置の影)。
+    Ghost,
+    /// ミノを種類ごとの色にする。
+    Color,
+}
+
+impl RelicKind {
+    /// すべての種類。画面に出す順。
+    pub const ALL: [RelicKind; 7] = [
+        RelicKind::Srs,
+        RelicKind::LockDown,
+        RelicKind::Hold,
+        RelicKind::Next,
+        RelicKind::SevenBag,
+        RelicKind::Ghost,
+        RelicKind::Color,
+    ];
+}
+
+/// レリックの数値(`relic.toml`)。重ねられる上限と、ロックダウンの式の係数。
+/// 上限は `limit` だけが返す。ロックダウンの式は `lock_down` だけが持つ。
+#[derive(Resource, Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RelicConfig {
+    /// ロックダウンを重ねられる上限。
+    pub lock_down_max: u32,
+    /// Next 表示を重ねられる上限。
+    pub next_max: u32,
+    /// ロックダウンの猶予(ミリ秒)。
+    pub lock_time_ms: u32,
+    /// ロックダウンを1つ重ねるごとに増える、やり直しの回数。
+    pub lock_resets_per_stack: u32,
+}
+
+impl RelicConfig {
+    /// `relic.toml` を読み込む。形式や値が正しくなければ panic する。
+    pub fn load() -> Self {
+        Self::parse(include_str!("../../../config/relic.toml"))
+    }
+
+    /// toml の文字列から作る。上限は1以上、Next の上限は内部の待ち行列(`NEXT_LEN`)以下、猶予は 0 より大きく 60000 以下、
+    /// ロックダウンの回数の式が `u32` に収まることを確かめる。
+    pub fn parse(text: &str) -> Self {
+        let config: Self = toml::from_str(text).expect("relic.toml の形式が正しくない");
+        assert!(config.lock_down_max >= 1, "lock_down_max は1以上にする");
+        assert!(config.next_max >= 1, "next_max は1以上にする");
+        assert!(
+            config.next_max as usize <= NEXT_LEN,
+            "next_max は NEXT_LEN({NEXT_LEN})以下にする"
+        );
+        assert!(
+            (1..=60000).contains(&config.lock_time_ms),
+            "lock_time_ms は 0 より大きく 60000 以下にする"
+        );
+        assert!(
+            config
+                .lock_resets_per_stack
+                .checked_mul(config.lock_down_max - 1)
+                .and_then(|resets| resets.checked_add(1))
+                .is_some(),
+            "lock_resets_per_stack * (lock_down_max - 1) + 1 は u32 に収める"
+        );
+        config
+    }
+
+    /// `kind` を重ねられる上限。ロックダウンと Next は設定の値、ほかは1。
+    pub fn limit(&self, kind: RelicKind) -> u32 {
+        match kind {
+            RelicKind::LockDown => self.lock_down_max,
+            RelicKind::Next => self.next_max,
+            _ => 1,
+        }
+    }
+
+    /// ロックダウンのレリックを `stacks` 個重ねたときの、ミノのロックダウン。
+    /// 0個なら古典ルール(回数 0・猶予 0)。1個以上なら、猶予は `lock_time_ms`、機会の数は `lock_resets_per_stack * (stacks - 1) + 1`
+    /// (1つ目はやり直し0回で、2つ目から `lock_resets_per_stack` 回ずつ増える)。
+    pub fn lock_down(&self, stacks: u32) -> LockDown {
+        if stacks == 0 {
+            return LockDown::default();
+        }
+        let count = self
+            .lock_resets_per_stack
+            .saturating_mul(stacks - 1)
+            .saturating_add(1);
+        LockDown::new(count, Duration::from_millis(self.lock_time_ms.into()))
     }
 }

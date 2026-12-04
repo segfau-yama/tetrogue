@@ -8,7 +8,7 @@ rotate_cw = ["KeyK"]
 rotate_half = ["KeyL"]
 hold = ["ShiftLeft", "KeyC"]
 quit = ["Escape"]
-# メニュー(タイトル、ラン終了)。決定にはハードドロップのキーを使わない(連打で飛ばさないため)
-menu_up = ["ArrowUp", "KeyW"]
-menu_down = ["ArrowDown", "KeyS"]
+# メニュー(タイトル、ラン終了、レリック獲得)。戦闘の操作のキー(ハードドロップの W、ソフトドロップの S など)を含めない(戦闘の連打で選択が動いたり決定が飛んだりしないため。重ならないことはテストで確かめている)
+menu_up = ["ArrowUp"]
+menu_down = ["ArrowDown"]
 menu_confirm = ["Enter"]

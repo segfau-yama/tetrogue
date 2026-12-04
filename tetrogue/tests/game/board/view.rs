@@ -1,5 +1,5 @@
 use crate::fixtures::{
-    BOTTOM, app, battle_app_with_rules, block, edited, empty_board, frame, frame_held, grounded_t,
+    BOTTOM, app, battle_app_with_relics, block, edited, empty_board, frame, frame_held, grounded_t,
     put, remove_moving, set_board,
 };
 use bevy::prelude::*;
@@ -7,6 +7,7 @@ use num_complex::Complex;
 use tetrogue::game::board::component::{Cell, DefeatedCover, Display, MinoColors, Textures};
 use tetrogue::game::core::models::board::GARBAGE;
 use tetrogue::game::core::models::mino::MinoKind;
+use tetrogue::game::shared::config::RelicKind;
 
 #[test]
 fn 見える行の_セルが盤面の大きさぶん作られる() {
@@ -67,9 +68,7 @@ fn 固定したブロックは色なしでは同じ灰色() {
 
 #[test]
 fn 固定したブロックは色ありでは種類の色() {
-    let mut app = battle_app_with_rules(|player| {
-        player.insert(MinoColors::new(true));
-    });
+    let mut app = battle_app_with_relics(&[(RelicKind::Color, 1)]);
     put(&mut app, grounded_t());
     frame(&mut app, 16, &[], &[]);
     let colors = cell_colors(&mut app);

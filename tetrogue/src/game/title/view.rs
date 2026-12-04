@@ -1,6 +1,6 @@
 //! タイトル画面の描画(UI)。タイトルと、メニューの項目。選んでいる項目は、色と「>」で示す。
 use crate::game::save::component::Profile;
-use crate::game::shared::layout::text_font;
+use crate::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR, text_font};
 use crate::game::shared::schedule::AppState;
 use crate::game::title::component::{Choice, Menu, MenuItem};
 use bevy::prelude::*;
@@ -9,9 +9,6 @@ use bevy::prelude::*;
 const TITLE_FONT: f32 = 120.0;
 const ITEM_FONT: f32 = 48.0;
 const ITEM_GAP: f32 = 20.0;
-/// 選んでいる項目と、ほかの項目の色。
-pub const SELECTED_COLOR: Color = Color::srgb(1.0, 0.9, 0.3);
-pub const NORMAL_COLOR: Color = Color::srgb(0.6, 0.62, 0.7);
 
 /// 項目の表示名。
 fn label(choice: Choice) -> &'static str {
