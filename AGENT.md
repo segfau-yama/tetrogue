@@ -34,7 +34,7 @@
   - 寿命が違うものは、別の Entity にする。ラン全体で残る `Player` と、戦闘ごとに作り直す Entity は同居させない。
 - **UI も部品にする。** 画面に共通の見た目(全画面の枠、メニュー、横バー、パネルの枠、影つきの文字)は、Component として1か所に定義し、各画面はそれを付けるだけにする。
 - **`Single` は必ず絞る。印か、その Entity にしかないデータ型で絞る。** 条件に合わない `Single` は、エラーにならず黙って飛ばされる。`Player` を読むものは `With<Player>`。ほかのフォルダの Entity は、そのデータの型で受け取る(例: 得点板を書き換える mino は `Single<&mut ScoreBoard>`。`Scorer` は import しない)。印は、自分のフォルダの見た目の system が使う。
-- **敗北(ミス)したら止まる。** `Defeated` は `Field` にだけ付く。ミノの操作・固定・出現、敵の攻撃、キュー、せり上がりなど、敗北したら止まる system は、`Field` を `Without<Defeated>` で受け取る(`Single<&Board, Without<Defeated>>`。データが要らなければ `Single<(), (With<Field>, Without<Defeated>)>`)。`Field` 以外の `Single` に `Without<Defeated>` を付けない(常に通って、止まらない)。 `Defeated` は、ライフが残っているミスなら、止まる時間のあと(1.5 秒)に外される(`battle/` の `miss_system`)ので、「一度付いたら二度と外れない」ことを前提にしない。
+- **敗北(ミス)したら止まる。** `Defeated` は `Field` にだけ付く。ミノの操作・固定・出現、敵の攻撃、キュー、せり上がりなど、敗北したら止まる system は、`Field` を `Without<Defeated>` で受け取る(`Single<&Board, Without<Defeated>>`。データが要らなければ `Single<(), (With<Field>, Without<Defeated>)>`)。`Field` 以外の `Single` に `Without<Defeated>` を付けない(常に通って、止まらない)。`Defeated` は、ライフが残っているミスなら、止まる時間のあと(1.5 秒)に外される(`battle/` の `miss_system`)ので、「一度付いたら二度と外れない」ことを前提にしない。
 
 ### 2.3 型と関数
 

@@ -66,6 +66,11 @@ fn 同じ組のカードは_1回の提示に1枚まで() {
         let names = offered(&mut app);
         assert_eq!(names.len(), 3, "{names:?}");
         assert!(names.contains(&"d".to_string()) && names.contains(&"e".to_string()));
+        let members = names
+            .iter()
+            .filter(|name| "abc".contains(name.as_str()))
+            .count();
+        assert_eq!(members, 1, "{names:?}");
     }
 }
 
@@ -80,6 +85,7 @@ fn 組のない定義は_制限されない() {
 #[test]
 fn スピン強化は_何度提示しても_1回に1枚までで_ほかのカードと合わせて3枚出る() {
     // 定義は、本物(スピン 7 枚と、REN・B2B・PC の 3 枚)。
+    let mut with_spin = 0;
     for _ in 0..40 {
         let mut app = battle_app(1);
         win(&mut app, 100);
@@ -92,7 +98,10 @@ fn スピン強化は_何度提示しても_1回に1枚までで_ほかのカー
             .count();
         assert!(spins <= 1, "{names:?}");
         assert_eq!(names.len(), 3, "{names:?}");
+        with_spin += spins;
     }
+    // 組は1つの候補として数えるので、スピンは(4つの候補のうち3つが出るため)半分以上の提示に出る。
+    assert!((15..=40).contains(&with_spin), "{with_spin}");
 }
 
 #[test]

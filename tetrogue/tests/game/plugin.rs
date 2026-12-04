@@ -554,9 +554,8 @@ mod states {
 
 mod entities {
     use crate::fixtures::{
-        battle_app, battle_app_with_relics, board_of, count, field, frame_held, go, health_of,
-        held, moving, next_count, queue_of, remove_moving, run_of, score_of, set_score, state_of,
-        win_and_skip,
+        battle_app, battle_app_with_relics, board_of, count, field, frame_held, go, held, moving,
+        next_count, queue_of, remove_moving, run_of, score_of, state_of, win_and_skip,
     };
     use bevy::input::keyboard::KeyCode;
     use bevy::prelude::*;
@@ -657,16 +656,6 @@ mod entities {
             });
             frame_held(app, 16, &[], &[]);
             queue_of(app).total_lines() == 2
-        });
-    }
-
-    #[test]
-    fn 敗北したら_ダメージが入らない() {
-        stops_after_defeat(|app| {
-            let before = health_of(app);
-            set_score(app, 50);
-            frame_held(app, 16, &[], &[]);
-            health_of(app) != before
         });
     }
 

@@ -672,6 +672,18 @@ fn 敵を倒したのと敗北が同時なら_敵を倒したほうを優先す�
     frame(&mut app, 16, &[], &[]);
     assert_eq!(run_of(&mut app).floor(), 2);
     assert_eq!(run_of(&mut app).cause(), None);
+    assert_eq!(life_of(&mut app).get(), 3);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Reward);
+}
+
+#[test]
+fn 敵を倒すロックアウトの固定は_勝ちになり_ライフは減らない() {
+    let mut app = app_with_lockout();
+    kill_enemy(&mut app, 100);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(run_of(&mut app).floor(), 2);
+    assert_eq!(life_of(&mut app).get(), 3);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
 }

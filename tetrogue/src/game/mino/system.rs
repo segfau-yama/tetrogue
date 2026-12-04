@@ -302,11 +302,7 @@ pub fn relic_define_system(mut commands: Commands) {
         LockDown::new(RESETS_PER_STACK),
         Limit::new(LOCK_DOWN_LIMIT),
         Price::new(100),
-        Caption::new(
-            "ロックダウン",
-            "LD",
-            "接地後0.5秒の猶予は最初からある。やり直しが3回増える",
-        ),
+        Caption::new("ロックダウン", "LD", "接地後のやり直しが3回増える"),
         Name::new("lock_down"),
     ));
     commands.spawn((

@@ -11,8 +11,8 @@ use tetris_core::logic::mino::MinoLogic;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::logic::mino::MinoService;
 use tetrogue::game::mino::component::{
-    Controller, Ghost, Gravity, GravityInterval, LOCK_TIME, LockDownRule, RESETS_PER_STACK, Shift,
-    SoftDrop, Srs,
+    Controller, Ghost, Gravity, GravityInterval, LockDownRule, RESETS_PER_STACK, Shift, SoftDrop,
+    Srs,
 };
 use tetrogue::game::shared::component::{Caption, Player};
 use tetrogue::game::shared::config::BoardConfig;
@@ -516,9 +516,5 @@ fn ロックダウンの説明は_猶予とやり直しの定数と合ってい�
     let mut app = battle_app_with_relics(&[]);
     let entity = definition(&mut app, "lock_down");
     let text = app.world().get::<Caption>(entity).unwrap().text();
-    assert!(
-        text.contains(&format!("{}秒", LOCK_TIME.as_secs_f32())),
-        "{text}"
-    );
     assert!(text.contains(&format!("{RESETS_PER_STACK}回")), "{text}");
 }

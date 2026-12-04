@@ -44,9 +44,9 @@ pub fn queue_system(
 }
 
 /// スコアの増分(ドロップの点も含む)で、キューを打ち消し、余りを敵の HP へのダメージにする。
+/// ミスの止まっている間も動く(ロックアウトの固定の得点で敵を倒したときも、勝ちにするため。得点を書く system は、止まる)。
 /// 増分は、`ScoreBoard::score()` と `CountedScore` の差。固定1回の得点(`LockResult::points`)は使わない。
 pub fn damage_system(
-    _field: Single<(), (With<Field>, Without<Defeated>)>,
     score_board: Single<&ScoreBoard>,
     rate: Single<&OffsetRate, With<Player>>,
     bout: Single<(&mut CountedScore, &mut AttackQueue)>,
@@ -105,14 +105,19 @@ pub fn rise_system(
 /// ミス(`Defeated`)の流れ。付いたとき(`Added`)に、ライフを 1 減らす(止まっている間の帯に、残りのライフを出すため)。
 /// 止まる時間(`MISS_PAUSE`)を進め、終わったとき、ライフが残っていれば、盤面を新しく作り直し、攻撃のキューを空にして、`Defeated` を外す。
 /// 作り直すのは、`Board` と `AttackQueue` だけ。スコア・敵の HP・攻撃バーは、そのまま引き継ぐ(Hold と Next も残る。ミノは、補充と出現が自分で出す)。
-/// ライフがないときは何もしない(`judge_system` がラン終了にする)。
+/// 敵を倒しているときは何もしない(勝ちを優先する)。ライフがないときも何もしない(`judge_system` がラン終了にする)。
 pub fn miss_system(
     mut commands: Commands,
     time: Res<Time>,
     field: Single<(Entity, &mut Board, Option<&mut Defeated>), With<Field>>,
     player: Single<(&BoardSize, &mut Life), With<Player>>,
     mut queue: Single<&mut AttackQueue>,
+    enemy: Single<&Health, With<Enemy>>,
 ) {
+    // 敵を倒した更新のミスは、勝ちを優先するので、ライフを減らさない。
+    if enemy.is_dead() {
+        return;
+    }
     let (entity, mut board, defeated) = field.into_inner();
     let Some(mut defeated) = defeated else {
         return;
