@@ -6,6 +6,7 @@ use crate::game::shared::component::Player;
 use crate::game::shared::config::RelicKind;
 use crate::game::shared::layout::{DESIGN, Z_PANEL, Z_TEXT, text_font, ui_node};
 use crate::game::shared::schedule::AppState;
+use crate::game::shared::ui::component::Screen;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
@@ -20,10 +21,9 @@ pub const RELICS_FONT: f32 = 26.0;
 pub const RELICS_COLOR: Color = Color::srgb(0.75, 0.82, 1.0);
 /// ボスの階の帯の文字の色。
 pub const BOSS_COLOR: Color = Color::srgb(1.0, 0.45, 0.4);
-/// ラン終了画面の文字の大きさ、行の間隔。
+/// ラン終了画面の文字の大きさ。
 pub const TITLE_FONT: f32 = 72.0;
 pub const LINE_FONT: f32 = 40.0;
-pub const LINE_GAP: f32 = 18.0;
 
 /// 敗因の表示名。
 pub fn cause_label(cause: DefeatCause) -> &'static str {
@@ -118,7 +118,6 @@ pub fn banner_setup_system(
             Text::new(shown),
             text_font(RELICS_FONT),
             TextColor(RELICS_COLOR),
-            TextShadow::default(),
         )],
     ));
 }
@@ -127,24 +126,9 @@ pub fn banner_setup_system(
 pub fn run_end_setup_system(mut commands: Commands, run: Single<&Run, With<Player>>) {
     let cause = run.cause().map_or("-", cause_label);
     commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(LINE_GAP),
-                ..default()
-            },
-            DespawnOnExit(AppState::RunEnd),
-        ))
+        .spawn((Screen, DespawnOnExit(AppState::RunEnd)))
         .with_children(|screen| {
-            screen.spawn((
-                Text::new("ラン終了"),
-                text_font(TITLE_FONT),
-                TextShadow::default(),
-            ));
+            screen.spawn((Text::new("ラン終了"), text_font(TITLE_FONT)));
             for line in [
                 format!("敗因  {cause}"),
                 format!("到達した階  {}", run.floor()),
@@ -153,7 +137,7 @@ pub fn run_end_setup_system(mut commands: Commands, run: Single<&Run, With<Playe
                 format!("残るもの  +{} GOLD", run.gold_earned()),
                 "Enter でタイトルへ".to_string(),
             ] {
-                screen.spawn((Text::new(line), text_font(LINE_FONT), TextShadow::default()));
+                screen.spawn((Text::new(line), text_font(LINE_FONT)));
             }
         });
 }

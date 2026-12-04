@@ -4,14 +4,14 @@ use crate::game::relic::component::{Decision, Offer, RewardItem, RewardMenu};
 use crate::game::run::component::Relics;
 use crate::game::shared::config::{RelicConfig, RelicKind};
 use crate::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR, text_font};
+use crate::game::shared::ui::component::Screen;
 use bevy::prelude::*;
 
-/// 見出し、名前、説明、変化、項目の文字の大きさと、行の間隔。
+/// 見出し、名前、説明、変化、項目の文字の大きさ。
 const TITLE_FONT: f32 = 72.0;
 const NAME_FONT: f32 = 60.0;
 const TEXT_FONT: f32 = 36.0;
 const ITEM_FONT: f32 = 48.0;
-const GAP: f32 = 18.0;
 /// 項目の上の余白。
 const MENU_MARGIN: f32 = 40.0;
 
@@ -86,32 +86,19 @@ pub fn reward_setup_system(
     let kind = offer.kind();
     commands
         .entity(entity)
-        .insert(Node {
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            row_gap: Val::Px(GAP),
-            ..default()
-        })
+        .insert(Screen)
         .with_children(|screen| {
-            screen.spawn((
-                Text::new("レリック獲得"),
-                text_font(TITLE_FONT),
-                TextShadow::default(),
-            ));
+            screen.spawn((Text::new("レリック獲得"), text_font(TITLE_FONT)));
             screen.spawn((
                 Text::new(relic_name(kind)),
                 text_font(NAME_FONT),
                 TextColor(SELECTED_COLOR),
-                TextShadow::default(),
             ));
             for line in [
                 relic_description(kind, &config),
                 relic_change(kind, relics.count(kind), &config),
             ] {
-                screen.spawn((Text::new(line), text_font(TEXT_FONT), TextShadow::default()));
+                screen.spawn((Text::new(line), text_font(TEXT_FONT)));
             }
             for (index, decision) in Decision::ALL.into_iter().enumerate() {
                 screen.spawn((
@@ -119,7 +106,6 @@ pub fn reward_setup_system(
                     Text::new(label(decision)),
                     text_font(ITEM_FONT),
                     TextColor(NORMAL_COLOR),
-                    TextShadow::default(),
                     Node {
                         margin: UiRect::top(Val::Px(if index == 0 { MENU_MARGIN } else { 0.0 })),
                         ..default()

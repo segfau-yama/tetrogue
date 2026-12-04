@@ -2,13 +2,13 @@
 use crate::game::save::component::Profile;
 use crate::game::shared::layout::{NORMAL_COLOR, SELECTED_COLOR, text_font};
 use crate::game::shared::schedule::AppState;
+use crate::game::shared::ui::component::Screen;
 use crate::game::title::component::{Choice, Menu, MenuItem};
 use bevy::prelude::*;
 
-/// タイトルとメニューの文字の大きさ、行の間隔。
+/// タイトルとメニューの文字の大きさ。
 const TITLE_FONT: f32 = 120.0;
 const ITEM_FONT: f32 = 48.0;
-const ITEM_GAP: f32 = 20.0;
 
 /// 項目の表示名。
 fn label(choice: Choice) -> &'static str {
@@ -54,45 +54,26 @@ fn corner(top: bool) -> Node {
 /// タイトル画面(UI)。`OnEnter(Title)` で作り、タイトルを出るときに消える。選択の `Menu` は、ここで作る。
 pub fn title_setup_system(mut commands: Commands, profile: Res<Profile>) {
     commands
-        .spawn((
-            Menu::default(),
-            Node {
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(ITEM_GAP),
-                ..default()
-            },
-            DespawnOnExit(AppState::Title),
-        ))
+        .spawn((Menu::default(), Screen, DespawnOnExit(AppState::Title)))
         .with_children(|screen| {
-            screen.spawn((
-                Text::new("TETROGUE"),
-                text_font(TITLE_FONT),
-                TextShadow::default(),
-            ));
+            screen.spawn((Text::new("TETROGUE"), text_font(TITLE_FONT)));
             for choice in Choice::ALL {
                 screen.spawn((
                     MenuItem(choice),
                     Text::new(label(choice)),
                     text_font(ITEM_FONT),
                     TextColor(NORMAL_COLOR),
-                    TextShadow::default(),
                 ));
             }
             // 右上にゴールド、右下に最高到達階。
             screen.spawn((
                 Text::new(gold_text(&profile)),
                 text_font(CORNER_FONT),
-                TextShadow::default(),
                 corner(true),
             ));
             screen.spawn((
                 Text::new(best_floor_text(&profile)),
                 text_font(CORNER_FONT),
-                TextShadow::default(),
                 corner(false),
             ));
         });

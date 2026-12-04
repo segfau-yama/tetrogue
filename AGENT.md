@@ -28,7 +28,7 @@
 - **フォルダごとに Entity を作る。** 関心事のフォルダは、自分の Entity を自分で作る。Entity は「印(マーカー)+ データ + 見た目(UI の部品)」を持つ。データ用と表示用の Entity を二重に作らない。
   - 戦闘ごとの Entity は、`DespawnOnExit(Battle)` を付ける。たとえば board の `Field` は、`Board`・敗北したときの `Defeated`・盤面と敗北の覆いを持つ。
   - 印(マーカー)は、Entity を見分けるためだけに付けてもよい(mino の `Controller`、run の `Banner` など。データや見た目は持たなくてよい)。
-  - 戦闘画面の文字は `Text2d`(world)で、その Entity の子にする(z > 0)。影は `Text2dShadow`(起動時に `Text2d` の必須の部品として登録)。
+  - 戦闘画面の文字は `Text2d`(world)で、その Entity の子にする(z > 0)。影は `Text2dShadow`(UI の `Text` の `TextShadow` と同じく、`shared/ui` が必須の部品として登録)。
   - 数が変わるもの・複数あるもの(ミノ、盤面のマス)は、別の Entity にする(子にしてよい)。
   - 寿命が違うものは、別の Entity にする。ラン全体で残る `Player` と、戦闘ごとに作り直す Entity は同居させない。
 - **UI も部品にする。** 画面に共通の見た目(全画面の枠、メニュー、横バー、パネルの枠、影つきの文字)は、Component として1か所に定義し、各画面はそれを付けるだけにする。
@@ -75,6 +75,7 @@ tetrogue/             ゲーム本体。依存: tetris_core、bevy ほか
 tetrogue/src/game/
   core/      tetris_core の trait を実装するデータ型とサービス。Bevy の system・Plugin・設定は置かない
   shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`)
+    ui/      UI の部品(`component.rs`)とその描画(`view.rs`)。影つきの文字、`Screen`(全画面の縦並び)。画面は、部品を付けるだけにする
   関心事のフォルダ: board, mino, next, hold, score, battle, enemy, run, relic, save, title(のちに card, shop, debuff)
 ```
 
