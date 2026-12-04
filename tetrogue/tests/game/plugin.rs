@@ -181,7 +181,11 @@ mod states {
         frame(&mut app, 16, &[], &[]);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::RunEnd);
-        assert_eq!(battle_entities(&mut app), [0; 14]);
+        // プレイヤーはラン終了画面まで残るので、その部品(盤面、得点板、攻撃キュー)は残る。残りの Entity は、戦闘を出るときに消える。
+        assert_eq!(
+            battle_entities(&mut app),
+            [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
         assert!(texts(&mut app).contains(&"ラン終了".to_string()));
         assert_eq!(camera(&mut app), 1);
     }
@@ -368,7 +372,13 @@ mod states {
         block_spawn(&mut app);
         frame(&mut app, 16, &[], &[]);
         frame(&mut app, 16, &[], &[]);
+        // ラン終了画面の間は、プレイヤーが残る(結果を読むため)。
         assert_eq!(state_of(&app), AppState::RunEnd);
+        assert_eq!(count::<Player>(&mut app), 1);
+        // タイトルへ戻ると消える。
+        tap(&mut app, KeyCode::Enter);
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Player>(&mut app), 0);
         assert_eq!(count::<BoardSize>(&mut app), 0);
         assert_eq!(count::<LockDown>(&mut app), 0);

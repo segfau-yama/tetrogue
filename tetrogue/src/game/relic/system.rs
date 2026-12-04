@@ -43,7 +43,7 @@ pub fn relic_apply_system(
 }
 
 /// 獲得画面(`OnEnter(Reward)`)で、取れるレリックから、ランダムに1つ選んで提示する(`Offer`)。選択の `RewardMenu` と一緒に、画面の Entity に付ける。
-/// 候補があるときだけ、`judge_system` がこの State へ進めるので、候補が空になることはない。空なら、画面を出さずに戦闘へ進む。
+/// 候補が空なら、提示を作らずに戦闘へ進む(`reward_setup_system` は、提示がなければ画面を作らない)。
 pub fn offer_system(
     mut commands: Commands,
     relics: Res<Relics>,

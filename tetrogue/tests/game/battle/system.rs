@@ -388,7 +388,7 @@ fn 敵の_hp_が_0_になると_レリック獲得画面を経て次の階の戦
 
 #[test]
 fn 取れるレリックがなければ_獲得画面を飛ばして_次の階の戦闘に進む() {
-    // 取れるものがすべて上限(判定の更新から数えて、2回目の更新で戦闘に入る)。
+    // 取れるものがすべて上限(判定の更新から数えて、獲得画面を経由して、3回目の更新で戦闘に入る)。
     let mut app = battle_app_with_relics(&[
         (RelicKind::Srs, 1),
         (RelicKind::LockDown, 6),
@@ -402,6 +402,8 @@ fn 取れるレリックがなければ_獲得画面を飛ばして_次の階の
     kill_enemy(&mut app, 100);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(run_of(&app).floor(), 2);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Reward);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(enemy_of(&mut app).floor(), 2);

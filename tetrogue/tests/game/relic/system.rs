@@ -13,7 +13,7 @@ use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::hold::component::{HoldEnabled, HoldPanel};
 use tetrogue::game::mino::component::{GhostVisible, LockDown, RotationRule};
 use tetrogue::game::next::component::{NextPanel, NextVisible, SpawnRule};
-use tetrogue::game::relic::component::{Offer, RewardMenu};
+use tetrogue::game::relic::component::{Offer, RewardItem, RewardMenu};
 use tetrogue::game::run::component::Relics;
 use tetrogue::game::shared::config::{RelicConfig, RelicKind};
 use tetrogue::game::shared::schedule::AppState;
@@ -417,11 +417,17 @@ fn 取れるレリックがなければ_獲得画面の_entity_は作られず_�
     frame(&mut app, 16, &[], &[]);
     assert!(matches!(
         app.world().resource::<NextState<AppState>>(),
-        NextState::Pending(AppState::Battle)
+        NextState::Pending(AppState::Reward)
     ));
     assert_eq!(run_of(&app).floor(), 2);
     assert_eq!(enemy_of(&mut app).floor(), 1);
-    // 遷移の更新(2回目): 次の階の戦闘が始まる。
+    // 遷移の更新(2回目): 獲得画面に入るが、候補がないので、画面の Entity は作らずに、戦闘へ進む予約をする。
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Reward);
+    assert_eq!(count::<Offer>(&mut app), 0);
+    assert_eq!(count::<RewardMenu>(&mut app), 0);
+    assert_eq!(count::<RewardItem>(&mut app), 0);
+    // 遷移の更新(3回目): 次の階の戦闘が始まる。
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
     assert_eq!(run_of(&app).floor(), 2);

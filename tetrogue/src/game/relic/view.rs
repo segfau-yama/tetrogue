@@ -75,7 +75,7 @@ fn label(decision: Decision) -> &'static str {
     }
 }
 
-/// 獲得画面(UI)。`OnEnter(Reward)` で、提示(`Offer`)のある Entity を、画面にする。出るときは Entity ごと消える。
+/// 獲得画面(UI)。`OnEnter(Reward)` で、提示(`Offer`)のある Entity を、画面にする。提示がなければ(候補がなく、すぐ戦闘へ進むとき)、何も作らない。出るときは Entity ごと消える。
 pub fn reward_setup_system(
     mut commands: Commands,
     screen: Single<(Entity, &Offer)>,
