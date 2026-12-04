@@ -5,16 +5,20 @@ use crate::game::shared::layout::{
 use crate::game::shared::ui::component::{Frame, Gauge, Menu, MenuItem};
 use bevy::prelude::*;
 
-/// 選択が変わったとき(作った直後を含む)、メニューの項目の文字と色を更新する。選んでいる項目は、「> 」と選択色。
+/// 選択が変わったとき、または項目(`MenuItem`)が変わったとき(作った直後を含む)、メニューの項目の文字と色を更新する。選んでいる項目は、「> 」と選択色。
+/// 項目のラベルを書き換えれば、選んでいる位置を変えずに、その項目だけが描き直される。
 pub fn menu_view_system(
-    menus: Query<(&Menu, &Children), Changed<Menu>>,
-    mut items: Query<(&MenuItem, &mut Text, &mut TextColor)>,
+    menus: Query<(Ref<Menu>, &Children)>,
+    mut items: Query<(Ref<MenuItem>, &mut Text, &mut TextColor)>,
 ) {
     for (menu, children) in &menus {
         for (position, child) in children.iter().enumerate() {
             let Ok((item, mut text, mut color)) = items.get_mut(child) else {
                 continue;
             };
+            if !menu.is_changed() && !item.is_changed() {
+                continue;
+            }
             let selected = position == menu.selected();
             let shown = if selected {
                 format!("> {}", item.label())

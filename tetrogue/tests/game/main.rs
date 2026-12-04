@@ -14,4 +14,5 @@ mod run;
 mod save;
 mod score;
 mod shared;
+mod shop;
 mod title;

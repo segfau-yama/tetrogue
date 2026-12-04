@@ -1,8 +1,9 @@
 use crate::fixtures::{
     LIMITS, TempDir, all_but, battle_app, battle_app_with, battle_app_with_relics, block_spawn,
     count, definition, drop_relics, enemy_of, frame, go, grant_all, grounded_t, kill_enemy, locked,
-    moving, next_count, offer_of, player, profile_with_relics, put, relics_of, run_of, set_cards,
-    set_offer, state_of, tap, title_app, title_app_with, win, win_and_skip, win_and_take,
+    moving, next_count, offer_of, player, profile_with_relics, put, relics_of, run_end_to_title,
+    run_of, set_cards, set_offer, state_of, tap, title_app, title_app_with, win, win_and_skip,
+    win_and_take,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -677,12 +678,7 @@ fn ランが終わると_ラン中のレリックは消え_次のランは永続
     frame(&mut app, 16, &[], &[]);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::RunEnd);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
+    run_end_to_title(&mut app);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);

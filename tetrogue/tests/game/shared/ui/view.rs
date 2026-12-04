@@ -157,3 +157,41 @@ fn 戦闘の枠は_盤面_hold_next_敵の領域の4つで_それぞれ4辺を�
         .collect::<Vec<_>>();
     assert_eq!(frames, vec![4; 4]);
 }
+
+#[test]
+fn 項目のラベルを書き換えると_選択はそのままで_その項目だけ描き直される() {
+    let mut app = title_app();
+    let menu = app
+        .world_mut()
+        .spawn((
+            Menu::default(),
+            children![MenuItem::new("a"), MenuItem::new("b"), MenuItem::new("c")],
+        ))
+        .id();
+    frame(&mut app, 16, &[], &[]);
+    let second = app.world().entity(menu).get::<Children>().unwrap()[1];
+    *app.world_mut()
+        .entity_mut(second)
+        .get_mut::<MenuItem>()
+        .unwrap() = MenuItem::new("B2");
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(
+        shown(&mut app, menu),
+        vec![
+            ("> a".to_string(), SELECTED_COLOR),
+            ("B2".to_string(), NORMAL_COLOR),
+            ("c".to_string(), NORMAL_COLOR),
+        ]
+    );
+    // 選んでいる項目の書き換えは、「> 」と選択色を保つ。
+    let first = app.world().entity(menu).get::<Children>().unwrap()[0];
+    *app.world_mut()
+        .entity_mut(first)
+        .get_mut::<MenuItem>()
+        .unwrap() = MenuItem::new("A2");
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(
+        shown(&mut app, menu)[0],
+        ("> A2".to_string(), SELECTED_COLOR)
+    );
+}
