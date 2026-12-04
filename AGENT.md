@@ -77,23 +77,23 @@ tetrogue/src/game/
   core/      tetris_core の trait を実装するデータ型(`models/`)とサービス(`services/`)。Bevy の system・Plugin・設定は置かない
     models/            データ型(`Mino`・`Board`・`ScoreBoard`)。コンストラクタ、アクセサ、検証、値から値を作る純粋な関数だけを持つ
     services/logic/    1つのデータ型で完結する動き(`tetris_core::logic`)。`MinoService`・`BoardService`・`ScoreBoardService`。呼ぶ側はサービスを通す
-  shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`、レリックの部品(`Relic`・`Limit`・`Caption`・`InstanceOf`)とレリックを持たせる `Grant`・能力の印を付け外しする `flag_system`)
-    ui/      UI の部品(`component.rs`)、その描画(`view.rs`)、操作(`system.rs`)。影つきの文字、`Screen`(全画面の縦並び)、`Menu` + `MenuItem`(項目だけを子に持つ。選択と決定は `menu_input_system` が見て(決定は `MenuChosen` で知らせ)、位置は子の順で決まる。`menu_view_system` が「> 」と選択色を描く。項目の動作は、項目に付ける印の Component で決める。例: 獲得画面の `Take`・`Skip`)、`Gauge`(横のバーの中身。`gauge_view_system` が幅を決める)、`Frame`(枠つきの地。付けると、地のスプライトと4辺の子が付く)。画面は、部品を付けるだけにする
-  関心事のフォルダ: board, mino, next, hold, score, battle, enemy, run, relic, save, title(のちに card, shop, debuff)
+  shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`、レリックとカードの部品(`Relic`・`Card`・`Limit`・`Caption`・`InstanceOf`)と、定義(レリックかカード)を持たせる `Grant`・能力の印を付け外しする `flag_system`)
+    ui/      UI の部品(`component.rs`)、その描画(`view.rs`)、操作(`system.rs`)。影つきの文字、`Screen`(全画面の縦並び)、`Menu` + `MenuItem`(項目だけを子に持つ。選択と決定は `menu_input_system` が見て(決定は `MenuChosen` で知らせ)、位置は子の順で決まる。`menu_view_system` が「> 」と選択色を描く。項目の動作は、項目に付ける印の Component で決める。例: レリックの段の `Take`・`Skip`、カードの段の `Pick`)、`Gauge`(横のバーの中身。`gauge_view_system` が幅を決める)、`Frame`(枠つきの地。付けると、地のスプライトと4辺の子が付く)。画面は、部品を付けるだけにする
+  関心事のフォルダ: board, mino, next, hold, score, battle, enemy, run, relic, card, save, title(のちに shop, debuff)
 ```
 
 - 各フォルダは `mod.rs`・`plugin.rs`・`component.rs`・`system.rs`・`view.rs`(描画)のうち必要なものを持つ。
 - サービスの型は、差し替えない規則は `Collision`、差し替える規則は `NormalRotation` のように名づける。`services/logic/` の型は、データ型の名前に `Service` を付ける(`MinoService` など)。付けないとデータ型と名前がぶつかるため。
 - 1つのフォルダのファイルが6つ以上になったら、ユーザーに相談する(`mod.rs` は数えない)。
 - 設定(toml)は、ビルド時に埋め込む変わらない基準値(盤面、操作、敵、相殺など)だけ。機能の一覧を設定ファイルに書かない(2.2)。
-- **依存の向き:** `tetris_core` ← `core` ← 関心事のフォルダ。フォルダ同士は `shared` ← `board` ← `mino` ← `next`・`hold`、`board` ← `battle`、`enemy` ← `battle` のように下から上へ参照しない。循環は禁止。`score` は表示だけで、`core` と `shared` だけに依存する。`relic` は `shared`・`run`・`save` だけに依存し、効果のフォルダ(`mino`・`next`・`hold`・`board`)の型を知らない。効果のフォルダは、`shared` だけを見て自分のレリックの定義を作り、`relic` に依存しない。
+- **依存の向き:** `tetris_core` ← `core` ← 関心事のフォルダ。フォルダ同士は `shared` ← `board` ← `mino` ← `next`・`hold`、`board` ← `battle`、`enemy` ← `battle` のように下から上へ参照しない。循環は禁止。`score` は、表示と、スコア強化のカード(4.5)の定義と効果を持ち、`core` と `shared` だけに依存する。`relic` は `shared`・`run`・`save` だけに依存し、効果のフォルダ(`mino`・`next`・`hold`・`board`)の型を知らない。効果のフォルダは、`shared` だけを見て自分のレリックの定義を作り、`relic` に依存しない。`card` は `shared` と `shared/ui` だけに依存し、効果の型(`score` など)を知らない。効果のフォルダは、`shared` だけを見て自分のカードの定義を作り、`card` に依存しない。
 
 ### 3.3 戦闘の開始(`OnEnter(Battle)`)
 
 `EnterSet` を `Run` → `Build` → `Spawn` の順に流す。
 
 - `Run`: `Player` がなければ作る(ランの開始)。`Player` ができると、`relic` の observer が、永続のレリック(`Profile`)を `Player` の子として持たせる(`Grant`)。
-- `Build`: レリックから、ルールを `Player` に作り直す。能力(SRS、Hold など)は、持っていれば印の部品を付け、持っていなければ外す。数値(ロックダウン、Next の数)は、`Player` の子のレリックの数から値を入れ直す。数えるのは `Player` の子だけで、定義は数えない。何回流しても同じ結果になる。印も値もないのが古典ルール。
+- `Build`: レリックから、ルールを `Player` に作り直す。能力(SRS、Hold など)は、持っていれば印の部品を付け、持っていなければ外す。数値(ロックダウン、Next の数、点数表のスコア強化)は、`Player` の子のレリックやカードの数から値を入れ直す。点数表(`ScoreTable`)の項目は、現在の値ではなく既定値から計算する。数えるのは `Player` の子だけで、定義は数えない。何回流しても同じ結果になる。印も値もないのが古典ルール。
 - `Spawn`: 各フォルダが、自分の Entity を作る(2.2)。`Player` のルールの値(盤面の大きさは `BoardSize`)と Resource を読むだけなので、`Spawn` の中に順番は要らない。前の戦闘の Message の掃除もここ。
 
 ## 4. tetrogue の仕様
@@ -135,8 +135,10 @@ tetrogue/src/game/
 
 ### 4.5 カード(ラン中のみ。段階5c)
 
-- 戦闘のあとに3枚から1枚を選ぶ。同じカードを重ねるとレベルが上がる(5段階)。上限のカードは候補に出ない。
-- 種類: スコア強化(スピン、REN、B2B、パーフェクトクリア)、代償つき強化(回転制限、落下速度アップ、開始時のライン、Hold 禁止などと引き換え)。
+- 戦闘のあと、レリックの段のあとに、候補から最大3枚を提示し、1枚を選ぶ(取らない選択はない)。同じカードを選ぶとレベルが上がる(最大5)。上限のカードは候補に出ない。候補がなければ、カードの段はすぐ次の戦闘へ進む。
+- 種類: スコア強化(スピン、REN、B2B、パーフェクトクリア。実装済み)、代償つき強化(回転制限、落下速度アップ、開始時のライン、Hold 禁止などと引き換え。未実装)。
+- スコア強化は、1レベルごとに点数が +20%(レベル 5 で +100%)。スピン・REN は点数に、パーフェクトクリアは通常と B2B の 4 ライン消去の両方に、(100 + 20×L)/100 をかける。B2B は倍率の上乗せの部分(150% のうちの 50)だけをかけ、`100 + 50×(100 + 20×L)/100`(150% から 200%)。
+- **カードの作り方:** レリック(4.4)と同じ作り。定義は Entity(`Card`・効果・`Limit`・`Caption`・`Name`)で、効果のフォルダが `Startup` で作る。`Limit` が最大レベル。持っているカードは、定義の複製(`Grant`)を `Player` の子にしたもので、持っている数がレベル。ラン中だけ持ち、保存しない(敗北で `Player` ごと消える)。カードを1つ足すときは、効果の Component(`Clone`。1レベルごとの値をデータで持つ)と、それを `EnterSet::Build` で読んで `Player` のルールの値を作り直す system(既定値から計算する)と、定義を、その効果のフォルダに足す。`card` フォルダ・設定ファイル・中央の一覧は変えない。
 
 ### 4.6 ゴールド・ショップ・保存
 
@@ -152,6 +154,7 @@ tetrogue/src/game/
 ### 4.8 画面
 
 - 画面の状態: タイトル → 戦闘 →(勝ち)獲得画面 → 戦闘 … /(負け)ラン終了 → タイトル。ラン中(戦闘・獲得・ラン終了)だけ `Player` が存在する。
+- 獲得画面(`AppState::Reward`)は、`RewardStep` の順に進む: `Relic`(レリックを取る / 取らない)→ `Card`(カードを1枚選ぶ)→ 戦闘。`Reward` に入るたびに `Relic` から始まる。各段の画面は `DespawnOnExit(RewardStep::…)` で、段を出ると消える。取れるものがない段は、画面を作らずすぐ次へ進む。項目の決定は、各段が自分の項目の印(`Take`・`Skip`・`Pick`)を持つものだけを実行する(前の段の古い `MenuChosen` は無視する)。
 - 戦闘画面: 左に自分の盤面(HOLD・NEXT の枠、被弾予定のゲージ、スコア)、右に敵(攻撃バー、敵の見た目、HP バー)、上端に階・ゴールド・レリックの帯。
 - 文字は日本語(Noto Sans JP のサブセット。使える字は `assets/fonts/README.md`)。FLOOR・SCORE などのゲーム用語は英語のまま。
 - メニューの決定は Enter。メニューのキーは、戦闘の操作のキーと重ならない。
