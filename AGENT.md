@@ -77,16 +77,16 @@ tetrogue/src/game/
   core/      tetris_core の trait を実装するデータ型(`models/`)とサービス(`services/`)。Bevy の system・Plugin・設定は置かない
     models/            データ型(`Mino`・`Board`・`ScoreBoard`)。コンストラクタ、アクセサ、検証、値から値を作る純粋な関数だけを持つ
     services/logic/    1つのデータ型で完結する動き(`tetris_core::logic`)。`MinoService`・`BoardService`・`ScoreBoardService`。呼ぶ側はサービスを通す
-  shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`、レリックとカードの部品(`Relic`・`Card`・`Limit`・`Caption`・`InstanceOf`)と、定義(レリックかカード)を持たせる `Grant`・能力の印を付け外しする `flag_system`)
+  shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`、レリックとカードの部品(`Relic`・`Card`・`Limit`・`Price`・`Caption`・`InstanceOf`)と、定義(レリックかカード)を持たせる `Grant`・能力の印を付け外しする `flag_system`)
     ui/      UI の部品(`component.rs`)、その描画(`view.rs`)、操作(`system.rs`)。影つきの文字、`Screen`(全画面の縦並び)、`Menu` + `MenuItem`(項目だけを子に持つ。選択と決定は `menu_input_system` が見て(決定は `MenuChosen` で知らせ)、位置は子の順で決まる。`menu_view_system` が「> 」と選択色を描く。項目の動作は、項目に付ける印の Component で決める。例: レリックの段の `Take`・`Skip`、カードの段の `Pick`)、`Gauge`(横のバーの中身。`gauge_view_system` が幅を決める)、`Frame`(枠つきの地。付けると、地のスプライトと4辺の子が付く)。画面は、部品を付けるだけにする
-  関心事のフォルダ: board, mino, next, hold, score, battle, enemy, run, relic, card, save, title(のちに shop, debuff)
+  関心事のフォルダ: board, mino, next, hold, score, battle, enemy, run, relic, card, save, shop, title(のちに debuff)
 ```
 
 - 各フォルダは `mod.rs`・`plugin.rs`・`component.rs`・`system.rs`・`view.rs`(描画)のうち必要なものを持つ。
 - サービスの型は、差し替えない規則は `Collision`、差し替える規則は `NormalRotation` のように名づける。`services/logic/` の型は、データ型の名前に `Service` を付ける(`MinoService` など)。付けないとデータ型と名前がぶつかるため。
 - 1つのフォルダのファイルが6つ以上になったら、ユーザーに相談する(`mod.rs` は数えない)。
 - 設定(toml)は、ビルド時に埋め込む変わらない基準値(盤面、操作、敵、相殺など)だけ。機能の一覧を設定ファイルに書かない(2.2)。
-- **依存の向き:** `tetris_core` ← `core` ← 関心事のフォルダ。フォルダ同士は `shared` ← `board` ← `mino` ← `next`・`hold`、`board` ← `battle`、`enemy` ← `battle` のように下から上へ参照しない。循環は禁止。`score` は、表示と、スコア強化のカード(4.5)の定義と効果を持ち、`core` と `shared` だけに依存する。`relic` は `shared`・`run`・`save` だけに依存し、効果のフォルダ(`mino`・`next`・`hold`・`board`)の型を知らない。効果のフォルダは、`shared` だけを見て自分のレリックの定義を作り、`relic` に依存しない。`card` は `shared` と `shared/ui` だけに依存し、効果の型(`score` など)を知らない。効果のフォルダは、`shared` だけを見て自分のカードの定義を作り、`card` に依存しない。
+- **依存の向き:** `tetris_core` ← `core` ← 関心事のフォルダ。フォルダ同士は `shared` ← `board` ← `mino` ← `next`・`hold`、`board` ← `battle`、`enemy` ← `battle` のように下から上へ参照しない。循環は禁止。`score` は、表示と、スコア強化のカード(4.5)の定義と効果を持ち、`core` と `shared` だけに依存する。`relic` は `shared`・`run`・`save` だけに依存し、効果のフォルダ(`mino`・`next`・`hold`・`board`)の型を知らない。効果のフォルダは、`shared` だけを見て自分のレリックの定義を作り、`relic` に依存しない。`card` は `shared` と `shared/ui` だけに依存し、効果の型(`score` など)を知らない。効果のフォルダは、`shared` だけを見て自分のカードの定義を作り、`card` に依存しない。`shop` は `shared`・`shared/ui`・`save` だけに依存し、`relic` と効果のフォルダの型を知らない。レリックの定義は `(With<Relic>, With<Limit>)` と `Price`・`Caption`・`Name` で探す。売るのは、上限に達していないレリックの定義すべて。買うと `Profile` を書き換えて保存する(`save` と並ぶ、`Profile` の書き手)。
 
 ### 3.3 戦闘の開始(`OnEnter(Battle)`)
 
@@ -128,7 +128,7 @@ tetrogue/src/game/
 | ゴースト | 着地位置の影を出す | 不可 |
 | 色 | ミノが種類ごとの色になる | 不可 |
 
-- 入手経路: 戦闘に勝つたびに、獲得画面でランダムに1つ提示される(そのラン限り。取る / 取らない)。ラン終了後のショップでゴールドで買う(永続。段階5d)。
+- 入手経路: 戦闘に勝つたびに、獲得画面でランダムに1つ提示される(そのラン限り。取る / 取らない)。ショップでゴールドで買う(永続。値段は4.6)。
 - 上限に達したレリックは出ない。重ねられるものは、永続とラン中の合計が上限まで。取れるものがなければ、獲得画面はすぐ次の戦闘へ進む。
 - 盤面を変える変化(列の追加など)は、レリックではなくカード。
 - **レリックの作り方:** レリックの定義は Entity(`Relic`・効果・`Limit`・`Caption`・`Name`)で、効果のフォルダが `Startup` で作る。`Name` はセーブに残す名前なので変えない。持っている1つは、定義の複製(`Grant`)を `Player` の子にしたもの。持っている数は、定義の `Instances` の数。レリックを1つ足すときは、効果の Component(`Clone`)と、それを読む system と、定義を、その効果のフォルダに足す。`relic` フォルダ・設定ファイル(`relic.toml` は無い)・中央の一覧は変えない。
@@ -143,7 +143,8 @@ tetrogue/src/game/
 ### 4.6 ゴールド・ショップ・保存
 
 - 敵を倒すとゴールドを得る。敗北すると、カードとラン限りのレリックは失うが、ゴールドは残る。
-- ショップはラン終了後だけ開く(段階5d)。
+- ショップ(`AppState::Shop`)は、ラン終了のあと(ラン終了 → ショップ → タイトル)と、タイトルのメニューの「ショップ」(タイトル → ショップ → タイトル)から開く。ラン中ではないので `Player` はなく、「もどる」はいつもタイトルへ戻る。
+- ショップは、上限に達していないレリックの定義すべてを、保存名の順に並べる。値段は、定義の `Price`(基準)× (永続で持っている数 + 1)で、全レリック共通の式(`Price::for_next`)。基準は 100〜300 G(仮の数値)。買うと、ゴールドが減り、`Profile` のレリックが1つ増え、すぐ保存される(`Profile::buy`)。ゴールド不足や売り切れの項目も並べたまま、決定しても何も起きない(売り切れは文字で示す)。買ったあとは、画面を作り直さず、項目の文字とゴールドの表示だけを書き換える(選んでいる位置は変わらない)。項目の動作は `Buy`・`Leave` の印を持つものだけが実行する(古い `MenuChosen` は無視する)。カードを売ることと、演出は、まだ作らない。
 - `save.toml` にゴールドの累計・最高到達階・永続のレリックを残す。勝つたびに書く。永続のレリックは、保存名(定義の `Name`)ごとの数で持つ。壊れたセーブ(toml として読めない、版が新しい)は `.broken` に退避して既定値で始める(上書きで消さない)。レリックの名前は確かめずに読み、知らない名前は、警告を出して飛ばす(退避しない)。飛ばした名前も、保存しても消えない。
 
 ### 4.7 敵
@@ -153,7 +154,7 @@ tetrogue/src/game/
 
 ### 4.8 画面
 
-- 画面の状態: タイトル → 戦闘 →(勝ち)獲得画面 → 戦闘 … /(負け)ラン終了 → タイトル。ラン中(戦闘・獲得・ラン終了)だけ `Player` が存在する。
+- 画面の状態: タイトル → 戦闘 →(勝ち)獲得画面 → 戦闘 … /(負け)ラン終了 → ショップ → タイトル。タイトルのメニューの「ショップ」からも、ショップを開ける(タイトル → ショップ → タイトル)。ラン中(戦闘・獲得・ラン終了)だけ `Player` が存在する(ショップ・タイトルにはない)。
 - 獲得画面(`AppState::Reward`)は、`RewardStep` の順に進む: `Relic`(レリックを取る / 取らない)→ `Card`(カードを1枚選ぶ)→ 戦闘。`Reward` に入るたびに `Relic` から始まる。各段の画面は `DespawnOnExit(RewardStep::…)` で、段を出ると消える。取れるものがない段は、画面を作らずすぐ次へ進む。項目の決定は、各段が自分の項目の印(`Take`・`Skip`・`Pick`)を持つものだけを実行する(前の段の古い `MenuChosen` は無視する)。
 - 戦闘画面: 左に自分の盤面(HOLD・NEXT の枠、被弾予定のゲージ、スコア)、右に敵(攻撃バー、敵の見た目、HP バー)、上端に階・ゴールド・レリックの帯。
 - 文字は日本語(Noto Sans JP のサブセット。使える字は `assets/fonts/README.md`)。FLOOR・SCORE などのゲーム用語は英語のまま。
