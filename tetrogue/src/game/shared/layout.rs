@@ -52,6 +52,10 @@ pub const Z_GHOST: f32 = 4.0;
 pub const Z_ACTIVE: f32 = 5.0;
 /// 敗北の覆い。盤面のすべてより手前。
 pub const Z_COVER: f32 = 6.0;
+/// 戦闘の演出(弾、火花、破片、フラッシュ)。盤面・パネル・覆いより手前。
+pub const Z_EFFECT: f32 = 7.0;
+/// 演出の文字(ダメージ数値、技名、相殺、撃破バナー)。覆いの文字(`Z_COVER + Z_TEXT`)より手前。
+pub const Z_EFFECT_TEXT: f32 = 10.0;
 /// 文字の、親の Entity からの高さ(子の `Transform` の z)。親の子の図形(枠、バー、バーの中身。最大で `Z_GRID - Z_PANEL + 1.0`)より手前に出す。
 pub const Z_TEXT: f32 = 3.0;
 
@@ -93,6 +97,15 @@ pub fn right_panel(board: &BoardSize, height: f32) -> (Vec2, Vec2) {
                 size.y / 2.0 - panel.y / 2.0,
             ),
         panel,
+    )
+}
+
+/// 被弾予定のゲージの(中心、大きさ)。盤面の左に、上端と下端をそろえる。`battle/view.rs` と `effect/` が共有する。
+pub fn incoming_gauge(board: &BoardSize) -> (Vec2, Vec2) {
+    let size = board_size(board);
+    (
+        BOARD_CENTER - Vec2::new(size.x / 2.0 + GAUGE_SPACE - GAUGE_WIDTH / 2.0, 0.0),
+        Vec2::new(GAUGE_WIDTH, size.y),
     )
 }
 

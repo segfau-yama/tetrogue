@@ -1,7 +1,8 @@
 //! 敵の Entity(`Enemy`)の作成と、敵の領域(右半分)の描画。上から、攻撃バー(次の攻撃のライン数と残り時間)、敵の見た目(いまはプレースホルダー。名前と階、ボスの表示)、HP バー(現在値 / 最大値)。
 //! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、バーと文字は、値が変わったときだけ更新する。
 use crate::game::enemy::component::{
-    AttackBar, AttackGauge, AttackText, Bounty, Enemy, EnemyStats, Health, HealthGauge, HealthText,
+    AttackBar, AttackGauge, AttackText, Bounty, Enemy, EnemyFigure, EnemyStats, Health,
+    HealthGauge, HealthText,
 };
 use crate::game::run::component::Run;
 use crate::game::shared::component::Player;
@@ -86,6 +87,7 @@ pub fn enemy_spawn_system(
             panel.spawn((AttackGauge, gauge(ATTACK_BAR_Y, ATTACK_COLOR)));
             panel.spawn((HealthGauge, gauge(HEALTH_BAR_Y, HEALTH_COLOR)));
             panel.spawn((
+                EnemyFigure,
                 Sprite::from_color(
                     if enemy.is_boss() {
                         BOSS_FIGURE_COLOR

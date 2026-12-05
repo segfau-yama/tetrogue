@@ -222,3 +222,7 @@ pub struct HealthGauge;
 /// HP バーの文字(`Text2d`)。現在値 / 最大値。
 #[derive(Component)]
 pub struct HealthText;
+
+/// 敵の見た目(シルエット)のスプライトの印(`Enemy` の子)。演出がフラッシュ・揺れ・踏み込み・破片飛散の対象にする。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnemyFigure;

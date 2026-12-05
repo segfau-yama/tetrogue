@@ -18,7 +18,7 @@ use crate::game::shared::component::{
     ActiveEffect, Caption, Card, Debuff, Group, Limit, Player, Price, Relic,
 };
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
-use crate::game::shared::message::{LockResult, Locked};
+use crate::game::shared::message::{HardDropped, LockResult, Locked};
 use crate::game::shared::schedule::AppState;
 use bevy::ecs::query::QueryFilter;
 use bevy::input::ButtonInput;
@@ -148,9 +148,15 @@ pub fn hard_drop_system(
     board: Single<&Board, Without<Defeated>>,
     mut score_board: Single<&mut ScoreBoard>,
     mut active: Single<ActiveMino>,
+    mut hard_dropped: MessageWriter<HardDropped>,
 ) {
     let board = *board;
-    let (dropped, scored) = Placement::hard_drop(active.mino(), board, **score_board);
+    let before = active.mino();
+    let (dropped, scored) = Placement::hard_drop(before, board, **score_board);
+    hard_dropped.write(HardDropped {
+        before,
+        after: dropped,
+    });
     active.set(dropped);
     score_board.set_if_neq(scored);
 }

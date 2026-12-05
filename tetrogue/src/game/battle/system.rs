@@ -9,7 +9,9 @@ use crate::game::enemy::component::{Bounty, Enemy, Health};
 use crate::game::run::component::{Life, Run};
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::config::{BattleConfig, ControlConfig};
-use crate::game::shared::message::{Attacked, BattleWon, Locked, RunEnded};
+use crate::game::shared::message::{
+    Attacked, BattleWon, Damaged, HardDropped, LinesRisen, Locked, RunEnded,
+};
 use crate::game::shared::schedule::AppState;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
@@ -23,13 +25,19 @@ pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: R
         .insert(OffsetRate::new(config.points_per_line));
 }
 
-/// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に、前の戦闘の `Attacked` と `Locked` を空にする。
+/// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に、前の戦闘の Message を空にする。
 pub fn messages_clear_system(
     mut attacked: ResMut<Messages<Attacked>>,
     mut locked: ResMut<Messages<Locked>>,
+    mut hard_dropped: ResMut<Messages<HardDropped>>,
+    mut damaged: ResMut<Messages<Damaged>>,
+    mut lines_risen: ResMut<Messages<LinesRisen>>,
 ) {
     attacked.clear();
     locked.clear();
+    hard_dropped.clear();
+    damaged.clear();
+    lines_risen.clear();
 }
 
 /// キューの時間を進め、敵の攻撃(`Attacked`)を末尾に積む。時間を進めてから積むので、積んだ攻撃は、満タンの残り時間で始まる。
@@ -69,17 +77,26 @@ pub fn damage_system(
     rate: Single<&OffsetRate, With<Player>>,
     bout: Single<(&mut CountedScore, &mut AttackQueue)>,
     mut health: Single<&mut Health, With<Enemy>>,
+    mut damaged_messages: MessageWriter<Damaged>,
 ) {
     let (mut counted, mut queue) = bout.into_inner();
     let points = score_board.score().saturating_sub(counted.score());
     if points == 0 {
         return;
     }
+    let before_lines = queue.total_lines();
     let (offset, damage) = queue.clone().offset(points, **rate);
+    let offset_lines = before_lines.saturating_sub(offset.total_lines());
     queue.set_if_neq(offset);
     counted.set_if_neq(CountedScore::new(score_board.score()));
     let damaged = health.damage(damage);
     health.set_if_neq(damaged);
+    if damage > 0 || offset_lines > 0 {
+        damaged_messages.write(Damaged {
+            damage,
+            offset_lines,
+        });
+    }
 }
 
 /// ライン消去のない固定があったとき、時間が来た攻撃のラインを、盤面(`Field`)の下からせり上がらせる(`BoardService::add_line`)。
@@ -88,6 +105,7 @@ pub fn damage_system(
 pub fn rise_system(
     mut commands: Commands,
     mut locked: MessageReader<Locked>,
+    mut risen_messages: MessageWriter<LinesRisen>,
     field: Single<(Entity, &mut Board), Without<Defeated>>,
     mut queue: Single<&mut AttackQueue>,
 ) {
@@ -106,6 +124,7 @@ pub fn rise_system(
         return;
     }
     queue.set_if_neq(rest);
+    risen_messages.write(LinesRisen { lines });
     let (raised, top_out) = (0..lines).fold((board.clone(), false), |(before, out), _| {
         let after = BoardService::add_line(before.clone());
         let out =

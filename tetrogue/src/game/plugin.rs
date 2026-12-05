@@ -4,12 +4,12 @@ use super::shared::config::{
     BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
 };
 use super::shared::layout::{BACKGROUND_COLOR, camera_setup_system, install_font, ui_scale_system};
-use super::shared::message::{Attacked, Locked, MenuChosen};
+use super::shared::message::{Attacked, Damaged, HardDropped, LinesRisen, Locked, MenuChosen};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
 use super::shared::ui;
 use super::{
-    battle, board, card, debuff, enemy, hold, mino, next, relic, run, save, score, settings, shop,
-    title,
+    battle, board, card, debuff, effect, enemy, hold, mino, next, relic, run, save, score,
+    settings, shop, title,
 };
 use bevy::prelude::*;
 
@@ -26,6 +26,9 @@ impl bevy::prelude::Plugin for Plugin {
             .add_computed_state::<InRun>()
             .add_message::<Locked>()
             .add_message::<Attacked>()
+            .add_message::<HardDropped>()
+            .add_message::<Damaged>()
+            .add_message::<LinesRisen>()
             .add_message::<MenuChosen>()
             .init_resource::<UiScale>()
             .insert_resource(ClearColor(BACKGROUND_COLOR))
@@ -91,6 +94,12 @@ impl bevy::prelude::Plugin for Plugin {
                 settings::Plugin,
                 title::Plugin,
             ))
-            .add_plugins((enemy::Plugin, debuff::Plugin, battle::Plugin, ui::Plugin));
+            .add_plugins((
+                enemy::Plugin,
+                debuff::Plugin,
+                battle::Plugin,
+                effect::Plugin,
+                ui::Plugin,
+            ));
     }
 }

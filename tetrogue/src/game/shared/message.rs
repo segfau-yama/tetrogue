@@ -1,4 +1,4 @@
-//! 通知の型。毎フレーム読む `Message`(`Locked`、`Attacked`、`MenuChosen`)と、observer が受ける `Event`(`BattleWon`、`RunEnded`)を置く。
+//! 通知の型。毎フレーム読む `Message`(`Locked`、`Attacked`、`HardDropped`、`Damaged`、`LinesRisen`、`MenuChosen`)と、observer が受ける `Event`(`BattleWon`、`RunEnded`)を置く。
 use crate::game::core::models::mino::{Index, Mino};
 use crate::game::core::models::score_board::ScoreBoard;
 use bevy::prelude::{Entity, Event, Message};
@@ -64,6 +64,31 @@ pub struct Attacked {
     pub lines: u32,
     /// 盤面へせり上がるまでの時間。
     pub delay: Duration,
+}
+
+/// ハードドロップでミノを落としたときの通知。`hard_drop_system` が出し、演出が縦トレイルと着地バウンスに使う。
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HardDropped {
+    /// 落とす前のミノ。
+    pub before: Mino,
+    /// 着地位置へ落としたあとのミノ。
+    pub after: Mino,
+}
+
+/// スコアの増分で相殺または敵へのダメージが起きたときの通知。`damage_system` が `damage > 0 || offset_lines > 0` のときだけ出す。
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Damaged {
+    /// 敵の HP へ入ったダメージ。
+    pub damage: u64,
+    /// 相殺で打ち消したライン数。
+    pub offset_lines: u32,
+}
+
+/// おじゃま行が盤面へせり上がったときの通知。`rise_system` が `lines > 0` のときだけ出す。
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinesRisen {
+    /// せり上がったライン数。
+    pub lines: u32,
 }
 
 /// メニューで決定キーが押されたとき、選んでいる項目の Entity を知らせる。`menu_input_system` が出す。項目の印(`Start`・`Take` など)を見て動くのは、各画面。

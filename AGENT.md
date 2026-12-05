@@ -55,7 +55,7 @@
 
 ### 2.5 演出
 
-- 演出(フラッシュ、粒子、揺れなど)は最後の段階で入れる。専用のフォルダに置き、`Locked` などの Message を読むだけにして、ゲームの進行を複雑にしない。
+- 演出(フラッシュ、粒子、揺れ、攻撃弾、ダメージ数値、白残像バー、撃破演出など)は専用のフォルダ(`effect`)に置き、`Locked`・`HardDropped`・`Damaged`・`Attacked`・`LinesRisen` の Message を読むだけにして、ゲームの進行(`SpawnCheck`〜`Judge`)を止めたり複雑にしたりしない。
 
 ## 3. 構成
 
@@ -81,14 +81,14 @@ tetrogue/src/game/
     services/logic/    1つのデータ型で完結する動き(`tetris_core::logic`)。`MinoService`・`BoardService`・`ScoreBoardService`。呼ぶ側はサービスを通す
   shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`、レリック・カード・デバフの部品(`Relic`・`Card`・`Debuff`・`ActiveDebuff`・`Limit`・`Price`・`Caption`・`Group`・`InstanceOf`)と、定義(レリックかカード)を持たせる `Grant`・能力の印を付け外しする `flag_system`)
     ui/      UI の部品(`component.rs`)、その描画(`view.rs`)、操作(`system.rs`)。影つきの文字、`Screen`(全画面の縦並び)、`Panel`(UI 版の枠つきの箱。縦並びが既定で、横並びは `Panel::row` / `Panel::row_at`)、`HeaderBar`(画面上部の枠つきの横長バー。絶対位置は `HeaderBar::at`)、`IconBox`(略号アイコンの枠。文字入りは `IconBox::label`)、`HeadingText`・`BodyText`・`NoteText`(見出し・本文・補足の文字)、`Menu` + `MenuItem`(`Menu` は `columns` 列のグリッドで、`(menu, menu.node())` で作る。子は項目(`MenuItem`。枠つきのボタンで、中身の文字などは、項目を作る画面が子に持ち、書き換えも画面が行う。文字だけなら `MenuItem::label`、カード型は `MenuItem::card_node`、複数列にまたぐ項目は `MenuItem::span_node`)だけ。選択と決定は `menu_input_system` が見て(上下は1行ずつ動いて端で止まり、左右は1つずつで端を巡る。決定は `MenuChosen` で知らせる)、位置は子の順で決まる。`menu_view_system` は、選んでいる項目の枠と地の色だけを描く。項目の動作は、項目に付ける印の Component で決める。例: 獲得画面の `Pick`・`Skip`)、`Gauge`(横のバーの中身。`gauge_view_system` が幅を決める)、`Frame`(枠つきの地。付けると、地のスプライトと4辺の子が付く)。画面は、部品を付けるだけにする。色は無彩色(`shared/layout.rs` の枠・地・見出し・選択の色)で、強調の色(攻撃の橙、HP の緑、被弾の赤)は、使うフォルダが持つ
-  関心事のフォルダ: board, mino, next, hold, score, battle, enemy, debuff, run, relic, card, save, shop, settings, title
+  関心事のフォルダ: board, mino, next, hold, score, battle, enemy, effect, debuff, run, relic, card, save, shop, settings, title
 ```
 
 - 各フォルダは `mod.rs`・`plugin.rs`・`component.rs`・`system.rs`・`view.rs`(描画)のうち必要なものを持つ。
 - サービスの型は、差し替えない規則は `Collision`、差し替える規則は `NormalRotation` のように名づける。`services/logic/` の型は、データ型の名前に `Service` を付ける(`MinoService` など)。付けないとデータ型と名前がぶつかるため。
 - 1つのフォルダのファイルが6つ以上になったら、ユーザーに相談する(`mod.rs` は数えない)。
 - 設定(toml)は、ビルド時に埋め込む変わらない基準値(盤面、操作、敵、相殺など)だけ。機能の一覧を設定ファイルに書かない(2.2)。
-- **依存の向き:** `tetris_core` ← `core` ← 関心事のフォルダ。フォルダ同士は `shared` ← `score` ← `board` ← `mino` ← `next`・`hold`、`board` ← `battle`、`enemy` ← `battle` のように下から上へ参照しない。循環は禁止。`score` は、表示と、スコア強化のカード・消去スコア倍率(`ClearBonus`)の定義と効果(4.5)を持ち、`core` と `shared` だけに依存する。`board`・`mino`・`hold` は、代償つきカードの定義で `score` の `ClearBonus` を参照する。`relic` は `shared`・`run`・`save` だけに依存し、効果のフォルダ(`mino`・`next`・`hold`・`board`)の型を知らない。効果のフォルダは、`shared` だけを見て自分のレリックの定義を作り、`relic` に依存しない。`card` は `shared` と `shared/ui` だけに依存し、効果の型(`score` など)を知らない。効果のフォルダは、`card` に依存せず自分のカードの定義を作る。`debuff` は `shared`・`run` だけに依存し、効果のフォルダ(`board`・`mino`・`next`・`hold`)の型を知らない。効果のフォルダは、`shared` だけを見て自分のデバフの定義を作り、発動中の効果は `With<ActiveDebuff>` で絞って読み、`debuff` に依存しない。`shop` は `shared`・`shared/ui`・`save` だけに依存し、`relic` と効果のフォルダの型を知らない。レリックの定義は、`With<Relic>` と、定義だけが持つ `Limit`・`Price`・`Caption`・`Name` を読む query で探す。売るのは、すべてのレリックの定義(上限に達したものは売り切れと示す)。買うと `Profile` を書き換えて保存する(`save` と並ぶ、`Profile` の書き手。書いたらすぐ `SaveStore::save`)。`settings` は `shared`・`shared/ui` だけに依存する。`title` は `shared`・`shared/ui`・`save` だけに依存し、`relic` や効果のフォルダの型を知らない。
+- **依存の向き:** `tetris_core` ← `core` ← 関心事のフォルダ。フォルダ同士は `shared` ← `score` ← `board` ← `mino` ← `next`・`hold`、`board` ← `battle`、`enemy` ← `battle` のように下から上へ参照しない。循環は禁止。`score` は、表示と、スコア強化のカード・消去スコア倍率(`ClearBonus`)の定義と効果(4.5)を持ち、`core` と `shared` だけに依存する。`board`・`mino`・`hold` は、代償つきカードの定義で `score` の `ClearBonus` を参照する。`relic` は `shared`・`run`・`save` だけに依存し、効果のフォルダ(`mino`・`next`・`hold`・`board`)の型を知らない。効果のフォルダは、`shared` だけを見て自分のレリックの定義を作り、`relic` に依存しない。`card` は `shared` と `shared/ui` だけに依存し、効果の型(`score` など)を知らない。効果のフォルダは、`card` に依存せず自分のカードの定義を作る。`debuff` は `shared`・`run` だけに依存し、効果のフォルダ(`board`・`mino`・`next`・`hold`)の型を知らない。効果のフォルダは、`shared` だけを見て自分のデバフの定義を作り、発動中の効果は `With<ActiveDebuff>` で絞って読み、`debuff` に依存しない。`shop` は `shared`・`shared/ui`・`save` だけに依存し、`relic` と効果のフォルダの型を知らない。レリックの定義は、`With<Relic>` と、定義だけが持つ `Limit`・`Price`・`Caption`・`Name` を読む query で探す。売るのは、すべてのレリックの定義(上限に達したものは売り切れと示す)。買うと `Profile` を書き換えて保存する(`save` と並ぶ、`Profile` の書き手。書いたらすぐ `SaveStore::save`)。`settings` は `shared`・`shared/ui` だけに依存する。`title` は `shared`・`shared/ui`・`save` だけに依存し、`relic` や効果のフォルダの型を知らない。`effect` は `core`・`shared`・`board`・`enemy` だけに依存し、ほかのフォルダは `effect` に依存しない。
 
 ### 3.3 戦闘の開始(`OnEnter(Battle)`)
 

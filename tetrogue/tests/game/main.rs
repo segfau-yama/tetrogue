@@ -4,6 +4,7 @@ mod board;
 mod card;
 mod core;
 mod debuff;
+mod effect;
 mod enemy;
 mod fixtures;
 mod hold;
