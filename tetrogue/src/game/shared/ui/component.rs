@@ -1,4 +1,6 @@
-use crate::game::shared::layout::{FRAME_COLOR, FRAME_THICKNESS, text_font};
+use crate::game::shared::layout::{
+    FRAME_COLOR, FRAME_THICKNESS, NORMAL_COLOR, PANEL_COLOR, SELECTED_COLOR, text_font, ui_node,
+};
 use bevy::prelude::*;
 
 /// 全画面の UI の印。全画面・縦並び・中央の `Node` を必須にする(タイトル、獲得画面、ラン終了画面)。
@@ -21,6 +23,195 @@ impl Screen {
             row_gap: Val::Px(Self::ROW_GAP),
             ..default()
         }
+    }
+}
+
+/// UI 版の枠つきの箱の印。縦並びの `Node`、枠の色(`FRAME_COLOR`)、地の色(`PANEL_COLOR`)を必須にする。
+/// 戦闘画面用のスプライトの枠(`Frame`)とは別。横並びにするなら `(Panel, Panel::row())`、絶対位置の横並びなら `(Panel, Panel::row_at(center, size))` を使う。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[require(
+    Node = Panel::node(),
+    BorderColor = BorderColor::all(FRAME_COLOR),
+    BackgroundColor = BackgroundColor(PANEL_COLOR)
+)]
+pub struct Panel;
+
+impl Panel {
+    /// 内側の余白。
+    pub const PADDING: f32 = 24.0;
+    /// 子の間隔。
+    pub const GAP: f32 = 16.0;
+
+    /// 枠つきで、子を縦に並べる `Node`。
+    pub fn node() -> Node {
+        Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(Self::GAP),
+            padding: UiRect::all(Val::Px(Self::PADDING)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
+            ..default()
+        }
+    }
+
+    /// 枠つきで、子を横に並べて縦中央にそろえる `Node`。
+    pub fn row() -> Node {
+        Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(Self::GAP),
+            padding: UiRect::all(Val::Px(Self::PADDING)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
+            ..default()
+        }
+    }
+
+    /// `ui_node(center, size)` の位置と大きさに、`Panel::row` の並び・余白・枠を合わせた `Node`。
+    pub fn row_at(center: Vec2, size: Vec2) -> Node {
+        Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(Self::GAP),
+            padding: UiRect::all(Val::Px(Self::PADDING)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
+            ..ui_node(center, size)
+        }
+    }
+}
+
+/// 画面上部の枠つきの横長バーの印。幅いっぱい・左右寄せの `Node` と枠の色(`FRAME_COLOR`)を必須にする。
+/// 絶対位置に置くなら `(HeaderBar, HeaderBar::at(center, size))` を使う。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[require(Node = HeaderBar::node(), BorderColor = BorderColor::all(FRAME_COLOR))]
+pub struct HeaderBar;
+
+impl HeaderBar {
+    /// 左右の内側の余白。
+    pub const PADDING_X: f32 = 24.0;
+    /// 上下の内側の余白。
+    pub const PADDING_Y: f32 = 12.0;
+
+    /// 幅いっぱいで、子を左右の端へ離して縦中央にそろえる `Node`。
+    pub fn node() -> Node {
+        Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::axes(Val::Px(Self::PADDING_X), Val::Px(Self::PADDING_Y)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
+            ..default()
+        }
+    }
+
+    /// `ui_node(center, size)` の位置と大きさに、`HeaderBar::node` の並び・余白・枠を合わせた `Node`。
+    pub fn at(center: Vec2, size: Vec2) -> Node {
+        Node {
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::axes(Val::Px(Self::PADDING_X), Val::Px(Self::PADDING_Y)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
+            ..ui_node(center, size)
+        }
+    }
+}
+
+/// 略号アイコンの枠の印。最小幅と高さが `SIZE` の枠つき `Node` と枠の色(`NORMAL_COLOR`)を必須にする。
+/// 短い略号は正方形に収まり、長めの略号(`NEXT×6` など)でも幅が広がってはみ出さない。略号の文字だけを入れるなら `IconBox::label` を使う。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[require(Node = IconBox::node(), BorderColor = BorderColor::all(NORMAL_COLOR))]
+pub struct IconBox;
+
+impl IconBox {
+    /// 枠の最小幅と高さ。
+    pub const SIZE: f32 = 68.0;
+    /// 中の文字の大きさ。
+    pub const FONT: f32 = 20.0;
+    /// 左右の内側の余白。
+    pub const PADDING_X: f32 = 8.0;
+
+    /// 最小幅・高さが `SIZE` で、中身を中央に置く `Node`。
+    pub fn node() -> Node {
+        Node {
+            min_width: Val::Px(Self::SIZE),
+            height: Val::Px(Self::SIZE),
+            padding: UiRect::horizontal(Val::Px(Self::PADDING_X)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        }
+    }
+
+    /// 略号の文字を入れたアイコン枠。
+    pub fn label(text: impl Into<String>) -> impl Bundle {
+        (Self, children![(Text::new(text), text_font(Self::FONT))])
+    }
+}
+
+/// 見出しの文字の印。`HeadingText::new` で、見出しの大きさ(`FONT`)と色(`COLOR`)を付けた `Text` の組を作る。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeadingText;
+
+impl HeadingText {
+    /// 見出しの文字の大きさ。
+    pub const FONT: f32 = 30.0;
+    /// 見出しの文字の色。
+    pub const COLOR: Color = SELECTED_COLOR;
+
+    /// 見出しの文字(`HeadingText`・`Text`・`TextFont`・`TextColor`)。
+    #[allow(clippy::new_ret_no_self)]
+    pub fn new(text: impl Into<String>) -> impl Bundle {
+        (
+            Self,
+            Text::new(text),
+            text_font(Self::FONT),
+            TextColor(Self::COLOR),
+        )
+    }
+}
+
+/// 本文の文字の印。`BodyText::new` で、本文の大きさ(`FONT`)と色(`COLOR`)を付けた `Text` の組を作る。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BodyText;
+
+impl BodyText {
+    /// 本文の文字の大きさ。
+    pub const FONT: f32 = 24.0;
+    /// 本文の文字の色。
+    pub const COLOR: Color = Color::WHITE;
+
+    /// 本文の文字(`BodyText`・`Text`・`TextFont`・`TextColor`)。
+    #[allow(clippy::new_ret_no_self)]
+    pub fn new(text: impl Into<String>) -> impl Bundle {
+        (
+            Self,
+            Text::new(text),
+            text_font(Self::FONT),
+            TextColor(Self::COLOR),
+        )
+    }
+}
+
+/// 補足・説明の文字の印。`NoteText::new` で、補足の大きさ(`FONT`)と色(`COLOR`)を付けた `Text` の組を作る。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoteText;
+
+impl NoteText {
+    /// 補足の文字の大きさ。
+    pub const FONT: f32 = 20.0;
+    /// 補足の文字の色。
+    pub const COLOR: Color = NORMAL_COLOR;
+
+    /// 補足の文字(`NoteText`・`Text`・`TextFont`・`TextColor`)。
+    #[allow(clippy::new_ret_no_self)]
+    pub fn new(text: impl Into<String>) -> impl Bundle {
+        (
+            Self,
+            Text::new(text),
+            text_font(Self::FONT),
+            TextColor(Self::COLOR),
+        )
     }
 }
 
@@ -126,6 +317,27 @@ impl MenuItem {
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
+        }
+    }
+
+    /// カード型の選択ボタンの `Node`。中身を縦に積み、幅いっぱいに広げる。
+    pub fn card_node() -> Node {
+        Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Stretch,
+            justify_content: JustifyContent::FlexStart,
+            row_gap: Val::Px(14.0),
+            padding: UiRect::all(Val::Px(24.0)),
+            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
+            ..default()
+        }
+    }
+
+    /// 複数列の `Menu` で、`columns` 列ぶんの幅を占めるボタンの `Node`(最下行の「スキップ」「もどる」用)。
+    pub fn span_node(columns: u16) -> Node {
+        Node {
+            grid_column: GridPlacement::span(columns),
+            ..Self::node()
         }
     }
 
