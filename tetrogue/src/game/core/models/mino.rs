@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::board::Board;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MinoKind {
     I,
     O,
@@ -45,6 +45,37 @@ impl MinoKind {
             i: board.hidden_rows() as i32 - 1,
             j: (board.width() as i32 - self.shape().len() as i32) / 2,
         }
+    }
+
+    /// `(0, 0)` を基準にした、指定の向きでの4マスの相対座標。
+    pub fn offsets(self, direction: Direction) -> Vec<Index> {
+        let shape = self.shape();
+        // O は回転しても形が変わらない。
+        let turns = match (self, direction) {
+            (MinoKind::O, _) | (_, Direction::North) => 0,
+            (_, Direction::East) => 1,
+            (_, Direction::South) => 2,
+            (_, Direction::West) => 3,
+        };
+        shape
+            .iter()
+            .enumerate()
+            .flat_map(|(row, line)| {
+                line.iter()
+                    .enumerate()
+                    .map(move |(col, &cell)| (row, col, cell))
+            })
+            .filter(|&(_, _, cell)| cell == 1)
+            .map(|(row, col, _)| {
+                // 時計回りに90度回すと、(行, 列) は (列, 一辺 - 1 - 行) になる。
+                let (row, col) =
+                    (0..turns).fold((row, col), |(row, col), _| (col, shape.len() - 1 - row));
+                Index {
+                    i: row as i32,
+                    j: col as i32,
+                }
+            })
+            .collect()
     }
 
     /// 北向きの形。1 がブロックのあるマスを表す。
@@ -92,7 +123,7 @@ impl MinoKind {
 }
 
 /// ミノの向き。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
     North,
     East,
@@ -102,10 +133,66 @@ pub enum Direction {
 
 /// 盤面上の座標。`i` が行、`j` が列(下・右が正)。
 /// 盤面の外に出ることもあるため符号付きにする。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Index {
     pub i: i32,
     pub j: i32,
+}
+
+/// 操作中のミノのロックダウン状態。
+/// ロックダウンの進行やリセット計算は `MinoService` が行い、ここではデータだけを保持する。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LockDownState {
+    count: u32,
+    timer: Duration,
+    lock_time: Duration,
+    last_rotation: Option<Direction>,
+    lowest: i32,
+    count_max: u32,
+}
+
+impl LockDownState {
+    pub fn new(
+        count: u32,
+        timer: Duration,
+        lock_time: Duration,
+        last_rotation: Option<Direction>,
+        lowest: i32,
+        count_max: u32,
+    ) -> Self {
+        Self {
+            count,
+            timer,
+            lock_time,
+            last_rotation,
+            lowest,
+            count_max,
+        }
+    }
+
+    pub fn count(&self) -> u32 {
+        self.count
+    }
+
+    pub fn timer(&self) -> Duration {
+        self.timer
+    }
+
+    pub fn lock_time(&self) -> Duration {
+        self.lock_time
+    }
+
+    pub fn last_rotation(&self) -> Option<Direction> {
+        self.last_rotation
+    }
+
+    pub fn lowest(&self) -> i32 {
+        self.lowest
+    }
+
+    pub fn count_max(&self) -> u32 {
+        self.count_max
+    }
 }
 
 /// ミノの状態。配列の中でのミノの役割と、その役割ごとのデータを表す。
@@ -183,32 +270,56 @@ impl Mino {
 
     /// ミノが占める盤面上の座標。
     pub fn cells(&self) -> Vec<Index> {
-        let shape = self.kind.shape();
-        // O は回転しても形が変わらない。
-        let turns = match (self.kind, self.direction) {
-            (MinoKind::O, _) | (_, Direction::North) => 0,
-            (_, Direction::East) => 1,
-            (_, Direction::South) => 2,
-            (_, Direction::West) => 3,
-        };
-        shape
-            .iter()
-            .enumerate()
-            .flat_map(|(row, line)| {
-                line.iter()
-                    .enumerate()
-                    .map(move |(col, &cell)| (row, col, cell))
-            })
-            .filter(|&(_, _, cell)| cell == 1)
-            .map(|(row, col, _)| {
-                // 時計回りに90度回すと、(行, 列) は (列, 一辺 - 1 - 行) になる。
-                let (row, col) =
-                    (0..turns).fold((row, col), |(row, col), _| (col, shape.len() - 1 - row));
-                Index {
-                    i: self.index.i + row as i32,
-                    j: self.index.j + col as i32,
-                }
+        self.kind
+            .offsets(self.direction)
+            .into_iter()
+            .map(|offset| Index {
+                i: self.index.i + offset.i,
+                j: self.index.j + offset.j,
             })
             .collect()
+    }
+}
+
+impl From<(MinoKind, Index, Direction, LockDownState)> for Mino {
+    fn from(
+        (kind, index, direction, lock_down): (MinoKind, Index, Direction, LockDownState),
+    ) -> Self {
+        Self::new(
+            kind,
+            index,
+            direction,
+            MinoState::Move {
+                count: lock_down.count,
+                timer: lock_down.timer,
+                lock_time: lock_down.lock_time,
+                last_rotation: lock_down.last_rotation,
+                lowest: lock_down.lowest,
+                count_max: lock_down.count_max,
+            },
+        )
+    }
+}
+
+impl From<Mino> for (MinoKind, Index, Direction, LockDownState) {
+    /// 操作中の `Mino`(`MinoState::Move`)を4つの部品に分解する。
+    /// 暫定: `MinoState::Move` 以外の状態で呼ぶとパニックする(`MinoState` の廃止で全単射になる)。
+    fn from(mino: Mino) -> Self {
+        match mino.state {
+            MinoState::Move {
+                count,
+                timer,
+                lock_time,
+                last_rotation,
+                lowest,
+                count_max,
+            } => (
+                mino.kind,
+                mino.index,
+                mino.direction,
+                LockDownState::new(count, timer, lock_time, last_rotation, lowest, count_max),
+            ),
+            other => panic!("操作中以外の Mino は分解できない: {other:?}"),
+        }
     }
 }
