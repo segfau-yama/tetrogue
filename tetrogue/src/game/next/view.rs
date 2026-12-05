@@ -1,10 +1,9 @@
 //! NEXT の枠の Entity(`NextPanel`)の作成と、Next のミノの描画。表示数(`NextCount`)が 0(古典ルール)なら、枠もミノも表示しない。
 //! 枠は、内部の待ち行列の長さ(`NEXT_LEN`)ぶんの高さで、戦闘の開始時に作る。
-use crate::game::core::models::mino::{Mino, MinoState};
-use crate::game::core::services::spawn::NEXT_LEN;
+use crate::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
-use crate::game::next::component::{NextCount, NextPanel};
+use crate::game::next::component::{NEXT_LEN, NextCount, NextPanel, Queued};
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{
     CELL, FONT, HEADER, HEADER_COLOR, HEADER_PADDING, MINI_CELL, SIDE_PANEL, Z_BLOCK, Z_GRID,
@@ -14,6 +13,7 @@ use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::Frame;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
+use std::time::Duration;
 
 /// NEXT の1つ分の高さ。
 pub const SLOT: f32 = 88.0;
@@ -77,16 +77,17 @@ pub fn panel_system(
     panel.set_if_neq(shown(&next_count));
 }
 
-/// `next_system` が更新する、ミノの Entity の Component。
+/// `next_system` が更新する、待ち行列のミノの Entity の Component。
 type NextLook = (
-    &'static Mino,
+    &'static MinoKind,
+    &'static Queued,
     &'static mut Look,
     &'static mut Transform,
     &'static mut Visibility,
     &'static Children,
 );
 
-/// next 状態のミノの位置と大きさ、子のスプライトの位置を更新する。順番の位置に、小さく置く。
+/// 待ち行列(`Queued`)のミノの位置と大きさ、子のスプライトの位置を更新する。順番の位置に、小さく置く。
 /// 表示数(`NextCount`)以降の Next は、表示しない。古典ルールの表示数は 0 なので、1つも見えない。
 pub fn next_system(
     player: Single<(&BoardSize, &NextCount), With<Player>>,
@@ -94,15 +95,23 @@ pub fn next_system(
     mut blocks: Blocks,
 ) {
     let (board, next_count) = *player;
-    for (mino, mut look, mut transform, mut visibility, children) in &mut minos {
-        let MinoState::Next { count } = mino.state() else {
-            continue;
-        };
-        if !look.update(*mino, next_count.count()) {
+    for (kind, queued, mut look, mut transform, mut visibility, children) in &mut minos {
+        let count = queued.count();
+        // `mino_system`(`extra = 0`)・`hold_mino_system` と衝突しない暫定キー。
+        let key = Mino::new(
+            *kind,
+            Index {
+                i: count as i32,
+                j: 0,
+            },
+            Direction::North,
+            LockDownState::new(0, Duration::ZERO, Duration::ZERO, None, 0, 0),
+        );
+        if !look.update(key, 1 + next_count.count()) {
             continue;
         }
         let scale = MINI_CELL / CELL;
-        let offsets = offsets(mino);
+        let offsets = offsets(*kind, Direction::North);
         let min = offsets.iter().fold(Vec2::MAX, |a, &b| a.min(b));
         let max = offsets.iter().fold(Vec2::MIN, |a, &b| a.max(b));
         let center = (min + max) / 2.0;

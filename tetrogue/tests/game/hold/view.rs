@@ -2,7 +2,7 @@ use crate::fixtures::{app, frame, held, moving_entity, tap};
 use crate::hold::system::hold_app;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-use tetrogue::game::core::models::mino::Mino;
+use tetrogue::game::core::models::mino::Index;
 use tetrogue::game::hold::component::HoldPanel;
 use tetrogue::game::shared::layout::{CELL, MINI_CELL, Z_ACTIVE, Z_BLOCK, cell_center};
 
@@ -49,21 +49,14 @@ fn ホールドしたミノは枠の中に小さく出る() {
     assert_eq!(visibility, Visibility::Inherited);
     // 盤面の左に出る。
     let board = crate::fixtures::size_of(&mut app);
-    assert!(
-        transform.translation.x
-            < cell_center(
-                &board,
-                tetrogue::game::core::models::mino::Index { i: 20, j: 0 }
-            )
-            .x
-    );
+    assert!(transform.translation.x < cell_center(&board, Index { i: 20, j: 0 }).x);
 }
 
 #[test]
 fn 出現位置から動かさずにホールドして戻すと_操作中の位置と大きさに戻る() {
     let mut app = hold_app();
     let first = moving_entity(&mut app);
-    let first_mino = *app.world().get::<Mino>(first).unwrap();
+    let first_index = *app.world().get::<Index>(first).unwrap();
     tap(&mut app, KeyCode::KeyC);
     // 次のミノを固定して、もう一度ホールドする(最初のミノが戻る)。
     tap(&mut app, KeyCode::Space);
@@ -74,7 +67,7 @@ fn 出現位置から動かさずにホールドして戻すと_操作中の位�
     let transform = transform_of(&app, first);
     assert_eq!(
         transform.translation,
-        cell_center(&board, first_mino.index()).extend(Z_ACTIVE)
+        cell_center(&board, first_index).extend(Z_ACTIVE)
     );
     assert_eq!(transform.scale, Vec3::ONE);
     // 入れ替わりで、ホールドの枠に出るミノも変わる。

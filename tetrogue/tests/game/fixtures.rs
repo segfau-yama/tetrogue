@@ -11,12 +11,14 @@ use tetrogue::game::battle::component::AttackQueue;
 use tetrogue::game::battle::component::Bout;
 use tetrogue::game::board::component::MISS_PAUSE;
 use tetrogue::game::board::component::{Defeated, Field};
+use tetrogue::game::core::adapter::{Active, ActiveMino, ActiveMinoReadOnly};
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
+use tetrogue::game::hold::component::{HoldLocked, Stored};
 use tetrogue::game::mino::component::LockDownRule;
-use tetrogue::game::next::component::NextCount;
+use tetrogue::game::next::component::{NextCount, Queued};
 use tetrogue::game::relic::component::Gained;
 use tetrogue::game::run::component::{Life, Run};
 use tetrogue::game::save::component::Profile;
@@ -49,14 +51,14 @@ pub fn mino_with_lock(
         kind,
         Index { i, j },
         direction,
-        MinoState::Move {
+        LockDownState::new(
             count,
-            timer: Duration::from_millis(timer_ms),
-            lock_time: Duration::from_millis(lock_ms),
-            last_rotation: None,
-            lowest: i,
-            count_max: count,
-        },
+            Duration::from_millis(timer_ms),
+            Duration::from_millis(lock_ms),
+            None,
+            i,
+            count,
+        ),
     )
 }
 
@@ -66,19 +68,15 @@ pub fn rotated_mino(kind: MinoKind, i: i32, j: i32, direction: Direction) -> Min
         kind,
         Index { i, j },
         direction,
-        MinoState::Move {
-            count: 0,
-            timer: Duration::ZERO,
-            lock_time: Duration::ZERO,
-            last_rotation: Some(Direction::North),
-            lowest: i,
-            count_max: 0,
-        },
+        LockDownState::new(
+            0,
+            Duration::ZERO,
+            Duration::ZERO,
+            Some(Direction::North),
+            i,
+            0,
+        ),
     )
-}
-
-pub fn next_mino(kind: MinoKind, index: Index, count: u32) -> Mino {
-    Mino::new(kind, index, Direction::North, MinoState::Next { count })
 }
 
 /// 文字列の行から盤面を作る。`#` が固定済みのブロック、`.` が空き。
@@ -357,66 +355,92 @@ pub fn wait(app: &mut App, ms: u64) {
 pub fn moving(app: &mut App) -> Mino {
     let world = app.world_mut();
     world
-        .query::<&Mino>()
-        .iter(world)
-        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
-        .copied()
+        .query::<ActiveMinoReadOnly>()
+        .single(world)
         .expect("操作中のミノがある")
+        .mino()
 }
 
-/// 状態が `matches` に合うミノ(なければ panic)。
-pub fn mino_where(app: &mut App, matches: impl Fn(MinoState) -> bool) -> Mino {
+/// 保管中のミノの種類と使用済みかどうか(なければ `None`)。
+pub fn held(app: &mut App) -> Option<(MinoKind, bool)> {
     let world = app.world_mut();
     world
-        .query::<&Mino>()
+        .query_filtered::<(&MinoKind, Has<HoldLocked>), With<Stored>>()
         .iter(world)
-        .find(|mino| matches(mino.state()))
-        .copied()
-        .expect("その状態のミノがある")
-}
-
-/// hold 状態のミノ(なければ `None`)。
-pub fn held(app: &mut App) -> Option<Mino> {
-    let world = app.world_mut();
-    world
-        .query::<&Mino>()
-        .iter(world)
-        .find(|mino| matches!(mino.state(), MinoState::Hold { .. }))
-        .copied()
+        .next()
+        .map(|(&kind, locked)| (kind, locked))
 }
 
 /// 操作中のミノの Entity。
 pub fn moving_entity(app: &mut App) -> Entity {
     let world = app.world_mut();
     world
-        .query::<(Entity, &Mino)>()
-        .iter(world)
-        .find(|(_, mino)| matches!(mino.state(), MinoState::Move { .. }))
-        .map(|(entity, _)| entity)
+        .query_filtered::<Entity, With<Active>>()
+        .single(world)
         .expect("操作中のミノがある")
 }
 
 /// 操作中のミノを `mino` に置き換える。
 pub fn put(app: &mut App, mino: Mino) {
     let world = app.world_mut();
-    let mut moving = world
-        .query::<&mut Mino>()
-        .iter_mut(world)
-        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
-        .expect("操作中のミノがある");
-    *moving = mino;
+    let mut query = world.query::<ActiveMino>();
+    query
+        .single_mut(world)
+        .expect("操作中のミノがある")
+        .set(mino);
 }
 
 /// 操作中のミノの Entity を消す(固定したあとのように、次のミノが出る)。
 pub fn remove_moving(app: &mut App) {
+    let entity = moving_entity(app);
+    app.world_mut().despawn(entity);
+}
+
+/// すべてのミノの Entity が役割の不変条件(排他と、役割に応じた部品の有無)を満たすことを確かめる。
+pub fn assert_mino_invariants(app: &mut App) {
     let world = app.world_mut();
-    let entity = world
-        .query::<(Entity, &Mino)>()
+    let mut active_count = 0;
+    let mut stored_count = 0;
+    for (entity, queued, active, stored, index, direction, lock_down, hold_locked) in world
+        .query_filtered::<(
+            Entity,
+            Has<Queued>,
+            Has<Active>,
+            Has<Stored>,
+            Has<Index>,
+            Has<Direction>,
+            Has<LockDownState>,
+            Has<HoldLocked>,
+        ), With<MinoKind>>()
         .iter(world)
-        .find(|(_, mino)| matches!(mino.state(), MinoState::Move { .. }))
-        .map(|(entity, _)| entity)
-        .expect("操作中のミノがある");
-    world.despawn(entity);
+    {
+        let roles = usize::from(queued) + usize::from(active) + usize::from(stored);
+        assert_eq!(
+            roles, 1,
+            "{entity:?}: 役割は排他に1つだけ (queued={queued}, active={active}, stored={stored})"
+        );
+        if active {
+            active_count += 1;
+            assert!(
+                index && direction && lock_down,
+                "{entity:?}: Active は Index・Direction・LockDownState をすべて持つ"
+            );
+            assert!(!hold_locked, "{entity:?}: Active は HoldLocked を持たない");
+        } else {
+            assert!(
+                !index && !direction && !lock_down,
+                "{entity:?}: Active 以外は Index・Direction・LockDownState を持たない"
+            );
+            if queued {
+                assert!(!hold_locked, "{entity:?}: Queued は HoldLocked を持たない");
+            }
+            if stored {
+                stored_count += 1;
+            }
+        }
+    }
+    assert!(active_count <= 1, "Active は高々1つ: {active_count}");
+    assert!(stored_count <= 1, "Stored は高々1つ: {stored_count}");
 }
 
 pub fn set_board(app: &mut App, board: Board) {
@@ -464,14 +488,9 @@ pub fn locked(app: &mut App) -> Vec<Locked> {
         .collect()
 }
 
-/// next 状態のミノの数。
+/// 待ち行列(`Queued`)のミノの数。
 pub fn next_count(app: &mut App) -> usize {
-    let world = app.world_mut();
-    world
-        .query::<&Mino>()
-        .iter(world)
-        .filter(|mino| matches!(mino.state(), MinoState::Next { .. }))
-        .count()
+    count::<Queued>(app)
 }
 
 /// 画面に出す Next の数を変える。

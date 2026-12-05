@@ -1,7 +1,6 @@
 use crate::fixtures::{app, frame, set_next_count};
 use bevy::prelude::*;
-use tetrogue::game::core::models::mino::{Mino, MinoState};
-use tetrogue::game::next::component::NextPanel;
+use tetrogue::game::next::component::{NextPanel, Queued};
 use tetrogue::game::shared::layout::Z_BLOCK;
 
 fn panels(app: &mut App) -> Vec<Visibility> {
@@ -13,16 +12,13 @@ fn panels(app: &mut App) -> Vec<Visibility> {
         .collect()
 }
 
-/// next 状態のミノの `(順番, 表示されているか)`。
+/// 待ち行列(`Queued`)のミノの `(順番, 表示されているか)`。
 fn nexts(app: &mut App) -> Vec<(u32, bool)> {
     let world = app.world_mut();
     world
-        .query::<(&Mino, &Visibility)>()
+        .query::<(&Queued, &Visibility)>()
         .iter(world)
-        .filter_map(|(mino, visibility)| match mino.state() {
-            MinoState::Next { count } => Some((count, *visibility != Visibility::Hidden)),
-            _ => None,
-        })
+        .map(|(queued, visibility)| (queued.count(), *visibility != Visibility::Hidden))
         .collect()
 }
 
@@ -55,7 +51,7 @@ fn 表示数を増やすと枠と手前の_next_が見える() {
         nexts
             .iter()
             .filter(|(count, _)| *count >= 3)
-            .all(|(_, shown)| !shown)
+            .all(|(_, shown)| !*shown)
     );
 }
 
@@ -77,12 +73,9 @@ fn next_のミノは小さく並ぶ() {
     frame(&mut app, 16, &[], &[]);
     let world = app.world_mut();
     let mut placed = world
-        .query::<(&Mino, &Transform)>()
+        .query::<(&Queued, &Transform)>()
         .iter(world)
-        .filter_map(|(mino, t)| match mino.state() {
-            MinoState::Next { count } => Some((count, *t)),
-            _ => None,
-        })
+        .map(|(queued, t)| (queued.count(), *t))
         .collect::<Vec<_>>();
     placed.sort_by_key(|(count, _)| *count);
     assert!(

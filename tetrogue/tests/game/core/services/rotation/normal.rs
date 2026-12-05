@@ -2,7 +2,7 @@ use crate::fixtures::{board, cells, empty_board, mino, open_only};
 use std::time::Duration;
 use tetris_core::services::rotation::RotationService;
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use tetrogue::game::core::services::rotation::normal::NormalRotation;
 use tetrogue::game::core::services::rotation::srs::SrsRotation;
 
@@ -94,14 +94,14 @@ fn 置けるところがなければどの回転も元のミノを返す() {
         MinoKind::T,
         Index { i: 30, j: 3 },
         Direction::North,
-        MinoState::Move {
-            count: 3,
-            timer: Duration::from_millis(120),
-            lock_time: Duration::from_millis(500),
-            last_rotation: Some(Direction::West),
-            lowest: 30,
-            count_max: 3,
-        },
+        LockDownState::new(
+            3,
+            Duration::from_millis(120),
+            Duration::from_millis(500),
+            Some(Direction::West),
+            30,
+            3,
+        ),
     );
     let b = open_only(&start.cells());
     assert_eq!(

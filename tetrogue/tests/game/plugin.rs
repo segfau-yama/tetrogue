@@ -1,9 +1,11 @@
 //! プラグイン全体を、手で進めた時間とキーで動かす。
 use crate::fixtures::{
-    app, board_of, frame, frame_held, is_defeated, locked, moving, next_count, score_of,
+    app, assert_mino_invariants, battle_app_with_relics, block_spawn, board_of, count, frame,
+    frame_held, is_defeated, locked, moving, next_count, score_of, set_life, tap, wait,
 };
 use bevy::input::keyboard::KeyCode;
-use tetrogue::game::core::models::mino::{Mino, MinoState};
+use tetrogue::game::board::component::MISS_PAUSE;
+use tetrogue::game::core::adapter::Active;
 
 #[test]
 fn 起動すると操作中のミノが出て_盤面は空() {
@@ -41,7 +43,7 @@ fn ハードドロップを続けると固定と出現を繰り返し_最後は�
 fn 敗北のあとは待ち行列も操作も進まない() {
     let mut app = app();
     // 最後のライフ(ミスのあとに続かない)で止める。
-    crate::fixtures::set_life(&mut app, 1);
+    set_life(&mut app, 1);
     (0..200).for_each(|_| frame_held(&mut app, 16, &[KeyCode::KeyW], &[KeyCode::KeyW]));
     assert!(is_defeated(&mut app));
     let board = board_of(&mut app);
@@ -58,14 +60,45 @@ fn ミノは1つずつしか操作中にならない() {
     let mut app = app();
     (0..30).for_each(|_| {
         frame(&mut app, 300, &[KeyCode::KeyK], &[KeyCode::KeyK]);
-        let world = app.world_mut();
-        let moving_count = world
-            .query::<&Mino>()
-            .iter(world)
-            .filter(|mino| matches!(mino.state(), MinoState::Move { .. }))
-            .count();
-        assert!(moving_count <= 1);
+        assert!(count::<Active>(&mut app) <= 1);
     });
+}
+
+#[test]
+fn ミノの役割の不変条件は戦闘開始_移動_固定_ホールド_ミス復旧を通じて保たれる() {
+    let mut app = battle_app_with_relics(&[("hold", 1), ("next", 3)]);
+    // 戦闘開始直後。
+    assert_mino_invariants(&mut app);
+    // 移動・回転・ソフトドロップ。
+    tap(&mut app, KeyCode::KeyA);
+    assert_mino_invariants(&mut app);
+    tap(&mut app, KeyCode::KeyK);
+    assert_mino_invariants(&mut app);
+    frame(&mut app, 100, &[KeyCode::KeyS], &[KeyCode::KeyS]);
+    assert_mino_invariants(&mut app);
+    // 初回ホールドと、ロック中の再ホールド。
+    tap(&mut app, KeyCode::KeyC);
+    assert_mino_invariants(&mut app);
+    tap(&mut app, KeyCode::KeyC);
+    assert_mino_invariants(&mut app);
+    // 固定(ロック解除)とホールド入れ替え。
+    tap(&mut app, KeyCode::Space);
+    assert_mino_invariants(&mut app);
+    tap(&mut app, KeyCode::KeyC);
+    assert_mino_invariants(&mut app);
+    // もう一度固定してロック解除。
+    tap(&mut app, KeyCode::Space);
+    assert_mino_invariants(&mut app);
+    // ミスから盤面クリアによる復旧まで。
+    set_life(&mut app, 2);
+    block_spawn(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    assert!(is_defeated(&mut app));
+    assert_mino_invariants(&mut app);
+    wait(&mut app, MISS_PAUSE.as_millis() as u64 + 100);
+    frame(&mut app, 16, &[], &[]);
+    assert!(!is_defeated(&mut app));
+    assert_mino_invariants(&mut app);
 }
 
 #[test]
@@ -100,15 +133,13 @@ mod states {
     use tetrogue::game::board::component::{Cell, DefeatedCover, Field};
     use tetrogue::game::board::component::{DefeatCause, Defeated};
     use tetrogue::game::core::models::board::Board;
-    use tetrogue::game::core::models::mino::Mino;
+    use tetrogue::game::core::models::mino::MinoKind;
     use tetrogue::game::core::models::score_board::ScoreBoard;
-    use tetrogue::game::core::services::spawn::NEXT_LEN;
     use tetrogue::game::enemy::component::{AttackGauge, Enemy, HealthGauge};
     use tetrogue::game::mino::component::Controller;
     use tetrogue::game::mino::component::GhostMino;
     use tetrogue::game::mino::component::{Gravity, GravityInterval, LockDownRule};
-    use tetrogue::game::next::component::NextCount;
-    use tetrogue::game::next::component::NextPanel;
+    use tetrogue::game::next::component::{NEXT_LEN, NextCount, NextPanel};
     use tetrogue::game::run::component::Banner;
     use tetrogue::game::score::component::Scorer;
     use tetrogue::game::shared::component::BoardSize;
@@ -134,7 +165,7 @@ mod states {
             count::<IncomingDue>(app),
             count::<IncomingPending>(app),
             count::<Cell>(app),
-            count::<Mino>(app),
+            count::<MinoKind>(app),
             count::<GhostMino>(app),
             count::<NextPanel>(app),
             count::<DefeatedCover>(app),
@@ -294,7 +325,7 @@ mod states {
     fn mino_entities(app: &mut App) -> Vec<Entity> {
         let world = app.world_mut();
         world
-            .query_filtered::<Entity, With<Mino>>()
+            .query_filtered::<Entity, With<MinoKind>>()
             .iter(world)
             .collect()
     }
@@ -567,12 +598,12 @@ mod entities {
         AttackQueue, BattleJudged, Bout, CountedScore, IncomingDue, IncomingPending,
     };
     use tetrogue::game::board::component::{DefeatCause, Defeated, Field};
+    use tetrogue::game::core::adapter::Active;
     use tetrogue::game::core::models::board::Board;
-    use tetrogue::game::core::models::mino::{Mino, MinoState};
     use tetrogue::game::core::models::score_board::ScoreBoard;
     use tetrogue::game::hold::component::HoldPanel;
     use tetrogue::game::mino::component::{Controller, Gravity, Shift, SoftDrop};
-    use tetrogue::game::next::component::NextPanel;
+    use tetrogue::game::next::component::{NextPanel, Queued};
     use tetrogue::game::run::component::Banner;
     use tetrogue::game::score::component::Scorer;
     use tetrogue::game::shared::message::Attacked;
@@ -597,11 +628,7 @@ mod entities {
     }
 
     fn has_moving(app: &mut App) -> bool {
-        let world = app.world_mut();
-        world
-            .query::<&Mino>()
-            .iter(world)
-            .any(|mino| matches!(mino.state(), MinoState::Move { .. }))
+        count::<Active>(app) > 0
     }
 
     fn press(app: &mut App, key: KeyCode) {
@@ -712,9 +739,9 @@ mod entities {
         stops_after_defeat(|app| {
             let world = app.world_mut();
             let next = world
-                .query::<(Entity, &Mino)>()
+                .query::<(Entity, &Queued)>()
                 .iter(world)
-                .find(|(_, mino)| matches!(mino.state(), MinoState::Next { count: 3 }))
+                .find(|(_, queued)| queued.count() == 3)
                 .map(|(entity, _)| entity)
                 .unwrap();
             world.despawn(next);

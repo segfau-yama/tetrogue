@@ -1,17 +1,15 @@
-use crate::fixtures::{board, cells, mino, mino_with_lock, next_mino};
+use crate::fixtures::{board, cells, mino, mino_with_lock};
 use num_complex::Complex;
 use std::time::Duration;
 use tetris_core::logic::board::BoardLogic;
 use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::placement::PlacementService;
-use tetris_core::services::spawn::SpawnService;
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind};
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::core::services::logic::board::BoardService;
 use tetrogue::game::core::services::logic::mino::MinoService;
 use tetrogue::game::core::services::placement::Placement;
-use tetrogue::game::core::services::spawn::random::RandomSpawn;
 
 fn ghost(mino: Mino, board: &Board) -> Mino {
     <Placement as PlacementService>::ghost(mino, board)
@@ -50,7 +48,7 @@ fn hard_drop_は着地して確定し_落下したセル数だけ加点する() 
     let (dropped, score) =
         <Placement as PlacementService>::hard_drop(start, &b, ScoreBoard::default());
     assert_eq!(dropped.index(), Index { i: 4, j: 3 });
-    assert!(matches!(dropped.state(), MinoState::Move { count: 0, .. }));
+    assert_eq!(dropped.lock_down().count(), 0);
     assert_eq!(score.score(), 8);
 }
 
@@ -81,11 +79,8 @@ fn lock_は回数が_0_のミノを盤面に固定する() {
 fn ロックダウンなしでは接地した瞬間に固定される() {
     // 古典ルール: 出現したミノは回数 0・猶予 0。着地していれば、待たずに固定できる。
     let b = Board::new(10, 5, 1);
-    let spawned = <RandomSpawn as SpawnService>::next(
-        vec![next_mino(MinoKind::O, Index { i: 0, j: 0 }, 0)],
-        &b,
-    );
-    let spawned = spawned[0];
+    let spawn = MinoKind::O.spawn_index(&b);
+    let spawned = mino(MinoKind::O, spawn.i, spawn.j, Direction::North);
     let landed = ghost(spawned, &b);
     assert!(lock(&landed, b).is_some());
 }
@@ -107,13 +102,6 @@ fn データで猶予を与えるとロックダウンとして働く() {
     assert!(lock(&reset_twice, b.clone()).is_none());
     let reset_thrice = MinoService::reset_lock_down(reset_twice);
     assert!(lock(&reset_thrice, b).is_some());
-}
-
-#[test]
-fn lock_は_move_状態以外では固定しない() {
-    let b = Board::new(10, 5, 1);
-    let next = next_mino(MinoKind::T, Index { i: 4, j: 3 }, 0);
-    assert!(lock(&next, b).is_none());
 }
 
 #[test]

@@ -1,25 +1,22 @@
 use crate::fixtures::{
-    BOTTOM, app, battle_app_with_relics, frame, grounded_t, mino, moving, next_count, put,
-    set_lock_down, wait,
+    BOTTOM, app, battle_app_with_relics, count, frame, grounded_t, mino, moving, next_count, put,
+    remove_moving, set_lock_down, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
-use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
-use tetrogue::game::core::services::spawn::NEXT_LEN;
+use tetrogue::game::core::adapter::Active;
+use tetrogue::game::core::models::mino::{Direction, LockDownState, Mino, MinoKind};
 use tetrogue::game::mino::component::LockDownRule;
-use tetrogue::game::next::component::{NextCount, SevenBag};
+use tetrogue::game::next::component::{NEXT_LEN, NextCount, Queued, SevenBag};
 use tetrogue::game::shared::component::Player;
 
 fn counts(app: &mut App) -> Vec<u32> {
     let world = app.world_mut();
     let mut counts = world
-        .query::<&Mino>()
+        .query::<&Queued>()
         .iter(world)
-        .filter_map(|mino| match mino.state() {
-            MinoState::Next { count } => Some(count),
-            _ => None,
-        })
+        .map(Queued::count)
         .collect::<Vec<_>>();
     counts.sort();
     counts
@@ -29,13 +26,7 @@ fn counts(app: &mut App) -> Vec<u32> {
 fn 起動後に待ち行列が補充され_操作中のミノが1つ出る() {
     let mut app = app();
     assert!(next_count(&mut app) >= NEXT_LEN - 1);
-    let world = app.world_mut();
-    let moving_count = world
-        .query::<&Mino>()
-        .iter(world)
-        .filter(|mino| matches!(mino.state(), MinoState::Move { .. }))
-        .count();
-    assert_eq!(moving_count, 1);
+    assert_eq!(count::<Active>(&mut app), 1);
 }
 
 #[test]
@@ -70,15 +61,15 @@ fn 出現位置は盤面の幅の中央() {
 fn 基準のルールの出現は回数_1_猶予_500ms() {
     let mut app = app();
     assert_eq!(
-        moving(&mut app).state(),
-        MinoState::Move {
-            count: 1,
-            timer: Duration::from_millis(500),
-            lock_time: Duration::from_millis(500),
-            last_rotation: None,
-            lowest: 19,
-            count_max: 1,
-        }
+        moving(&mut app).lock_down(),
+        LockDownState::new(
+            1,
+            Duration::from_millis(500),
+            Duration::from_millis(500),
+            None,
+            19,
+            1,
+        )
     );
 }
 
@@ -90,15 +81,15 @@ fn lock_down_の値を変えると次に出るミノの回数と猶予が変わ�
     frame(&mut app, 16, &[], &[]);
     // 回数 0 の T が固定され、次のミノが、設定の値(timer を lock_time で始める)で出る。
     assert_eq!(
-        moving(&mut app).state(),
-        MinoState::Move {
-            count: 3,
-            timer: Duration::from_millis(500),
-            lock_time: Duration::from_millis(500),
-            last_rotation: None,
-            lowest: 19,
-            count_max: 3,
-        }
+        moving(&mut app).lock_down(),
+        LockDownState::new(
+            3,
+            Duration::from_millis(500),
+            Duration::from_millis(500),
+            None,
+            19,
+            3,
+        )
     );
 }
 
@@ -114,12 +105,36 @@ fn 出たミノが接地していても_猶予のぶん固定が遅れる() {
     let index = mino(MinoKind::O, BOTTOM - 1, 7, Direction::North).index();
     put(
         &mut app,
-        Mino::new(MinoKind::O, index, Direction::North, spawned.state()),
+        Mino::new(MinoKind::O, index, Direction::North, spawned.lock_down()),
     );
     wait(&mut app, 400);
     assert!(crate::fixtures::locked(&mut app).is_empty());
     wait(&mut app, 200);
     assert_eq!(crate::fixtures::locked(&mut app).len(), 1);
+}
+
+#[test]
+fn 先頭がない待ち行列からは出現させず_残りの順番も詰めない() {
+    let mut app = app();
+    remove_moving(&mut app);
+    let head = {
+        let world = app.world_mut();
+        world
+            .query::<(Entity, &Queued)>()
+            .iter(world)
+            .find(|(_, queued)| queued.count() == 0)
+            .map(|(entity, _)| entity)
+            .unwrap()
+    };
+    app.world_mut().despawn(head);
+    // 先頭(0)を消した状態で、残りの先頭は 1 以上。補充されても 0 は増えないので出現せず、1 も 0 に詰められない。
+    let before = counts(&mut app);
+    assert!(!before.contains(&0));
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(count::<Active>(&mut app), 0);
+    let after = counts(&mut app);
+    assert!(!after.contains(&0));
+    assert!(before.iter().all(|c| after.contains(c)));
 }
 
 #[test]
@@ -147,18 +162,20 @@ fn プレイヤーに_next_の表示数0が付く() {
     assert_eq!(next_count.count(), 0);
 }
 
-/// 操作中のミノと、next 状態のミノを順番に並べた種類。
+/// 操作中のミノと、待ち行列(`Queued`)のミノを順番に並べた種類。
 fn sequence(app: &mut App) -> Vec<MinoKind> {
     let world = app.world_mut();
     let mut minos = world
-        .query::<&Mino>()
+        .query_filtered::<&MinoKind, With<Active>>()
         .iter(world)
-        .filter_map(|mino| match mino.state() {
-            MinoState::Move { .. } => Some((0, mino.kind())),
-            MinoState::Next { count } => Some((count + 1, mino.kind())),
-            _ => None,
-        })
+        .map(|&kind| (0, kind))
         .collect::<Vec<_>>();
+    minos.extend(
+        world
+            .query::<(&MinoKind, &Queued)>()
+            .iter(world)
+            .map(|(&kind, queued)| (queued.count() + 1, kind)),
+    );
     minos.sort_by_key(|(order, _)| *order);
     minos.into_iter().map(|(_, kind)| kind).collect()
 }
@@ -225,7 +242,7 @@ fn 七種一巡のルールは出して補充しても袋が続く() {
         .map(|_| {
             frame(&mut app, 16, &[], &[]);
             let kind = moving(&mut app).kind();
-            crate::fixtures::remove_moving(&mut app);
+            remove_moving(&mut app);
             kind
         })
         .collect::<Vec<_>>();

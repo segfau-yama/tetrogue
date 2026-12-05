@@ -1,20 +1,17 @@
-use crate::fixtures::{mino, mino_with_lock, next_mino};
+use crate::fixtures::{mino, mino_with_lock};
 use std::time::Duration;
 use tetris_core::logic::mino::MinoLogic;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use tetrogue::game::core::services::logic::mino::MinoService;
 
 fn state_of(mino: &Mino) -> (u32, Duration, Duration, Option<Direction>) {
-    match mino.state() {
-        MinoState::Move {
-            count,
-            timer,
-            lock_time,
-            last_rotation,
-            ..
-        } => (count, timer, lock_time, last_rotation),
-        state => panic!("move 状態ではない: {state:?}"),
-    }
+    let lock_down = mino.lock_down();
+    (
+        lock_down.count(),
+        lock_down.timer(),
+        lock_down.lock_time(),
+        lock_down.last_rotation(),
+    )
 }
 
 #[test]
@@ -68,14 +65,6 @@ fn 移動は回転の記録を解除する() {
     ]
     .iter()
     .for_each(|moved| assert_eq!(state_of(moved).3, None));
-}
-
-#[test]
-fn next_状態のミノは回転を記録しない() {
-    let next = next_mino(MinoKind::T, Index { i: 0, j: 0 }, 2);
-    let rotated = MinoService::rotate_cw(next);
-    assert_eq!(rotated.state(), MinoState::Next { count: 2 });
-    assert_eq!(rotated.direction(), Direction::East);
 }
 
 #[test]
@@ -156,44 +145,26 @@ fn tick_lock_down_は猶予を減らし_0_で回数を_0_にする() {
     assert_eq!(state_of(&over).0, 0);
 }
 
-#[test]
-fn ロックダウンは_next_状態のミノに働かない() {
-    let next = next_mino(MinoKind::T, Index { i: 0, j: 0 }, 1);
-    assert_eq!(MinoService::lock_down(next), next);
-    assert_eq!(MinoService::reset_lock_down(next), next);
-    assert_eq!(
-        MinoService::tick_lock_down(next, Duration::from_secs(1)),
-        next
-    );
-}
-
 /// ロックダウンの途中のミノ。やり直しを3回使った(機会 4 → 1)、残りの猶予 120ms、最下行 `lowest`。
 fn used_up(i: i32, lowest: i32) -> Mino {
     Mino::new(
         MinoKind::T,
         Index { i, j: 3 },
         Direction::North,
-        MinoState::Move {
-            count: 1,
-            timer: Duration::from_millis(120),
-            lock_time: Duration::from_millis(500),
-            last_rotation: None,
+        LockDownState::new(
+            1,
+            Duration::from_millis(120),
+            Duration::from_millis(500),
+            None,
             lowest,
-            count_max: 4,
-        },
+            4,
+        ),
     )
 }
 
 fn lock_state(mino: &Mino) -> (u32, Duration, i32) {
-    match mino.state() {
-        MinoState::Move {
-            count,
-            timer,
-            lowest,
-            ..
-        } => (count, timer, lowest),
-        state => panic!("move 状態ではない: {state:?}"),
-    }
+    let lock_down = mino.lock_down();
+    (lock_down.count(), lock_down.timer(), lock_down.lowest())
 }
 
 #[test]
@@ -225,18 +196,15 @@ fn 最下行を更新するたびに戻り_更新しない間は戻らない() {
     assert_eq!(lock_state(&fallen).0, 4);
     let used = MinoService::reset_lock_down(MinoService::reset_lock_down(fallen));
     assert_eq!(lock_state(&used).0, 2);
-    let (state, lock_time) = match used.state() {
-        MinoState::Move {
-            lock_time, lowest, ..
-        } => (lowest, lock_time),
-        state => panic!("{state:?}"),
-    };
-    assert_eq!((state, lock_time), (11, Duration::from_millis(500)));
+    assert_eq!(
+        (used.lock_down().lowest(), used.lock_down().lock_time()),
+        (11, Duration::from_millis(500))
+    );
     let risen = Mino::new(
         used.kind(),
         Index { i: 10, j: 3 },
         used.direction(),
-        used.state(),
+        used.lock_down(),
     );
     let again = MinoService::fall(risen);
     assert_eq!(lock_state(&again).0, 2);
@@ -275,15 +243,6 @@ fn ロックダウンなしなら_最下行を更新しても回数と猶予は_
         assert_eq!(lock_state(&fallen), (0, Duration::ZERO, 11));
         assert_eq!(state_of(&fallen), (0, Duration::ZERO, Duration::ZERO, None));
     }
-}
-
-#[test]
-fn 最下行の更新は_next_状態や_hold_状態のミノに働かない() {
-    let next = next_mino(MinoKind::T, Index { i: 0, j: 0 }, 1);
-    assert_eq!(
-        MinoService::fall(next).state(),
-        MinoState::Next { count: 1 }
-    );
 }
 
 #[test]

@@ -48,7 +48,7 @@ fn kicked(mino: Mino, rotated: Mino, board: &Board) -> Mino {
                     j: rotated.index().j + x,
                 },
                 rotated.direction(),
-                rotated.state(),
+                rotated.lock_down(),
             )
         })
         .find(|candidate| !Collision::check_collide(candidate, board))

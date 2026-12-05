@@ -1,6 +1,7 @@
 use crate::game::board::component::{DefeatCause, Defeated, Field};
+use crate::game::core::adapter::{ActiveMino, ActiveMinoReadOnly};
 use crate::game::core::models::board::Board;
-use crate::game::core::models::mino::{Mino, MinoState};
+use crate::game::core::models::mino::Mino;
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::collision::Collision;
 use crate::game::core::services::game_over::GameOver;
@@ -42,7 +43,7 @@ pub fn shift_system(
     time: Res<Time>,
     board: Single<&Board, Without<Defeated>>,
     mut shift: Single<&mut Shift>,
-    mut minos: Query<&mut Mino>,
+    active: Option<Single<ActiveMino>>,
 ) {
     let board = *board;
     let held = |codes: &[KeyCode]| keys.any_pressed(codes.iter().copied());
@@ -58,19 +59,17 @@ pub fn shift_system(
     let Some(ShiftMove { side, count }) = shift_move else {
         return;
     };
-    let Some(mut mino) = minos
-        .iter_mut()
-        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
-    else {
+    let Some(mut active) = active else {
         return;
     };
+    let current = active.mino();
     let step = match side {
         Side::Left => MinoService::left_shift,
         Side::Right => MinoService::right_shift,
     };
     // 置けなくなったところで止める。
     let moved = (0..count)
-        .try_fold(*mino, |current, _| {
+        .try_fold(current, |current, _| {
             let stepped = step(current);
             if Collision::check_collide(&stepped, board) {
                 Err(current)
@@ -79,13 +78,13 @@ pub fn shift_system(
             }
         })
         .unwrap_or_else(|stopped| stopped);
-    if moved != *mino {
-        let moved = if Collision::check_collide(&MinoService::fall(*mino), board) {
+    if moved != current {
+        let moved = if Collision::check_collide(&MinoService::fall(current), board) {
             MinoService::reset_lock_down(moved)
         } else {
             moved
         };
-        mino.set_if_neq(moved);
+        active.set(moved);
     }
 }
 
@@ -110,31 +109,27 @@ pub fn rotate_system<R: RotationService<Mino = Mino, Board = Board>, Rule: Query
     control: Res<ControlConfig>,
     board: Single<&Board, Without<Defeated>>,
     _rule: Single<(), (With<Player>, Rule)>,
-    mut minos: Query<&mut Mino>,
+    mut active: Single<ActiveMino>,
 ) {
     let board = *board;
-    let Some(mut mino) = minos
-        .iter_mut()
-        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
-    else {
-        return;
-    };
-    let rotated = operations::<R>(&control)
-        .into_iter()
-        .fold(*mino, |current, (codes, operate)| {
-            if keys.any_just_pressed(codes.iter().copied()) {
-                operate(current, board)
-            } else {
-                current
-            }
-        });
-    if rotated != *mino {
-        let rotated = if Collision::check_collide(&MinoService::fall(*mino), board) {
+    let current = active.mino();
+    let rotated =
+        operations::<R>(&control)
+            .into_iter()
+            .fold(current, |current, (codes, operate)| {
+                if keys.any_just_pressed(codes.iter().copied()) {
+                    operate(current, board)
+                } else {
+                    current
+                }
+            });
+    if rotated != current {
+        let rotated = if Collision::check_collide(&MinoService::fall(current), board) {
             MinoService::reset_lock_down(rotated)
         } else {
             rotated
         };
-        mino.set_if_neq(rotated);
+        active.set(rotated);
     }
 }
 
@@ -143,17 +138,11 @@ pub fn rotate_system<R: RotationService<Mino = Mino, Board = Board>, Rule: Query
 pub fn hard_drop_system(
     board: Single<&Board, Without<Defeated>>,
     mut score_board: Single<&mut ScoreBoard>,
-    mut minos: Query<&mut Mino>,
+    mut active: Single<ActiveMino>,
 ) {
     let board = *board;
-    let Some(mut mino) = minos
-        .iter_mut()
-        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
-    else {
-        return;
-    };
-    let (dropped, scored) = Placement::hard_drop(*mino, board, **score_board);
-    mino.set_if_neq(dropped);
+    let (dropped, scored) = Placement::hard_drop(active.mino(), board, **score_board);
+    active.set(dropped);
     score_board.set_if_neq(scored);
 }
 
@@ -177,16 +166,11 @@ pub fn gravity_system(
     board: Single<&Board, Without<Defeated>>,
     mut score_board: Single<&mut ScoreBoard>,
     controller: Single<(&mut Gravity, &SoftDrop)>,
-    mut minos: Query<&mut Mino>,
+    mut active: Single<ActiveMino>,
 ) {
     let (mut gravity, soft_drop) = controller.into_inner();
     let board = *board;
-    let Some(mut mino) = minos
-        .iter_mut()
-        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
-    else {
-        return;
-    };
+    let current = active.mino();
     let soft_drop = soft_drop.pressed();
     let infinite = soft_drop && handling.sdf == 0.0;
     let delta = if soft_drop && !infinite {
@@ -196,9 +180,9 @@ pub fn gravity_system(
     };
     let times = gravity.tick(delta);
     let start = if infinite {
-        Placement::ghost(*mino, board)
+        Placement::ghost(current, board)
     } else {
-        *mino
+        current
     };
     let fallen = (0..times)
         .try_fold(start, |current, _| {
@@ -217,7 +201,7 @@ pub fn gravity_system(
         fallen
     };
     let cells = if soft_drop {
-        (ticked.index().i - mino.index().i).max(0)
+        (ticked.index().i - current.index().i).max(0)
     } else {
         0
     };
@@ -225,7 +209,7 @@ pub fn gravity_system(
         ScoreBoardService::add_soft_drop(score_board)
     });
     score_board.set_if_neq(scored);
-    mino.set_if_neq(ticked);
+    active.set(ticked);
 }
 
 /// 接地した操作中のミノのロックダウンが確定していれば(`lock` が `Some`)、固定の流れの前半を行う。
@@ -241,16 +225,11 @@ pub fn lock_system(
     field: Single<(Entity, &mut Board), Without<Defeated>>,
     mut score_board: Single<&mut ScoreBoard>,
     mut shift: Single<&mut Shift>,
-    minos: Query<(Entity, &Mino)>,
+    active: Single<(Entity, ActiveMinoReadOnly)>,
 ) {
     let (field, mut board) = field.into_inner();
-    let Some((locking, mino)) = minos
-        .iter()
-        .map(|(entity, mino)| (entity, *mino))
-        .find(|(_, mino)| matches!(mino.state(), MinoState::Move { .. }))
-    else {
-        return;
-    };
+    let (locking, active) = active.into_inner();
+    let mino = active.mino();
     if !Collision::check_collide(&MinoService::fall(mino), &board) {
         return;
     }

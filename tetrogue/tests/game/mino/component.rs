@@ -1,6 +1,5 @@
-use crate::fixtures::{mino_with_lock, next_mino};
 use std::time::Duration;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::LockDownState;
 use tetrogue::game::mino::component::{LockDownRule, Shift, ShiftKeys, ShiftMove, Side};
 use tetrogue::game::shared::config::HandlingConfig;
 
@@ -30,53 +29,30 @@ fn lock_down_の初期値は機会1_猶予0_5秒() {
 }
 
 #[test]
-fn lock_down_は出たミノに値を適用し_回転の記録は残す() {
+fn lock_down_は出たミノの初期状態を作る() {
     let lock_down = LockDownRule::new(3, Duration::from_millis(500));
-    let spawned = Mino::new(
-        MinoKind::T,
-        Index { i: 19, j: 3 },
-        Direction::North,
-        MinoState::Move {
-            count: 0,
-            timer: Duration::ZERO,
-            lock_time: Duration::ZERO,
-            last_rotation: Some(Direction::East),
-            lowest: 19,
-            count_max: 0,
-        },
+    assert_eq!(
+        lock_down.state(19),
+        LockDownState::new(
+            3,
+            Duration::from_millis(500),
+            Duration::from_millis(500),
+            None,
+            19,
+            3,
+        )
     );
     assert_eq!(
-        lock_down.apply(spawned).state(),
-        MinoState::Move {
-            count: 3,
-            timer: Duration::from_millis(500),
-            lock_time: Duration::from_millis(500),
-            last_rotation: Some(Direction::East),
-            lowest: 19,
-            count_max: 3,
-        }
-    );
-    // 位置・向き・種類は変えない。
-    assert_eq!(lock_down.apply(spawned).index(), spawned.index());
-    assert_eq!(
-        LockDownRule::default().apply(mino_with_lock(
-            MinoKind::T,
+        LockDownRule::default().state(5),
+        LockDownState::new(
+            1,
+            Duration::from_millis(500),
+            Duration::from_millis(500),
+            None,
             5,
-            3,
-            Direction::North,
-            3,
-            500,
-            500
-        )),
-        mino_with_lock(MinoKind::T, 5, 3, Direction::North, 1, 500, 500)
+            1,
+        )
     );
-}
-
-#[test]
-fn lock_down_は_move_状態以外を変えない() {
-    let lock_down = LockDownRule::new(3, Duration::from_millis(500));
-    let next = next_mino(MinoKind::T, Index { i: 0, j: 0 }, 2);
-    assert_eq!(lock_down.apply(next), next);
 }
 
 #[test]

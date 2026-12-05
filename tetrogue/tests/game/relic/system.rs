@@ -10,11 +10,11 @@ use bevy::prelude::*;
 use std::collections::BTreeSet;
 use std::time::Duration;
 use tetrogue::game::board::component::Colored;
-use tetrogue::game::core::models::mino::{Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{LockDownState, Mino, MinoKind};
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::hold::component::{Hold, HoldPanel};
 use tetrogue::game::mino::component::{Ghost, LockDownRule, Srs};
-use tetrogue::game::next::component::{NextCount, NextPanel, SevenBag};
+use tetrogue::game::next::component::{NEXT_LEN, NextCount, NextPanel, SevenBag};
 use tetrogue::game::relic::component::Gained;
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
@@ -188,15 +188,8 @@ fn ロックダウンは0個から5個まで_基準に3回ずつ足した機会�
 fn 出たミノにも_ロックダウンの値が効く() {
     let mut app = battle_app_with_relics(&[("lock_down", 2)]);
     assert_eq!(
-        moving(&mut app).state(),
-        MinoState::Move {
-            count: 7,
-            timer: ms(500),
-            lock_time: ms(500),
-            last_rotation: None,
-            lowest: 19,
-            count_max: 7,
-        }
+        moving(&mut app).lock_down(),
+        LockDownState::new(7, ms(500), ms(500), None, 19, 7)
     );
 }
 
@@ -342,16 +335,10 @@ fn 永続のレリックは_ランの最初の戦闘から効く() {
         }
     );
     // 最初に出るミノのロックダウン、HOLD と NEXT の枠、待ち行列。
-    assert!(matches!(
-        moving(&mut app).state(),
-        MinoState::Move { count: 7, .. }
-    ));
+    assert_eq!(moving(&mut app).lock_down().count(), 7);
     assert_eq!(count::<HoldPanel>(&mut app), 1);
     assert_eq!(count::<NextPanel>(&mut app), 1);
-    assert_eq!(
-        next_count(&mut app),
-        tetrogue::game::core::services::spawn::NEXT_LEN - 1
-    );
+    assert_eq!(next_count(&mut app), NEXT_LEN - 1);
     // 持ち物は、永続のレリックと同じ。
     let owned = relics_of(&mut app);
     assert!(permanent.iter().all(|&(key, n)| owned[key] == n));
@@ -646,15 +633,17 @@ fn 基準のルールでは_接地中に動かすとすぐ固定され_レリッ
     // (持っているロックダウン、1回動かしたあとに固定されたミノの数)。
     for (relics, stacks, locks) in [(&[][..], 0, 1), (&[("lock_down", 1)][..], 1, 0)] {
         let mut app = battle_app_with_relics(relics);
-        let state = moving(&mut app).state();
-        assert!(
-            matches!(state, MinoState::Move { count, .. } if count == 1 + 3 * stacks),
-            "{stacks}"
-        );
+        let lock_down = moving(&mut app).lock_down();
+        assert_eq!(lock_down.count(), 1 + 3 * stacks, "{stacks}");
         let grounded = grounded_t();
         put(
             &mut app,
-            Mino::new(MinoKind::T, grounded.index(), grounded.direction(), state),
+            Mino::new(
+                MinoKind::T,
+                grounded.index(),
+                grounded.direction(),
+                lock_down,
+            ),
         );
         // 入力なし: 接地しただけでは固定されない。
         frame(&mut app, 16, &[], &[]);

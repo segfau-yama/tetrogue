@@ -1,6 +1,6 @@
 use crate::game::board::component::{Colored, DefeatCause, Defeated};
+use crate::game::core::adapter::ActiveMinoReadOnly;
 use crate::game::core::models::board::Board;
-use crate::game::core::models::mino::{Mino, MinoState};
 use crate::game::core::services::game_over::GameOver;
 use crate::game::shared::component::{BoardSize, Caption, Limit, Player, Price, Relic};
 use crate::game::shared::config::BoardConfig;
@@ -20,14 +20,10 @@ pub fn rule_setup_system(add: On<Add<Player>>, mut commands: Commands, config: R
 pub fn defeat_system(
     mut commands: Commands,
     field: Single<(Entity, &Board), Without<Defeated>>,
-    minos: Query<&Mino>,
+    active: Single<ActiveMinoReadOnly>,
 ) {
     let (entity, board) = *field;
-    if let Some(mino) = minos
-        .iter()
-        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
-        && GameOver::check_block_out(mino, board)
-    {
+    if GameOver::check_block_out(&active.mino(), board) {
         commands
             .entity(entity)
             .insert(Defeated::new(DefeatCause::BlockOut));

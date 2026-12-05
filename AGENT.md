@@ -74,8 +74,10 @@ tetrogue/             ゲーム本体。依存: tetris_core、bevy ほか
 
 ```text
 tetrogue/src/game/
-  core/      tetris_core の trait を実装するデータ型(`models/`)とサービス(`services/`)。Bevy の system・Plugin・設定は置かない
-    models/            データ型(`Mino`・`Board`・`ScoreBoard`)。コンストラクタ、アクセサ、検証、値から値を作る純粋な関数だけを持つ
+  core/      tetris_core の trait を実装するデータ型(`models/`)・サービス(`services/`)・ECS 橋渡し(`adapter.rs`)。Bevy の system・Plugin・設定は置かない
+    adapter.rs         操作中のミノの印(`Active`)と、最小単位の部品(`MinoKind`・`Index`・`Direction`・`LockDownState`)を `Mino` へ往復変換する `QueryData`(`ActiveMino`)
+    models/            データ型(`Mino`・`Board`・`ScoreBoard`)。コンストラクタ、アクセサ、検証、値から値を作る純粋な関数だけを持つ。`Mino` は計算用の値型で、Entity は最小単位の部品(`MinoKind`・`Index`・`Direction`・`LockDownState`)と役割の印(`Queued`・`Active`・`Stored`・`HoldLocked`)の組み合わせで表す
+    services/          `tetris_core` のサービス(`collision`・`game_over`・`placement`・`rotation/`・`spin`・`supply/`)。`tetrogue` では `SpawnService`・`HoldService` は使わず、出現とホールドは `next`・`hold` による役割の部品の付け替えで行う
     services/logic/    1つのデータ型で完結する動き(`tetris_core::logic`)。`MinoService`・`BoardService`・`ScoreBoardService`。呼ぶ側はサービスを通す
   shared/    本当に共通のものだけ(設定、Message・Event、State と実行順、画面の配置、UI の部品、`Player` と配置が読む盤面の大きさ `BoardSize`、レリックとカードの部品(`Relic`・`Card`・`Limit`・`Price`・`Caption`・`Group`・`InstanceOf`)と、定義(レリックかカード)を持たせる `Grant`・能力の印を付け外しする `flag_system`)
     ui/      UI の部品(`component.rs`)、その描画(`view.rs`)、操作(`system.rs`)。影つきの文字、`Screen`(全画面の縦並び)、`Panel`(UI 版の枠つきの箱。縦並びが既定で、横並びは `Panel::row` / `Panel::row_at`)、`HeaderBar`(画面上部の枠つきの横長バー。絶対位置は `HeaderBar::at`)、`IconBox`(略号アイコンの枠。文字入りは `IconBox::label`)、`HeadingText`・`BodyText`・`NoteText`(見出し・本文・補足の文字)、`Menu` + `MenuItem`(`Menu` は `columns` 列のグリッドで、`(menu, menu.node())` で作る。子は項目(`MenuItem`。枠つきのボタンで、中身の文字などは、項目を作る画面が子に持ち、書き換えも画面が行う。文字だけなら `MenuItem::label`、カード型は `MenuItem::card_node`、複数列にまたぐ項目は `MenuItem::span_node`)だけ。選択と決定は `menu_input_system` が見て(上下は1行ずつ動いて端で止まり、左右は1つずつで端を巡る。決定は `MenuChosen` で知らせる)、位置は子の順で決まる。`menu_view_system` は、選んでいる項目の枠と地の色だけを描く。項目の動作は、項目に付ける印の Component で決める。例: 獲得画面の `Pick`・`Skip`)、`Gauge`(横のバーの中身。`gauge_view_system` が幅を決める)、`Frame`(枠つきの地。付けると、地のスプライトと4辺の子が付く)。画面は、部品を付けるだけにする。色は無彩色(`shared/layout.rs` の枠・地・見出し・選択の色)で、強調の色(攻撃の橙、HP の緑、被弾の赤)は、使うフォルダが持つ

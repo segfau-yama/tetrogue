@@ -3,7 +3,6 @@ use crate::fixtures::{
     moving, remove_moving, score_of, set_board,
 };
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::Mino;
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
 use tetrogue::game::shared::config::BoardConfig;
 
@@ -105,13 +104,7 @@ fn 敗北したら操作中のミノは動かない() {
     assert!(is_defeated(&mut app));
     let before = moving(&mut app);
     frame_held(&mut app, 2000, &[bevy::input::keyboard::KeyCode::KeyA], &[]);
-    let world = app.world_mut();
-    let after = world
-        .query::<&Mino>()
-        .iter(world)
-        .copied()
-        .find(|m| m.index() == before.index());
-    assert_eq!(after, Some(before));
+    assert_eq!(moving(&mut app), before);
 }
 
 #[test]

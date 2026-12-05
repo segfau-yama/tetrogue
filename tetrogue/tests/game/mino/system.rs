@@ -8,7 +8,7 @@ use bevy::prelude::{Entity, With};
 use num_complex::Complex;
 use std::time::Duration;
 use tetris_core::logic::mino::MinoLogic;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use tetrogue::game::core::services::logic::mino::MinoService;
 use tetrogue::game::mino::component::{
     Controller, Ghost, Gravity, GravityInterval, LockDownRule, RESETS_PER_STACK, Shift, SoftDrop,
@@ -18,19 +18,12 @@ use tetrogue::game::shared::component::{Caption, Player};
 use tetrogue::game::shared::config::BoardConfig;
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
-    match mino.state() {
-        MinoState::Move {
-            count,
-            timer,
-            lock_time,
-            ..
-        } => (
-            count,
-            timer.as_millis() as u64,
-            lock_time.as_millis() as u64,
-        ),
-        state => panic!("move 状態ではない: {state:?}"),
-    }
+    let lock_down = mino.lock_down();
+    (
+        lock_down.count(),
+        lock_down.timer().as_millis() as u64,
+        lock_down.lock_time().as_millis() as u64,
+    )
 }
 
 #[test]
@@ -406,14 +399,14 @@ fn used_up_t(i: i32, lowest: i32) -> Mino {
         MinoKind::T,
         Index { i, j: 3 },
         Direction::North,
-        MinoState::Move {
-            count: 1,
-            timer: Duration::from_millis(120),
-            lock_time: Duration::from_millis(500),
-            last_rotation: None,
+        LockDownState::new(
+            1,
+            Duration::from_millis(120),
+            Duration::from_millis(500),
+            None,
             lowest,
-            count_max: 4,
-        },
+            4,
+        ),
     )
 }
 
@@ -431,7 +424,7 @@ fn 重力で最下行を更新すると_回数と猶予が戻る() {
     let fallen = moving(&mut app);
     assert!(fallen.index().i > 10);
     assert_eq!(state_of(&fallen), (4, 500, 500));
-    assert!(matches!(fallen.state(), MinoState::Move { lowest, .. } if lowest == fallen.index().i));
+    assert_eq!(fallen.lock_down().lowest(), fallen.index().i);
 }
 
 #[test]

@@ -2,8 +2,8 @@ use super::system::{
     next_count_system, refill_system, relic_define_system, rule_setup_system, spawn_system,
 };
 use super::view::{next_setup_system, next_system, panel_system};
-use crate::game::core::services::spawn::random::RandomSpawn;
-use crate::game::core::services::spawn::seven_bag::SevenBagSpawn;
+use crate::game::core::services::supply::random::RandomSupply;
+use crate::game::core::services::supply::seven_bag::SevenBagSupply;
 use crate::game::mino::view::mino_spawn_system;
 use crate::game::next::component::SevenBag;
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
@@ -11,7 +11,7 @@ use crate::game::shared::system::flag_system;
 use bevy::prelude::*;
 
 /// レリックの定義(Next の表示、7種1巡。`Startup`)と、戦闘の開始時(`EnterSet::Build`)の、レリックからの `SevenBag` の印の付け外しと `NextCount` の作り直しと、
-/// プレイヤーへの `NextCount` の基準値の追加(`Player` の追加を見る)と、固定のあとの Next の補充と、次のミノの出現(`Set::Next`)。補充してから出す。順番の規則は `SevenBag` の有無で、それぞれ2回登録したうちの合うほうが動く。
+/// プレイヤーへの `NextCount` の基準値の追加(`Player` の追加を見る)と、固定のあとの Next の補充と、次のミノの出現(`Set::Next`)。補充してから出す。補充の順番の規則は `SevenBag` の有無で2回登録したうちの合うほうが動き、出現(`spawn_system`)は規則によらないため1回だけ登録する。
 /// NEXT の枠の Entity(`NextPanel`)の作成(`OnEnter(Battle)` の `EnterSet::Spawn`)と、枠と Next のミノの描画(`Set::Render`)も登録する。
 pub struct Plugin;
 
@@ -30,10 +30,9 @@ impl bevy::prelude::Plugin for Plugin {
                 Update,
                 (
                     (
-                        refill_system::<SevenBagSpawn, With<SevenBag>>,
-                        refill_system::<RandomSpawn, Without<SevenBag>>,
-                        spawn_system::<SevenBagSpawn, With<SevenBag>>,
-                        spawn_system::<RandomSpawn, Without<SevenBag>>,
+                        refill_system::<SevenBagSupply, With<SevenBag>>,
+                        refill_system::<RandomSupply, Without<SevenBag>>,
+                        spawn_system,
                     )
                         .chain()
                         .in_set(Set::Next),

@@ -6,8 +6,9 @@ use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetris_core::services::placement::PlacementService;
 use tetrogue::game::board::component::Display;
+use tetrogue::game::core::adapter::{Active, ActiveMinoReadOnly};
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Direction, MinoKind};
 use tetrogue::game::core::services::placement::Placement;
 use tetrogue::game::mino::component::{Ghost, GhostMino, Look};
 use tetrogue::game::shared::component::Player;
@@ -18,9 +19,9 @@ fn すべてのミノに見た目と4マスの子が付く() {
     let mut app = app();
     let world = app.world_mut();
     let minos = world
-        .query::<(&Mino, Option<&Display>, Option<&Children>)>()
+        .query::<(&MinoKind, Option<&Display>, Option<&Children>)>()
         .iter(world)
-        .map(|(mino, display, children)| (mino.kind(), display.copied(), children.map(|c| c.len())))
+        .map(|(&kind, display, children)| (kind, display.copied(), children.map(|c| c.len())))
         .collect::<Vec<_>>();
     assert!(!minos.is_empty());
     for (kind, display, children) in minos {
@@ -38,10 +39,9 @@ fn 操作中のミノは盤面の位置に置かれ_ゴーストより手前() {
     let m = moving(&mut app);
     let world = app.world_mut();
     let (transform, visibility) = world
-        .query::<(&Mino, &Transform, &Visibility)>()
-        .iter(world)
-        .find(|(mino, _, _)| matches!(mino.state(), MinoState::Move { .. }))
-        .map(|(_, t, v)| (*t, *v))
+        .query_filtered::<(&Transform, &Visibility), With<Active>>()
+        .single(world)
+        .map(|(t, v)| (*t, *v))
         .unwrap();
     assert_eq!(
         transform.translation,
@@ -66,11 +66,10 @@ fn ミノが動くと位置が更新される() {
 fn position(app: &mut App) -> Vec3 {
     let world = app.world_mut();
     world
-        .query::<(&Mino, &Transform)>()
-        .iter(world)
-        .find(|(mino, _)| matches!(mino.state(), MinoState::Move { .. }))
-        .map(|(_, t)| t.translation)
+        .query_filtered::<&Transform, With<Active>>()
+        .single(world)
         .unwrap()
+        .translation
 }
 
 #[test]
@@ -82,10 +81,9 @@ fn 隠し行のマスは描かない() {
         frame(&mut app, 16, &[], &[]);
         let world = app.world_mut();
         let (mino, children) = world
-            .query::<(&Mino, &Children)>()
-            .iter(world)
-            .find(|(mino, _)| matches!(mino.state(), MinoState::Move { .. }))
-            .map(|(m, c)| (*m, c.to_vec()))
+            .query::<(ActiveMinoReadOnly, &Children)>()
+            .single(world)
+            .map(|(active, c)| (active.mino(), c.to_vec()))
             .unwrap();
         let hidden = children
             .iter()
@@ -245,9 +243,9 @@ fn 色なしでは_操作中のミノのブロックも同じ灰色() {
     frame(&mut app, 16, &[], &[]);
     let world = app.world_mut();
     let colors = world
-        .query::<(&Mino, &Children)>()
+        .query_filtered::<&Children, With<MinoKind>>()
         .iter(world)
-        .flat_map(|(_, children)| children.to_vec())
+        .flat_map(|children| children.to_vec())
         .map(|child| world.get::<Sprite>(child).unwrap().color)
         .collect::<Vec<_>>();
     assert!(!colors.is_empty());
@@ -261,9 +259,9 @@ fn 色ありでは_ミノのブロックが種類の色() {
     frame(&mut app, 16, &[], &[]);
     let world = app.world_mut();
     let minos = world
-        .query::<(&Mino, &Children)>()
+        .query::<(&MinoKind, &Children)>()
         .iter(world)
-        .map(|(mino, children)| (mino.kind(), children.to_vec()))
+        .map(|(&kind, children)| (kind, children.to_vec()))
         .collect::<Vec<_>>();
     for (kind, children) in minos {
         for child in children {

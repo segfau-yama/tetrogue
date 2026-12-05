@@ -1,4 +1,4 @@
-use crate::game::core::models::mino::{Mino, MinoState};
+use crate::game::core::models::mino::{LockDownState, Mino};
 use crate::game::shared::config::HandlingConfig;
 use bevy::prelude::{Component, Timer, TimerMode};
 use std::time::Duration;
@@ -65,7 +65,7 @@ impl SoftDrop {
     }
 }
 
-/// ロックダウンのルールの値。ミノが出現するとき、この値で `MinoState::Move` を作る(`count`・`timer`・`lock_time`)。
+/// ロックダウンのルールの値。ミノが出現するとき、この値で `LockDownState` を作る(`count`・`timer`・`lock_time`)。
 /// カードやレリックで書き換える。基準(`Default`)は、機会 1(やり直し 0)・猶予 `LOCK_TIME`(0.5 秒)。接地した瞬間には固定されない。
 /// 出現時の `timer` は `time` で始まる。不変条件「`count > 0` なら `time > 0`」は `new` が守る。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,27 +103,11 @@ impl LockDownRule {
         self.time
     }
 
-    /// 出現した操作中のミノ(move 状態)を、この値のロックダウンで作り直す(`count`・`lock_time`、`timer` は `time` で始める)。
+    /// 出現した操作中のミノの初期 `LockDownState` を作る(`count`・`lock_time`、`timer` は `time` で始める)。
     /// 最下行(`lowest`)は出現した行にし、最下行を更新したときに戻す回数(`count_max`)は `count` にする。
-    /// 回転の記録(`last_rotation`)は残す。move 状態以外は、そのまま返す。
-    /// Next から出たミノも、Hold から出たミノも、この関数で値を適用する。
-    pub fn apply(&self, mino: Mino) -> Mino {
-        match mino.state() {
-            MinoState::Move { last_rotation, .. } => Mino::new(
-                mino.kind(),
-                mino.index(),
-                mino.direction(),
-                MinoState::Move {
-                    count: self.count,
-                    timer: self.time,
-                    lock_time: self.time,
-                    last_rotation,
-                    lowest: mino.index().i,
-                    count_max: self.count,
-                },
-            ),
-            _ => mino,
-        }
+    /// Next から出たミノも、Hold から出たミノも、この関数で初期値を作る。
+    pub fn state(&self, lowest: i32) -> LockDownState {
+        LockDownState::new(self.count, self.time, self.time, None, lowest, self.count)
     }
 }
 

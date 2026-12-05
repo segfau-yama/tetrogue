@@ -1,5 +1,5 @@
 use crate::game::core::models::board::Board;
-use crate::game::core::models::mino::{Index, Mino, MinoState};
+use crate::game::core::models::mino::{Index, Mino};
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::collision::Collision;
 use crate::game::core::services::logic::board::BoardService;
@@ -38,11 +38,11 @@ impl PlacementService for Placement {
         )
     }
 
-    /// move 状態で回数が 0 のときだけ固定する。盤面の外にはみ出したセルは書き込まない。
+    /// ロックダウンの回数が 0 のときだけ固定する。盤面の外にはみ出したセルは書き込まない。
     /// ミノが接地しているかは確かめない。固定の system が、接地(`fall` で衝突すること)を先に確かめてから呼ぶこと。
     /// 空中のミノは、回数が 0 でも固定してはならない。
     fn lock(mino: &Mino, board: Board) -> Option<Board> {
-        if !matches!(mino.state(), MinoState::Move { count: 0, .. }) {
+        if mino.lock_down().count() != 0 {
             return None;
         }
         let locked = mino.cells();

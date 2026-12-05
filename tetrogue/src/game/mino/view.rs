@@ -1,8 +1,9 @@
 //! 操作中のミノとゴーストの描画。ミノは、出現したときに4マスぶんの子のスプライトを持つ Entity にする(Next のミノも含む)。
-//! 位置は、見た目に関わる変化があったときだけ更新する。Next のミノの位置と表示は `next/view.rs`。
+//! 位置は、見た目に関わる変化があったときだけ更新する。Next のミノの位置と表示は `next/view.rs`、Hold のミノは `hold/view.rs`。
 use crate::game::board::component::{Colored, Defeated, Display, Textures};
+use crate::game::core::adapter::{Active, ActiveMinoReadOnly};
 use crate::game::core::models::board::Board;
-use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use crate::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use crate::game::core::services::placement::Placement;
 use crate::game::mino::component::{Ghost, GhostMino, Look};
 use crate::game::shared::component::{BoardSize, Player};
@@ -15,16 +16,16 @@ use tetris_core::services::placement::PlacementService;
 /// ゴーストの不透明度(ミノの色のまま、薄くする)。
 pub const GHOST_ALPHA: f32 = 0.22;
 
-/// 追加された `Mino` の Entity に、種類の `Display`(色は `Colored` で決まる)と、4マスぶんの子のスプライトを付ける。
-/// 形と位置は `mino_system`(操作中)と `next_system`(Next)が決める。
+/// 追加された `MinoKind` の Entity に、種類の `Display`(色は `Colored` で決まる)と、4マスぶんの子のスプライトを付ける。
+/// 形と位置は `mino_system`(操作中)・`next_system`(Next)・`hold_mino_system`(Hold)が決める。
 pub fn mino_spawn_system(
     mut commands: Commands,
     textures: Res<Textures>,
     colored: Single<Has<Colored>, With<Player>>,
-    minos: Query<(Entity, &Mino), Added<Mino>>,
+    minos: Query<(Entity, &MinoKind), Added<MinoKind>>,
 ) {
-    for (entity, mino) in &minos {
-        let display = Display::of(mino.kind(), *colored);
+    for (entity, kind) in &minos {
+        let display = Display::of(*kind, *colored);
         commands
             .entity(entity)
             .insert((
@@ -70,9 +71,11 @@ pub fn ghost_setup_system(mut commands: Commands, textures: Res<Textures>) {
         });
 }
 
-/// `mino_system` が更新する、ミノの Entity の Component。
+/// `mino_system` が更新する、操作中のミノの Entity の Component。
 type MinoLook = (
-    &'static Mino,
+    &'static MinoKind,
+    &'static Index,
+    &'static Direction,
     &'static Display,
     &'static mut Look,
     &'static mut Transform,
@@ -89,43 +92,37 @@ pub type Blocks<'w, 's> = Query<
         &'static mut Visibility,
         &'static mut Sprite,
     ),
-    Without<Mino>,
+    Without<MinoKind>,
 >;
 
 /// 操作中のミノの見た目が変わったとき、盤面の位置と、子のスプライトの位置と色を更新する。
-/// 接地中のロックダウンのタイマーだけの変化は、処理しない。盤面の上にはみ出した(隠し行の)マスは描かない。
+/// ロックダウン状態(`LockDownState`)は読まない。盤面の上にはみ出した(隠し行の)マスは描かない。
 pub fn mino_system(
     board: Single<&BoardSize, With<Player>>,
-    mut minos: Query<MinoLook>,
+    mut minos: Query<MinoLook, With<Active>>,
     mut blocks: Blocks,
 ) {
     let board = *board;
-    for (mino, display, mut look, mut transform, mut visibility, children) in &mut minos {
-        if !matches!(mino.state(), MinoState::Move { .. }) {
-            continue;
-        }
-        // 接地中は、ロックダウンのタイマーで毎フレーム変わる。見た目に関わらない変化は、処理しない。
+    for (kind, index, direction, display, mut look, mut transform, mut visibility, children) in
+        &mut minos
+    {
         let key = Mino::new(
-            mino.kind(),
-            mino.index(),
-            mino.direction(),
-            MinoState::Move {
-                count: 0,
-                timer: Duration::ZERO,
-                lock_time: Duration::ZERO,
-                last_rotation: None,
-                lowest: 0,
-                count_max: 0,
-            },
+            *kind,
+            *index,
+            *direction,
+            LockDownState::new(0, Duration::ZERO, Duration::ZERO, None, 0, 0),
         );
         if !look.update(key, 0) {
             continue;
         }
-        let index = mino.index();
-        transform.translation = cell_center(board, index).extend(Z_ACTIVE);
+        transform.translation = cell_center(board, *index).extend(Z_ACTIVE);
         transform.scale = Vec3::ONE;
         visibility.set_if_neq(Visibility::Inherited);
-        for ((child, cell), offset) in children.iter().zip(mino.cells()).zip(offsets(mino)) {
+        let cells = kind.offsets(*direction).into_iter().map(|offset| Index {
+            i: index.i + offset.i,
+            j: index.j + offset.j,
+        });
+        for ((child, cell), offset) in children.iter().zip(cells).zip(offsets(*kind, *direction)) {
             let Ok((mut block_transform, mut block_visibility, mut sprite)) = blocks.get_mut(child)
             else {
                 continue;
@@ -145,11 +142,10 @@ pub fn mino_system(
 }
 
 /// 形の左上のマスからの、4マスの位置(world の向き)。
-pub fn offsets(mino: &Mino) -> Vec<Vec2> {
-    let index = mino.index();
-    mino.cells()
-        .iter()
-        .map(|cell| Vec2::new((cell.j - index.j) as f32, (index.i - cell.i) as f32) * CELL)
+pub fn offsets(kind: MinoKind, direction: Direction) -> Vec<Vec2> {
+    kind.offsets(direction)
+        .into_iter()
+        .map(|offset| Vec2::new(offset.j as f32, -offset.i as f32) * CELL)
         .collect()
 }
 
@@ -162,17 +158,14 @@ pub fn ghost_system(
     field: Single<(Ref<Board>, Has<Defeated>)>,
     rules: Single<(Has<Ghost>, Has<Colored>), With<Player>>,
     size: Single<&BoardSize, With<Player>>,
-    minos: Query<&Mino>,
+    active: Option<Single<ActiveMinoReadOnly>>,
     ghost: Single<(&Children, &mut Visibility), With<GhostMino>>,
     mut blocks: Query<(&mut Transform, &mut Sprite, &mut Visibility), Without<GhostMino>>,
     mut last: Local<Option<(GhostKey, bool)>>,
 ) {
     let (board, defeated) = field.into_inner();
     let (ghost_visible, colored) = rules.into_inner();
-    let moving = minos
-        .iter()
-        .find(|mino| matches!(mino.state(), MinoState::Move { .. }))
-        .filter(|_| !defeated);
+    let moving = active.map(|active| active.mino()).filter(|_| !defeated);
     let key = moving.map(|mino| (mino.kind(), mino.index(), mino.direction()));
     if !board.is_changed() && *last == Some((key, ghost_visible)) {
         return;
@@ -184,7 +177,7 @@ pub fn ghost_system(
         return;
     };
     visibility.set_if_neq(Visibility::Inherited);
-    let landed = Placement::ghost(*mino, &board);
+    let landed = Placement::ghost(mino, &board);
     let color = Display::of(mino.kind(), colored)
         .color()
         .with_alpha(GHOST_ALPHA);

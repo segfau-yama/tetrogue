@@ -1,4 +1,4 @@
-use crate::game::core::models::mino::{Direction, Index, Mino, MinoState};
+use crate::game::core::models::mino::{Direction, Index, LockDownState, Mino};
 use std::time::Duration;
 use tetris_core::logic::mino::MinoLogic;
 
@@ -51,90 +51,61 @@ impl MinoLogic for MinoService {
     }
 
     fn lock_down(mino: Mino) -> Mino {
-        match mino.state() {
-            MinoState::Move {
-                timer,
-                lock_time,
-                last_rotation,
-                lowest,
-                count_max,
-                ..
-            } => Mino::new(
-                mino.kind(),
-                mino.index(),
-                mino.direction(),
-                MinoState::Move {
-                    count: 0,
-                    timer,
-                    lock_time,
-                    last_rotation,
-                    lowest,
-                    count_max,
-                },
+        let ld = mino.lock_down();
+        Mino::new(
+            mino.kind(),
+            mino.index(),
+            mino.direction(),
+            LockDownState::new(
+                0,
+                ld.timer(),
+                ld.lock_time(),
+                ld.last_rotation(),
+                ld.lowest(),
+                ld.count_max(),
             ),
-            _ => mino,
-        }
+        )
     }
 
     /// 猶予時間は、ミノが持つ `lock_time` に戻す。
     fn reset_lock_down(mino: Mino) -> Mino {
-        match mino.state() {
-            MinoState::Move {
-                count,
-                lock_time,
-                last_rotation,
-                lowest,
-                count_max,
-                ..
-            } => Mino::new(
-                mino.kind(),
-                mino.index(),
-                mino.direction(),
-                MinoState::Move {
-                    count: count.saturating_sub(1),
-                    timer: lock_time,
-                    lock_time,
-                    last_rotation,
-                    lowest,
-                    count_max,
-                },
+        let ld = mino.lock_down();
+        Mino::new(
+            mino.kind(),
+            mino.index(),
+            mino.direction(),
+            LockDownState::new(
+                ld.count().saturating_sub(1),
+                ld.lock_time(),
+                ld.lock_time(),
+                ld.last_rotation(),
+                ld.lowest(),
+                ld.count_max(),
             ),
-            _ => mino,
-        }
+        )
     }
 
     fn tick_lock_down(mino: Mino, delta: Duration) -> Mino {
-        match mino.state() {
-            MinoState::Move {
-                count,
+        let ld = mino.lock_down();
+        let timer = ld.timer().saturating_sub(delta);
+        Mino::new(
+            mino.kind(),
+            mino.index(),
+            mino.direction(),
+            LockDownState::new(
+                if timer.is_zero() { 0 } else { ld.count() },
                 timer,
-                lock_time,
-                last_rotation,
-                lowest,
-                count_max,
-            } => {
-                let timer = timer.saturating_sub(delta);
-                Mino::new(
-                    mino.kind(),
-                    mino.index(),
-                    mino.direction(),
-                    MinoState::Move {
-                        count: if timer.is_zero() { 0 } else { count },
-                        timer,
-                        lock_time,
-                        last_rotation,
-                        lowest,
-                        count_max,
-                    },
-                )
-            }
-            _ => mino,
-        }
+                ld.lock_time(),
+                ld.last_rotation(),
+                ld.lowest(),
+                ld.count_max(),
+            ),
+        )
     }
 }
 
 impl MinoService {
-    /// 位置を動かす。操作中のミノは、回転の記録を解除する。
+    /// 位置を動かす。回転の記録を解除する。
     /// 下へ動いて、これまでの最下行(`lowest`)より下の行に着いたら、最下行を更新し、ロックダウンの回数(`count_max`)と猶予(`lock_time`)を戻す(ガイドラインの、最下行を更新したらやり直しが戻る規則)。
     /// 下へ動く操作は、`fall` と `soft_drop` で、どちらもここを通る。ロックダウンなし(回数 0・猶予 0)なら、戻す値が同じなので、何も変わらない。
     fn shifted(mino: Mino, di: i32, dj: i32) -> Mino {
@@ -142,60 +113,40 @@ impl MinoService {
             i: mino.index().i + di,
             j: mino.index().j + dj,
         };
-        let state = match mino.state() {
-            MinoState::Move {
-                lock_time,
-                lowest,
-                count_max,
-                ..
-            } if di > 0 && index.i > lowest => MinoState::Move {
-                count: count_max,
-                timer: lock_time,
-                lock_time,
-                last_rotation: None,
-                lowest: index.i,
-                count_max,
-            },
-            MinoState::Move {
-                count,
-                timer,
-                lock_time,
-                lowest,
-                count_max,
-                ..
-            } => MinoState::Move {
-                count,
-                timer,
-                lock_time,
-                last_rotation: None,
-                lowest,
-                count_max,
-            },
-            state => state,
+        let ld = mino.lock_down();
+        let lock_down = if di > 0 && index.i > ld.lowest() {
+            LockDownState::new(
+                ld.count_max(),
+                ld.lock_time(),
+                ld.lock_time(),
+                None,
+                index.i,
+                ld.count_max(),
+            )
+        } else {
+            LockDownState::new(
+                ld.count(),
+                ld.timer(),
+                ld.lock_time(),
+                None,
+                ld.lowest(),
+                ld.count_max(),
+            )
         };
-        Mino::new(mino.kind(), index, mino.direction(), state)
+        Mino::new(mino.kind(), index, mino.direction(), lock_down)
     }
 
-    /// 向きを変える。操作中のミノは、回転前の向きを記録する。
+    /// 向きを変える。回転前の向きを記録する。
     fn rotated(mino: Mino, direction: Direction) -> Mino {
-        let state = match mino.state() {
-            MinoState::Move {
-                count,
-                timer,
-                lock_time,
-                lowest,
-                count_max,
-                ..
-            } => MinoState::Move {
-                count,
-                timer,
-                lock_time,
-                last_rotation: Some(mino.direction()),
-                lowest,
-                count_max,
-            },
-            state => state,
-        };
-        Mino::new(mino.kind(), mino.index(), direction, state)
+        let ld = mino.lock_down();
+        let lock_down = LockDownState::new(
+            ld.count(),
+            ld.timer(),
+            ld.lock_time(),
+            Some(mino.direction()),
+            ld.lowest(),
+            ld.count_max(),
+        );
+        Mino::new(mino.kind(), mino.index(), direction, lock_down)
     }
 }

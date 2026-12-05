@@ -4,7 +4,7 @@ use tetris_core::logic::mino::MinoLogic;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::rotation::RotationService;
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use tetrogue::game::core::services::collision::Collision;
 use tetrogue::game::core::services::logic::mino::MinoService;
 use tetrogue::game::core::services::rotation::srs::SrsRotation;
@@ -114,26 +114,14 @@ fn o_は回転してもその場() {
 fn 回転は直前の向きを記録する() {
     let t = mino(MinoKind::T, 30, 3, Direction::North);
     for rotated in [cw(t, &empty_board()), ccw(t, &empty_board())] {
-        assert!(matches!(
-            rotated.state(),
-            MinoState::Move {
-                last_rotation: Some(Direction::North),
-                ..
-            }
-        ));
+        assert_eq!(rotated.lock_down().last_rotation(), Some(Direction::North));
     }
     // 壁蹴りで動いたときも記録する(東向きの T が左の壁際)。
     let wall = mino(MinoKind::T, 30, -1, Direction::East);
     let kicked = cw(wall, &empty_board());
     assert_ne!(kicked.index(), wall.index());
     assert_eq!(kicked.direction(), Direction::South);
-    assert!(matches!(
-        kicked.state(),
-        MinoState::Move {
-            last_rotation: Some(Direction::East),
-            ..
-        }
-    ));
+    assert_eq!(kicked.lock_down().last_rotation(), Some(Direction::East));
     assert!(!Collision::check_collide(&kicked, &empty_board()));
 }
 
@@ -166,14 +154,14 @@ fn どの回転も置けるところがなければ元のミノを返す() {
         MinoKind::T,
         Index { i: 30, j: 3 },
         Direction::North,
-        MinoState::Move {
-            count: 3,
-            timer: Duration::from_millis(120),
-            lock_time: Duration::from_millis(500),
-            last_rotation: Some(Direction::West),
-            lowest: 30,
-            count_max: 3,
-        },
+        LockDownState::new(
+            3,
+            Duration::from_millis(120),
+            Duration::from_millis(500),
+            Some(Direction::West),
+            30,
+            3,
+        ),
     );
     let b = open_only(&start.cells());
     assert_eq!(cw(start, &b), start);
@@ -190,13 +178,7 @@ fn 半回転は_4分の1回転を2回したものと同じで直前の向きを�
     let twice = MinoService::rotate_cw(MinoService::rotate_cw(start));
     let half = <SrsRotation as RotationService>::rotate_half(start, &empty_board());
     assert_eq!(half, twice);
-    assert!(matches!(
-        half.state(),
-        MinoState::Move {
-            last_rotation: Some(Direction::North),
-            ..
-        }
-    ));
+    assert_eq!(half.lock_down().last_rotation(), Some(Direction::North));
 }
 
 #[test]
@@ -257,7 +239,7 @@ fn kicked(kind: MinoKind, rotated: &Mino, (x, y): (i32, i32)) -> Mino {
             j: rotated.index().j + x,
         },
         rotated.direction(),
-        rotated.state(),
+        rotated.lock_down(),
     )
 }
 
@@ -416,40 +398,28 @@ fn 下へ蹴っても_最下行は更新されず_ロックダウンの回数と
         MinoKind::T,
         Index { i: 32, j: 3 },
         Direction::East,
-        MinoState::Move {
-            count: 0,
-            timer: Duration::ZERO,
-            lock_time: Duration::ZERO,
-            last_rotation: None,
-            lowest: 0,
-            count_max: 0,
-        },
+        LockDownState::new(0, Duration::ZERO, Duration::ZERO, None, 0, 0),
     );
     let b = open_only(&target.cells());
     let start = Mino::new(
         MinoKind::T,
         Index { i: 30, j: 3 },
         Direction::North,
-        MinoState::Move {
-            count: 1,
-            timer: Duration::from_millis(120),
-            lock_time: Duration::from_millis(500),
-            last_rotation: None,
-            lowest: 30,
-            count_max: 4,
-        },
+        LockDownState::new(
+            1,
+            Duration::from_millis(120),
+            Duration::from_millis(500),
+            None,
+            30,
+            4,
+        ),
     );
     let kicked = cw(start, &b);
     assert_eq!(kicked.index(), Index { i: 32, j: 3 });
     assert_eq!(kicked.direction(), Direction::East);
-    assert!(matches!(
-        kicked.state(),
-        MinoState::Move {
-            count: 1,
-            timer,
-            lowest: 30,
-            count_max: 4,
-            ..
-        } if timer == Duration::from_millis(120)
-    ));
+    let lock_down = kicked.lock_down();
+    assert_eq!(lock_down.count(), 1);
+    assert_eq!(lock_down.timer(), Duration::from_millis(120));
+    assert_eq!(lock_down.lowest(), 30);
+    assert_eq!(lock_down.count_max(), 4);
 }

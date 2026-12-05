@@ -1,47 +1,70 @@
 use crate::game::board::component::{Defeated, Field};
+use crate::game::core::adapter::Active;
 use crate::game::core::models::board::Board;
-use crate::game::core::models::mino::{Mino, MinoState};
+use crate::game::core::models::mino::{Direction, MinoKind};
 use crate::game::mino::component::LockDownRule;
-use crate::game::next::component::{NEXT_LIMIT, Next, NextCount, SevenBag};
+use crate::game::next::component::{NEXT_LEN, NEXT_LIMIT, Next, NextCount, Queued, SevenBag};
 use crate::game::shared::component::{Caption, Limit, Player, Price, Relic};
 use crate::game::shared::schedule::AppState;
 use bevy::ecs::query::QueryFilter;
 use bevy::prelude::*;
-use tetris_core::services::spawn::SpawnService;
+use tetris_core::services::supply::SupplyService;
 
-/// next 状態のミノが `NEXT_LEN` 個未満なら、`fill_next` で補充する(足りない分の Entity を作る。戦闘が終わると消える)。
+/// 待ち行列(`Queued`)のミノが `NEXT_LEN` 個未満なら、`S::supply` で補充する(足りない分の Entity を作る。戦闘が終わると消える)。
 /// 補充の仕方は、`S`(供給の規則)で選ぶ。`SevenBag` の有無で、`S` と `Rule`(`Player` の絞り込み)を変えて2回登録し、合うほうだけが動く。
 /// 画面に出す数(`NextCount`)とは関係なく、内部の待ち行列を保つ。
 /// 敗北したら止まる。
-pub fn refill_system<S: SpawnService<Minos = Vec<Mino>, Board = Board>, Rule: QueryFilter>(
+pub fn refill_system<S: SupplyService<Minos = Vec<MinoKind>>, Rule: QueryFilter>(
     mut commands: Commands,
     _field: Single<(), (With<Field>, Without<Defeated>)>,
     _rule: Single<(), (With<Player>, Rule)>,
-    minos: Query<&Mino>,
+    queued: Query<(), With<Queued>>,
 ) {
-    let waiting = minos.iter().copied().collect::<Vec<_>>();
-    let filled = S::fill_next(waiting.clone());
-    for new in filled.iter().skip(waiting.len()) {
-        commands.spawn((*new, DespawnOnExit(AppState::Battle)));
+    let waiting = queued.iter().count();
+    if waiting >= NEXT_LEN {
+        return;
+    }
+    for (offset, kind) in S::supply().into_iter().enumerate() {
+        commands.spawn((
+            kind,
+            Queued::new((waiting + offset) as u32),
+            DespawnOnExit(AppState::Battle),
+        ));
     }
 }
 
-/// 操作中のミノがなければ、`next` で次のミノを出す。出現位置は盤面から決まる。供給の規則の選び方は `refill_system` と同じ(`S` と `Rule`)。
-/// 出たミノのロックダウンは、プレイヤーの `LockDownRule` の値で始める(`LockDownRule::apply`)。
-/// 基準の `LockDownRule` は機会 1・猶予 0.5 秒なので、接地してから0.5秒で固定される。
-pub fn spawn_system<S: SpawnService<Minos = Vec<Mino>, Board = Board>, Rule: QueryFilter>(
+/// 操作中のミノ(`Active`)がなく、待ち行列の先頭(`Queued` の `count == 0`)があれば、その Entity を操作中(`Active`)にして出現させる。
+/// 出現位置は盤面から決まり、ロックダウンはプレイヤーの `LockDownRule` の値で始める。残りの待ち行列は1つずつ繰り上げる。
+/// 先頭が存在しないときは、残りの待ち行列も繰り上げない。
+pub fn spawn_system(
+    mut commands: Commands,
     board: Single<&Board, Without<Defeated>>,
-    lock_down: Single<&LockDownRule, (With<Player>, Rule)>,
-    mut minos: Query<&mut Mino>,
+    lock_down: Single<&LockDownRule, With<Player>>,
+    active: Query<(), With<Active>>,
+    mut queued: Query<(Entity, &MinoKind, &mut Queued)>,
 ) {
-    let before = minos.iter().copied().collect::<Vec<_>>();
-    let after = S::next(before.clone(), &board);
-    for ((mut mino, old), new) in minos.iter_mut().zip(before).zip(after) {
-        let spawned = match (old.state(), new.state()) {
-            (MinoState::Next { .. }, MinoState::Move { .. }) => lock_down.apply(new),
-            _ => new,
-        };
-        mino.set_if_neq(spawned);
+    if !active.is_empty() {
+        return;
+    }
+    let Some((head_entity, head_kind)) = queued
+        .iter()
+        .find(|(_, _, q)| q.count() == 0)
+        .map(|(entity, kind, _)| (entity, *kind))
+    else {
+        return;
+    };
+    let index = head_kind.spawn_index(&board);
+    commands.entity(head_entity).remove::<Queued>().insert((
+        Active,
+        index,
+        Direction::North,
+        lock_down.state(index.i),
+    ));
+    for (entity, _, mut q) in &mut queued {
+        if entity != head_entity {
+            let next = q.decrement();
+            q.set_if_neq(next);
+        }
     }
 }
 

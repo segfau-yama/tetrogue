@@ -1,21 +1,34 @@
 use crate::fixtures::{
-    app, battle_app_with, battle_app_with_relics, block, board_of, cells, edited, empty_board,
-    frame, frame_held, grounded_t, held, is_defeated, locked, mino, mino_where, moving, put,
-    set_board, tap, wait,
+    app, assert_mino_invariants, battle_app_with, battle_app_with_relics, block, board_of, cells,
+    count, edited, empty_board, frame, frame_held, grounded_t, held, is_defeated, locked, mino,
+    moving, put, remove_moving, set_board, tap, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
+use tetrogue::game::core::adapter::Active;
 use tetrogue::game::core::models::board::Board;
-use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use tetrogue::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use tetrogue::game::hold::component::{Hold, HoldPanel};
 use tetrogue::game::mino::component::GravityInterval;
+use tetrogue::game::next::component::Queued;
 use tetrogue::game::shared::component::Player;
 use tetrogue::game::shared::config::HandlingConfig;
 
 /// ホールドできるルールの、1階の戦闘中のアプリ。
 pub fn hold_app() -> App {
     battle_app_with_relics(&[("hold", 1)])
+}
+
+/// 待ち行列の先頭(`Queued(0)`)のミノの種類。
+fn next_head(app: &mut App) -> MinoKind {
+    let world = app.world_mut();
+    world
+        .query::<(&MinoKind, &Queued)>()
+        .iter(world)
+        .find(|(_, queued)| queued.count() == 0)
+        .map(|(&kind, _)| kind)
+        .expect("待ち行列の先頭がある")
 }
 
 #[test]
@@ -50,13 +63,12 @@ fn ホールドの印がなければ_枠もない_印があれば_枠が作ら�
 fn 初回のホールドで操作中のミノが_hold_になり_次のミノが出る() {
     let mut app = hold_app();
     let first = moving(&mut app);
-    let next_head = mino_where(&mut app, |state| state == MinoState::Next { count: 0 });
+    let head = next_head(&mut app);
     tap(&mut app, KeyCode::KeyC);
-    let held = held(&mut app).expect("ホールドされた");
-    assert_eq!(held.kind(), first.kind());
-    assert_eq!(held.state(), MinoState::Hold { locked: true });
+    assert_eq!(held(&mut app), Some((first.kind(), true)));
     // 次のミノが、そのまま操作中になる。
-    assert_eq!(moving(&mut app).kind(), next_head.kind());
+    assert_eq!(moving(&mut app).kind(), head);
+    assert_mino_invariants(&mut app);
 }
 
 #[test]
@@ -71,39 +83,67 @@ fn 固定するまで_2回目のホールドは効かない() {
     let mut app = hold_app();
     tap(&mut app, KeyCode::KeyC);
     let after_first = moving(&mut app);
+    let held_first = held(&mut app).unwrap();
     tap(&mut app, KeyCode::KeyC);
     assert_eq!(moving(&mut app), after_first);
-    assert_eq!(
-        held(&mut app).unwrap().state(),
-        MinoState::Hold { locked: true }
-    );
+    assert_eq!(held(&mut app), Some(held_first));
+    assert!(held_first.1);
 }
 
 #[test]
 fn 固定するとロックが解除され_入れ替えられる() {
     let mut app = hold_app();
+    // 回転・移動させた状態で初回ホールドし、戻したとき出現位置と北向きに戻ることも確かめる。
+    put(&mut app, mino(MinoKind::T, 5, 6, Direction::East));
     let first = moving(&mut app);
     tap(&mut app, KeyCode::KeyC);
     // ハードドロップで固定する。
     tap(&mut app, KeyCode::Space);
-    assert_eq!(
-        held(&mut app).unwrap().state(),
-        MinoState::Hold { locked: false }
-    );
+    assert_eq!(held(&mut app), Some((first.kind(), false)));
     let before_swap = moving(&mut app);
     tap(&mut app, KeyCode::KeyC);
-    // 入れ替わって、最初のミノが出現位置で操作中になる。
+    // 入れ替わって、最初のミノが出現位置・北向きで操作中になる。
     let swapped = moving(&mut app);
     assert_eq!(swapped.kind(), first.kind());
     assert_eq!(
         swapped.index(),
-        first
-            .kind()
-            .spawn_index(&crate::fixtures::board_of(&mut app))
+        first.kind().spawn_index(&board_of(&mut app))
     );
-    let now_held = held(&mut app).unwrap();
-    assert_eq!(now_held.kind(), before_swap.kind());
-    assert_eq!(now_held.state(), MinoState::Hold { locked: true });
+    assert_eq!(swapped.direction(), Direction::North);
+    assert_eq!(held(&mut app), Some((before_swap.kind(), true)));
+    // 入れ替え直後は続けてホールドできない。
+    tap(&mut app, KeyCode::KeyC);
+    assert_eq!(moving(&mut app).kind(), first.kind());
+    assert_eq!(held(&mut app), Some((before_swap.kind(), true)));
+    // もう一度固定するとロックが解除され、再度入れ替えられる。
+    tap(&mut app, KeyCode::Space);
+    assert_eq!(held(&mut app), Some((before_swap.kind(), false)));
+    tap(&mut app, KeyCode::KeyC);
+    assert_eq!(moving(&mut app).kind(), before_swap.kind());
+    assert_mino_invariants(&mut app);
+}
+
+#[test]
+fn 操作中のミノがないときはホールドしても何も起きない() {
+    let mut app = hold_app();
+    // 先頭の待ち行列も消して、次フレームで操作中が出ない状態にする。
+    remove_moving(&mut app);
+    let heads = {
+        let world = app.world_mut();
+        world
+            .query::<(Entity, &Queued)>()
+            .iter(world)
+            .filter(|(_, queued)| queued.count() == 0)
+            .map(|(entity, _)| entity)
+            .collect::<Vec<_>>()
+    };
+    for head in heads {
+        app.world_mut().despawn(head);
+    }
+    tap(&mut app, KeyCode::KeyC);
+    assert_eq!(count::<Active>(&mut app), 0);
+    assert_eq!(held(&mut app), None);
+    assert_mino_invariants(&mut app);
 }
 
 #[test]
@@ -114,15 +154,15 @@ fn ホールドから出たミノにも_ロックダウンの値が効く() {
     tap(&mut app, KeyCode::Space);
     tap(&mut app, KeyCode::KeyC);
     assert_eq!(
-        moving(&mut app).state(),
-        MinoState::Move {
-            count: 7,
-            timer: Duration::from_millis(500),
-            lock_time: Duration::from_millis(500),
-            last_rotation: None,
-            lowest: 19,
-            count_max: 7,
-        }
+        moving(&mut app).lock_down(),
+        LockDownState::new(
+            7,
+            Duration::from_millis(500),
+            Duration::from_millis(500),
+            None,
+            19,
+            7,
+        )
     );
 }
 
@@ -146,7 +186,7 @@ fn blocked_swap_app() -> (App, MinoKind, MinoKind) {
     let mut app = hold_app();
     tap(&mut app, KeyCode::KeyC);
     tap(&mut app, KeyCode::Space);
-    let coming = held(&mut app).unwrap().kind();
+    let (coming, _) = held(&mut app).unwrap();
     let going = moving(&mut app).kind();
     put(&mut app, mino(going, 10, 3, Direction::North));
     let blocked = spawn_blocked(&mut app, coming);
@@ -163,7 +203,7 @@ fn ホールドから出たミノが置けなければ敗北する() {
     frame_held(&mut app, 16, &[KeyCode::KeyC], &[]);
     assert!(is_defeated(&mut app));
     assert_eq!(moving(&mut app).kind(), coming);
-    assert_eq!(held(&mut app).unwrap().kind(), going);
+    assert_eq!(held(&mut app), Some((going, true)));
 }
 
 #[test]
@@ -196,7 +236,7 @@ fn ホールドとハードドロップを同時押しすると_ハードドロ�
     tap(&mut app, KeyCode::KeyC);
     tap(&mut app, KeyCode::Space);
     let held_before = held(&mut app).unwrap();
-    assert_eq!(held_before.state(), MinoState::Hold { locked: false });
+    assert!(!held_before.1);
     let dropping = moving(&mut app);
     locked(&mut app);
     frame(&mut app, 16, &[KeyCode::KeyC, KeyCode::Space], &[]);
@@ -248,15 +288,15 @@ fn 初回のホールドでも入れ替えでも_出たミノは同じ扱いで_
         assert_eq!(mino.index(), mino.kind().spawn_index(&board));
         assert_eq!(mino.direction(), Direction::North);
         assert_eq!(
-            mino.state(),
-            MinoState::Move {
-                count: 7,
-                timer: Duration::from_millis(500),
-                lock_time: Duration::from_millis(500),
-                last_rotation: None,
-                lowest: mino.index().i,
-                count_max: 7,
-            }
+            mino.lock_down(),
+            LockDownState::new(
+                7,
+                Duration::from_millis(500),
+                Duration::from_millis(500),
+                None,
+                mino.index().i,
+                7,
+            )
         );
     };
     // 初回(次のミノが出る)。重力が何回分も溜まるフレーム(250ms)でも、出たミノは動かない。
@@ -264,7 +304,7 @@ fn 初回のホールドでも入れ替えでも_出たミノは同じ扱いで_
     expected(moving(&mut app));
     tap(&mut app, KeyCode::Space);
     // 入れ替え(ホールド中のミノが出る)。
-    let coming = held(&mut app).unwrap().kind();
+    let (coming, _) = held(&mut app).unwrap();
     frame(&mut app, 250, &[KeyCode::KeyC], &[KeyCode::KeyC]);
     assert_eq!(moving(&mut app).kind(), coming);
     expected(moving(&mut app));
@@ -281,7 +321,7 @@ fn ホールド入れ替えで出現位置がふさがっていれば_他操作�
     );
     assert!(is_defeated(&mut app));
     assert_eq!(moving(&mut app).kind(), coming);
-    assert_eq!(held(&mut app).unwrap().kind(), going);
+    assert_eq!(held(&mut app), Some((going, true)));
     assert!(locked(&mut app).is_empty());
 }
 

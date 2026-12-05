@@ -1,8 +1,8 @@
 //! HOLD の枠の Entity(`HoldPanel`)の作成と、ホールド中のミノの描画。`Hold` がない(古典ルール)なら、枠は作らない。
 //! 枠は盤面の左(被弾予定のゲージの左)に、盤面の上端にそろえて置く。
 use crate::game::board::component::Display;
-use crate::game::core::models::mino::{Mino, MinoState};
-use crate::game::hold::component::{Hold, HoldPanel};
+use crate::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
+use crate::game::hold::component::{Hold, HoldLocked, HoldPanel, Stored};
 use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
 use crate::game::shared::component::{BoardSize, Player};
@@ -14,10 +14,11 @@ use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::Frame;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
+use std::time::Duration;
 
 /// ホールドのミノを置く場所の高さ。
 pub const SLOT: f32 = 88.0;
-/// ホールドが使用済み(`locked`。固定するまで使えない)のミノの不透明度。元の色のまま、暗くする。
+/// ホールドが使用済み(`HoldLocked`。固定するまで使えない)のミノの不透明度。元の色のまま、暗くする。
 pub const LOCKED_ALPHA: f32 = 0.35;
 
 /// HOLD 枠の(中心、大きさ)。
@@ -60,9 +61,10 @@ pub fn hold_setup_system(
         });
 }
 
-/// `hold_mino_system` が更新する、ミノの Entity の Component。
+/// `hold_mino_system` が更新する、ホールド中のミノの Entity の Component。
 type HoldLook = (
-    &'static Mino,
+    &'static MinoKind,
+    Has<HoldLocked>,
     &'static Display,
     &'static mut Look,
     &'static mut Transform,
@@ -70,23 +72,27 @@ type HoldLook = (
     &'static Children,
 );
 
-/// hold 状態のミノを、枠の中に小さく置く。ホールドが使用済み(`locked`)の間は、暗く(`LOCKED_ALPHA`)描く。
+/// ホールド中(`Stored`)のミノを、枠の中に小さく置く。ホールドが使用済み(`HoldLocked`)の間は、暗く(`LOCKED_ALPHA`)描く。
 /// `Look` を更新するのは、`mino_system`・`next_system` と同じ見分け方で変化を見るため。
 /// 出現位置から動かさずにホールドして、すぐ戻したとき、`mino_system` が「前と同じ」と見なして位置を置き直さないのを防ぐ。
 pub fn hold_mino_system(
     board: Single<&BoardSize, With<Player>>,
-    mut minos: Query<HoldLook>,
+    mut minos: Query<HoldLook, With<Stored>>,
     mut blocks: Blocks,
 ) {
-    for (mino, display, mut look, mut transform, mut visibility, children) in &mut minos {
-        let MinoState::Hold { locked } = mino.state() else {
-            continue;
-        };
-        if !look.update(*mino, 0) {
+    for (kind, locked, display, mut look, mut transform, mut visibility, children) in &mut minos {
+        // `mino_system`(`extra = 0`)・`next_system` と衝突しない暫定キー。
+        let key = Mino::new(
+            *kind,
+            Index { i: 0, j: 0 },
+            Direction::North,
+            LockDownState::new(0, Duration::ZERO, Duration::ZERO, None, 0, 0),
+        );
+        if !look.update(key, usize::MAX - usize::from(locked)) {
             continue;
         }
         let scale = MINI_CELL / CELL;
-        let offsets = offsets(mino);
+        let offsets = offsets(*kind, Direction::North);
         let min = offsets.iter().fold(Vec2::MAX, |a, &b| a.min(b));
         let max = offsets.iter().fold(Vec2::MIN, |a, &b| a.max(b));
         let center = (min + max) / 2.0;
