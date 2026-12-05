@@ -1,5 +1,8 @@
-use bevy::prelude::Component;
+use bevy::prelude::{Component, Timer, TimerMode};
 use std::time::Duration;
+
+/// 敵を倒したあとの余韻の時間。このあと自動で獲得画面(`Reward`)へ進む(決定キーでスキップできる)。
+pub const VICTORY_PAUSE: Duration = Duration::from_millis(1000);
 
 /// 相殺の基準(ルールの値)。スコア何点で、1ラインのせり上がりを打ち消すか(「1 ライン = X 点」の X)。
 /// 初期値は `battle.toml`(1 ラインの消去 100 点の2回ぶん)。プレイヤーの Entity に付け、カードやレリックで変える。
@@ -20,7 +23,7 @@ impl OffsetRate {
 }
 
 /// 戦闘の進行の Entity。戦闘ごとに作り(`DespawnOnExit(Battle)`)、その戦闘の記録(経過時間、最大の REN)と、被弾予定のキュー(`AttackQueue`)、ダメージにしたスコア(`CountedScore`)、
-/// 判定後の `BattleJudged`、被弾予定のゲージ(見た目)を持つ。
+/// 判定後の `BattleJudged`・`VictoryPause`、被弾予定のゲージ(見た目)を持つ。
 /// 経過時間は、盤面が止まっていない間(`Defeated` が付いていない間)だけ進む。勝敗が決まったとき、`judge_system` が `Run` に写す。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Bout {
@@ -202,6 +205,38 @@ pub struct IncomingDue;
 #[derive(Component)]
 pub struct IncomingPending;
 
-/// その戦闘の勝敗を判定済みであることを示すマーカー(`Bout` に付く)。同じ戦闘で `judge_system` が二重に発火するのを防ぐ。
+/// その戦闘の勝敗を判定済みであることを示すマーカー(`Bout` に付く)。
+/// 同じ戦闘で `judge_system` が二重に発火するのを防ぎ、付いた次の更新からは戦闘の進行(`SpawnCheck`〜`FallCheck`)を一括で止める。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BattleJudged;
+
+/// 敵を倒したあとの余韻のタイマー(`Bout` に付く)。時間が来るか決定キーが押されたら獲得画面(`Reward`)へ進む。
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct VictoryPause {
+    pause: Timer,
+}
+
+impl Default for VictoryPause {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl VictoryPause {
+    /// 余韻(`VICTORY_PAUSE`)のタイマーを始めて作る。
+    pub fn new() -> Self {
+        Self {
+            pause: Timer::new(VICTORY_PAUSE, TimerMode::Once),
+        }
+    }
+
+    /// 余韻の時間を `delta` だけ進める。
+    pub fn tick(&mut self, delta: Duration) {
+        self.pause.tick(delta);
+    }
+
+    /// 余韻が終わったか。
+    pub fn finished(&self) -> bool {
+        self.pause.is_finished()
+    }
+}

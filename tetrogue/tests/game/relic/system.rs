@@ -556,15 +556,16 @@ fn 取れるレリックがなければ_取った行は作られず_カードの
     let mut app = battle_app_with_relics(&LIMITS);
     set_cards(&mut app, &[]);
     kill_enemy(&mut app, 100);
-    // 判定の更新(1回目): 階は進むが、戦闘はまだ前の階のまま。
+    // 判定の更新(1回目): 階は進むが、戦闘はまだ余韻中。
     frame(&mut app, 16, &[], &[]);
+    assert_eq!(run_of(&mut app).floor(), 2);
+    assert_eq!(enemy_of(&mut app).floor(), 1);
+    // 余韻をスキップして遷移の更新: 獲得画面に入る。取ったレリックはなく、カードもないので、スキップだけが並ぶ。
+    tap(&mut app, KeyCode::Enter);
     assert!(matches!(
         app.world().resource::<NextState<AppState>>(),
         NextState::Pending(AppState::Reward)
     ));
-    assert_eq!(run_of(&mut app).floor(), 2);
-    assert_eq!(enemy_of(&mut app).floor(), 1);
-    // 遷移の更新(2回目): 獲得画面に入る。取ったレリックはなく、カードもないので、スキップだけが並ぶ。
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
     assert_eq!(count::<Gained>(&mut app), 0);

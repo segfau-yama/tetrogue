@@ -9,7 +9,6 @@ use std::time::Duration;
 use tetrogue::game;
 use tetrogue::game::battle::component::AttackQueue;
 use tetrogue::game::battle::component::Bout;
-use tetrogue::game::board::component::MISS_PAUSE;
 use tetrogue::game::board::component::{Defeated, Field};
 use tetrogue::game::core::adapter::{Active, ActiveMino, ActiveMinoReadOnly};
 use tetrogue::game::core::models::board::Board;
@@ -260,10 +259,11 @@ pub fn drop_relics(app: &mut App) {
     });
 }
 
-/// 勝って、獲得画面に入るまで進める(敵を倒し、判定の更新と、遷移の更新)。`score` は、その戦闘のスコア。
+/// 勝って、獲得画面に入るまで進める(敵を倒し、判定の更新、余韻のスキップ、遷移の更新)。`score` は、その戦闘のスコア。
 pub fn win(app: &mut App, score: u64) {
     kill_enemy(app, score);
     frame(app, 16, &[], &[]);
+    tap(app, KeyCode::Enter);
     frame(app, 16, &[], &[]);
 }
 
@@ -609,11 +609,12 @@ pub fn life_of(app: &mut App) -> Life {
         .unwrap()
 }
 
-/// 最後のライフでミスして(出現位置をふさぐブロックアウト)、止まる時間が過ぎて、`RunEnd` に変わるまで進める。
+/// 最後のライフでミスして(出現位置をふさぐブロックアウト)、確認キーで `RunEnd` に変わるまで進める。
 pub fn lose_run(app: &mut App) {
     set_life(app, 1);
     block_spawn(app);
-    wait(app, MISS_PAUSE.as_millis() as u64 + 100);
+    frame(app, 16, &[], &[]);
+    tap(app, KeyCode::Enter);
     frame(app, 16, &[], &[]);
 }
 

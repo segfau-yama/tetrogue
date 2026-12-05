@@ -20,7 +20,7 @@ fn win(app: &mut App) {
     win_and_skip(app, 100);
 }
 
-/// 最後のライフで、盤面の出現位置をふさいで、ブロックアウトで負ける(止まる時間のあと、`RunEnd` に変わる)。
+/// 最後のライフで、盤面の出現位置をふさいで、ブロックアウトで負ける(確認キーのあと、`RunEnd` に変わる)。
 fn lose(app: &mut App) {
     lose_run(app);
 }
@@ -158,9 +158,9 @@ fn 勝ちと敗北が同じ更新なら_勝ちだけを通知する() {
     kill_enemy(&mut app, 100);
     block_spawn(&mut app);
     frame(&mut app, 16, &[], &[]);
-    // 前提: 同じ更新で、敵は倒れ、プレイヤーは敗北し、通知は勝ちだけ。
+    // 前提: 同じ更新で、敵は倒れ、プレイヤーは敗北し、通知は勝ちだけ(勝ったので `Defeated` は外される)。
     assert!(health_of(&mut app).is_dead());
-    assert!(is_defeated(&mut app));
+    assert!(!is_defeated(&mut app));
     assert_eq!(counts(&app), (1, 0));
     assert!(app.world().resource::<Counts>().defeated_when_won);
     (0..4).for_each(|_| frame(&mut app, 16, &[], &[]));

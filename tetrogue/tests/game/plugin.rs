@@ -522,8 +522,9 @@ mod states {
         block_spawn(&mut app);
         kill_enemy(&mut app, 100);
         frame(&mut app, 16, &[], &[]);
-        // この更新で、勝ちが優先され、獲得画面へ進む。
-        assert!(is_defeated(&mut app));
+        // この更新で、勝ちが優先されて `Defeated` は外され、余韻のあと獲得画面へ進む。
+        assert!(!is_defeated(&mut app));
+        tap(&mut app, KeyCode::Enter);
         frame(&mut app, 16, &[], &[]);
         assert_eq!(state_of(&app), AppState::Reward);
         // 戦闘を出たので、盤面の Entity ごと `Defeated` も消える。

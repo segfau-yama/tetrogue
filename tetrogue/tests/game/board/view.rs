@@ -1,10 +1,14 @@
 use crate::fixtures::{
-    BOTTOM, activate_debuff, app, battle_app_with_relics, block, edited, empty_board, frame,
-    frame_held, grounded_t, is_defeated, mino, moving_entity, put, remove_moving, set_board, wait,
+    BOTTOM, activate_debuff, app, battle_app_with_relics, block, block_spawn, edited, empty_board,
+    frame, frame_held, grounded_t, is_defeated, mino, moving_entity, put, remove_moving, set_board,
+    set_life, wait,
 };
 use bevy::prelude::*;
 use num_complex::Complex;
-use tetrogue::game::board::component::{BlindBoard, Cell, DefeatedCover, Display, Textures};
+use tetrogue::game::board::component::{
+    BlindBoard, Cell, DefeatedCauseText, DefeatedCover, DefeatedHintText, DefeatedTitle, Display,
+    Textures,
+};
 use tetrogue::game::core::models::board::GARBAGE;
 use tetrogue::game::core::models::mino::{Direction, MinoKind};
 use tetrogue::game::shared::component::{ActiveDebuff, Debuff};
@@ -125,10 +129,32 @@ fn 盤面を空にするとセルの色も戻る() {
     );
 }
 
+fn cover_texts(app: &mut App) -> (String, String, String) {
+    let world = app.world_mut();
+    let title = world
+        .query_filtered::<&Text2d, With<DefeatedTitle>>()
+        .single(world)
+        .unwrap()
+        .0
+        .clone();
+    let cause = world
+        .query_filtered::<&Text2d, With<DefeatedCauseText>>()
+        .single(world)
+        .unwrap()
+        .0
+        .clone();
+    let hint = world
+        .query_filtered::<&Text2d, With<DefeatedHintText>>()
+        .single(world)
+        .unwrap()
+        .0
+        .clone();
+    (title, cause, hint)
+}
+
 #[test]
-fn 敗北の覆いは敗北したときだけ表示される() {
+fn 敗北の覆いは敗北したときだけ表示され_通常ミスはミスと敗因を出す() {
     let mut app = app();
-    assert!(crate::fixtures::texts(&mut app).contains(&"ミス".to_string()));
     let cover = |app: &mut App| {
         let world = app.world_mut();
         *world
@@ -137,21 +163,39 @@ fn 敗北の覆いは敗北したときだけ表示される() {
             .unwrap()
     };
     assert_eq!(cover(&mut app), Visibility::Hidden);
-    // 出現位置をブロックでふさいで、次のミノを出す(ブロックアウト)。
-    set_board(
-        &mut app,
-        edited(&empty_board(), |i, j, cell| {
-            if (19..=20).contains(&i) && (3..=5).contains(&j) {
-                block()
-            } else {
-                cell
-            }
-        }),
-    );
-    remove_moving(&mut app);
-    frame_held(&mut app, 16, &[], &[]);
+    block_spawn(&mut app);
     frame_held(&mut app, 16, &[], &[]);
     assert_eq!(cover(&mut app), Visibility::Inherited);
+    assert_eq!(
+        cover_texts(&mut app),
+        (
+            "ミス".to_string(),
+            "ブロックアウト".to_string(),
+            String::new()
+        )
+    );
+}
+
+#[test]
+fn 最後のミスでは覆いにゲームオーバーと敗因と案内が出る() {
+    let mut app = app();
+    set_life(&mut app, 1);
+    block_spawn(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    let world = app.world_mut();
+    let visibility = *world
+        .query_filtered::<&Visibility, With<DefeatedCover>>()
+        .single(world)
+        .unwrap();
+    assert_eq!(visibility, Visibility::Inherited);
+    assert_eq!(
+        cover_texts(&mut app),
+        (
+            "ゲームオーバー".to_string(),
+            "ブロックアウト".to_string(),
+            "Enter で結果へ".to_string()
+        )
+    );
 }
 
 // ボスのデバフ(盤面隠し)

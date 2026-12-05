@@ -1,3 +1,4 @@
+use super::battle::component::BattleJudged;
 use super::shared::component::Player;
 use super::shared::config::{
     BattleConfig, BoardConfig, ControlConfig, EnemyConfig, HandlingConfig,
@@ -13,7 +14,7 @@ use super::{
 use bevy::prelude::*;
 
 /// ゲーム全体。設定の読み込み、メッセージ(`Locked`、`Attacked`)の登録、画面の State(`AppState`)と system の実行順の設定を行い、関心事ごとの Plugin を束ねる。
-/// 戦闘中の system(`Set` の各セット)は、`AppState::Battle` の間だけ動く。
+/// 戦闘中の system(`Set` の各セット)は、`AppState::Battle` の間だけ動き、勝敗確定後(`BattleJudged`)は進行のセット(`SpawnCheck`〜`FallCheck`)を一括で止める。
 /// 前提: `StatesPlugin`、`AssetServer`、`Assets<Font>`、`Assets<Image>` が先にあること(`DefaultPlugins` なら全部ある。`MinimalPlugins` のテストは、`StatesPlugin`・`AssetPlugin` と `init_asset::<Image>()`・`init_asset::<Font>()` を足す)。
 pub struct Plugin;
 
@@ -59,6 +60,20 @@ impl bevy::prelude::Plugin for Plugin {
                 )
                     .chain()
                     .run_if(in_state(AppState::Battle)),
+            )
+            .configure_sets(
+                Update,
+                (
+                    Set::SpawnCheck,
+                    Set::Operate,
+                    Set::OperateCheck,
+                    Set::Fall,
+                    Set::Lock,
+                    Set::Battle,
+                    Set::Next,
+                    Set::FallCheck,
+                )
+                    .run_if(not(any_with_component::<BattleJudged>)),
             )
             .add_plugins((
                 board::Plugin,

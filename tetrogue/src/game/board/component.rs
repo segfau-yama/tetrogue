@@ -4,12 +4,12 @@ use bevy::prelude::*;
 use num_complex::Complex;
 use std::time::Duration;
 
-/// 盤面の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、`Board`、敗北したときの `Defeated`、盤面の見た目(地、マス目、外枠、セル、敗北の覆い)を持つ。
+/// 盤面の Entity の印。戦闘ごとに作り(`DespawnOnExit(Battle)`)、`Board`、敗北したときの `Defeated`、最後のミスの `FinalDefeat`、盤面の見た目(地、マス目、外枠、セル、敗北の覆い)を持つ。
 /// 敗北したら(ライフが残っていれば一時的に)止まる system は、この Entity を `Without<Defeated>` で受け取る(`Defeated` は、この Entity にだけ付く)。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Field;
 
-/// 敗北の原因。ラン終了画面に出す。
+/// 敗北の原因。盤面の覆いとラン終了画面に出す。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DefeatCause {
     /// 出たミノが盤面と重なった。
@@ -18,6 +18,17 @@ pub enum DefeatCause {
     LockOut,
     /// せり上がりで、ブロックが盤面の上端に届いた。
     TopOut,
+}
+
+impl DefeatCause {
+    /// 敗因の表示名。
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::BlockOut => "ブロックアウト",
+            Self::LockOut => "ロックアウト",
+            Self::TopOut => "トップアウト",
+        }
+    }
 }
 
 /// ミス(敗北)で止まる時間。この間、盤面を見せる。
@@ -56,6 +67,11 @@ impl Defeated {
     }
 }
 
+/// 最後のミス(ライフ 0)でラン終了の確認待ちに入った盤面(`Field`)に付ける印。
+/// `battle/` の `judge_system` が付け、`board/` は覆いの表示を「ゲームオーバー」に切り替え、`battle/` は決定キーでラン終了へ進める。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FinalDefeat;
+
 /// 盤面の1マス。起動時に、見える行ぶんを作る。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
@@ -76,6 +92,18 @@ impl Cell {
 /// ミスの覆い(`Field` の子)。`Defeated` があるときだけ表示する。
 #[derive(Component)]
 pub struct DefeatedCover;
+
+/// 覆いの見出しの文字(`DefeatedCover` の子)。通常ミスは「ミス」、最後のミスは「ゲームオーバー」。
+#[derive(Component)]
+pub struct DefeatedTitle;
+
+/// 覆いの敗因の文字(`DefeatedCover` の子)。
+#[derive(Component)]
+pub struct DefeatedCauseText;
+
+/// 覆いの操作案内の文字(`DefeatedCover` の子)。最後のミスのときだけ「Enter で結果へ」を出す。
+#[derive(Component)]
+pub struct DefeatedHintText;
 
 /// 画像のハンドル。`init_resource` で、build のときに `AssetServer` から読み込む。盤面、ミノ、Next の描画が使う。
 #[derive(Resource, Clone, Debug)]

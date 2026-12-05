@@ -2,12 +2,12 @@ use crate::fixtures::{
     app, battle_app, battle_app_with_relics, block, block_spawn, board_of, bout_of, cells, edited,
     empty_board, enemy_of, frame, frame_held, go, grounded_t, health_of, is_defeated, kill_enemy,
     life_of, locked, player, put, queue_of, remove_moving, run_of, score_of, set_bar, set_board,
-    set_life, set_queue, set_score, state_of, wait, win_and_skip,
+    set_life, set_queue, set_score, state_of, tap, wait, win_and_skip,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use std::time::Duration;
-use tetrogue::game::battle::component::{AttackQueue, CountedScore};
+use tetrogue::game::battle::component::{AttackQueue, CountedScore, VICTORY_PAUSE};
 use tetrogue::game::board::component::{DefeatCause, Defeated};
 use tetrogue::game::core::models::board::{Board, GARBAGE};
 use tetrogue::game::core::models::mino::{Direction, MinoKind};
@@ -408,6 +408,10 @@ fn 敵の_hp_が_0_になると_レリック獲得画面を経て次の階の戦
     assert_eq!(run_of(&mut app).defeated_enemies(), 1);
     assert_eq!(run_of(&mut app).total_score(), 100);
     assert_eq!(state_of(&app), AppState::Battle);
+    // 余韻の間は戦闘画面に留まり、時間経過で獲得画面へ進む。
+    wait(&mut app, VICTORY_PAUSE.as_millis() as u64 - 100);
+    assert_eq!(state_of(&app), AppState::Battle);
+    wait(&mut app, 200);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
     // 獲得画面の間も、プレイヤーの Entity は同じ。決定すると、次の階の戦闘に入る。
@@ -438,6 +442,7 @@ fn 取れるレリックがなければ_獲得画面を作らずに_次の階の
     kill_enemy(&mut app, 100);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(run_of(&mut app).floor(), 2);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
     crate::fixtures::tap(&mut app, bevy::input::keyboard::KeyCode::Enter);
@@ -491,22 +496,20 @@ fn 次の階のスコアは前の階のダメージに数えない() {
 }
 
 #[test]
-fn 最後のミスでラン終了に進み_原因とスコアが残る() {
+fn 最後のミスは原因とスコアを記録して確認待ちになり_決定キーでラン終了に進む() {
     let mut app = app();
     set_life(&mut app, 1);
     block_spawn(&mut app);
     set_score(&mut app, 70);
     frame(&mut app, 16, &[], &[]);
-    // 止まっている間は、ラン終了にならない。
+    // 最後のミスでライフ 0 になり、原因とスコアは記録されるが、決定キーを押すまで戦闘画面に留まる。
     assert_eq!(life_of(&mut app).get(), 0);
-    assert_eq!(run_of(&mut app).cause(), None);
-    wait(&mut app, 1400);
-    assert_eq!(state_of(&app), AppState::Battle);
-    assert_eq!(run_of(&mut app).cause(), None);
-    wait(&mut app, 200);
     assert_eq!(run_of(&mut app).cause(), Some(DefeatCause::BlockOut));
     assert_eq!(run_of(&mut app).total_score(), 70);
     assert_eq!(run_of(&mut app).floor(), 1);
+    wait(&mut app, 3000);
+    assert_eq!(state_of(&app), AppState::Battle);
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::RunEnd);
 }
@@ -617,8 +620,11 @@ fn ミスのあとにまたミスをすると_そのたびにライフが減り_
         frame(&mut app, 16, &[], &[]);
     }
     block_spawn(&mut app);
-    wait(&mut app, 1700);
+    frame(&mut app, 16, &[], &[]);
     assert_eq!(life_of(&mut app).get(), 0);
+    assert_eq!(state_of(&app), AppState::Battle);
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::RunEnd);
 }
 
@@ -673,6 +679,9 @@ fn 敵を倒したのと敗北が同時なら_敵を倒したほうを優先す�
     assert_eq!(run_of(&mut app).floor(), 2);
     assert_eq!(run_of(&mut app).cause(), None);
     assert_eq!(life_of(&mut app).get(), 3);
+    // 同時ミスで付いた `Defeated` は外され、余韻中にミス覆いが出ない。
+    assert!(!is_defeated(&mut app));
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
 }
@@ -698,6 +707,8 @@ fn 敵を倒すロックアウトの固定は_勝ちになり_ライフは減ら
     frame(&mut app, 16, &[], &[]);
     assert_eq!(run_of(&mut app).floor(), 2);
     assert_eq!(life_of(&mut app).get(), 3);
+    assert!(!is_defeated(&mut app));
+    tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Reward);
 }
@@ -828,4 +839,45 @@ fn 敗北でも_戦闘の記録が_ランに足される() {
     let run = run_of(&mut app);
     assert_eq!(run.max_ren(), 3);
     assert!(run.play_time() > Duration::ZERO);
+}
+
+#[test]
+fn 勝利の余韻中は進行が止まり_スペースではスキップされず_enterで即獲得画面に進む() {
+    let mut app = app();
+    kill_enemy(&mut app, 100);
+    // 決着フレームで Enter を押していても、そのフレームではスキップしない。
+    frame(&mut app, 16, &[KeyCode::Enter], &[KeyCode::Enter]);
+    assert!(health_of(&mut app).is_dead());
+    assert_eq!(state_of(&app), AppState::Battle);
+    set_bar(&mut app, AttackBar::new(ms(100), 1, ms(1000)));
+    set_queue(&mut app, AttackQueue::default().push(2, ms(5000)));
+    let elapsed = bout_of(&mut app).elapsed();
+    let bar = crate::fixtures::bar_of(&mut app);
+    let queue = queue_of(&mut app);
+    let active = crate::fixtures::moving(&mut app);
+    // Space(ハードドロップ)や時間経過(余韻未満)ではスキップされず、盤面・敵・経過時間も止まったまま。
+    frame(&mut app, 200, &[KeyCode::Space], &[KeyCode::Space]);
+    assert_eq!(state_of(&app), AppState::Battle);
+    assert_eq!(bout_of(&mut app).elapsed(), elapsed);
+    assert_eq!(crate::fixtures::bar_of(&mut app), bar);
+    assert_eq!(queue_of(&mut app), queue);
+    assert_eq!(crate::fixtures::moving(&mut app), active);
+    // 次フレーム以降に Enter を押すと即座に獲得画面へ遷移する。
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Reward);
+}
+
+#[test]
+fn 最後のミスの決着フレームの_enter_ではラン終了に飛ばず_次フレーム以降の_enter_で進む() {
+    let mut app = app();
+    set_life(&mut app, 1);
+    block_spawn(&mut app);
+    frame(&mut app, 16, &[KeyCode::Enter], &[KeyCode::Enter]);
+    assert_eq!(state_of(&app), AppState::Battle);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::Battle);
+    tap(&mut app, KeyCode::Enter);
+    frame(&mut app, 16, &[], &[]);
+    assert_eq!(state_of(&app), AppState::RunEnd);
 }

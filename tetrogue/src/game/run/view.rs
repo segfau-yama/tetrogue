@@ -46,15 +46,6 @@ pub fn life_view_system(
     }
 }
 
-/// 敗因の表示名。
-pub fn cause_label(cause: DefeatCause) -> &'static str {
-    match cause {
-        DefeatCause::BlockOut => "ブロックアウト",
-        DefeatCause::LockOut => "ロックアウト",
-        DefeatCause::TopOut => "トップアウト",
-    }
-}
-
 /// プレイ時間の表示(`mm:ss`)。
 pub fn play_time_label(duration: Duration) -> String {
     let secs = duration.as_secs();
@@ -121,7 +112,7 @@ pub fn run_end_setup_system(
     cards: Query<(&Name, &Caption, &Instances), With<Card>>,
     relics: Query<(&Name, &Caption, &Limit, &Instances), With<Relic>>,
 ) {
-    let cause = run.cause().map_or("-", cause_label);
+    let cause = run.cause().map_or("-", DefeatCause::label);
     let mut lost_cards = cards
         .iter()
         .map(|(name, caption, instances)| {

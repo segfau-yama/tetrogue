@@ -1,14 +1,18 @@
-use crate::game::battle::component::{AttackQueue, BattleJudged, Bout, CountedScore, OffsetRate};
-use crate::game::board::component::{DefeatCause, Defeated, Field};
+use crate::game::battle::component::{
+    AttackQueue, BattleJudged, Bout, CountedScore, OffsetRate, VictoryPause,
+};
+use crate::game::board::component::{DefeatCause, Defeated, Field, FinalDefeat};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::score_board::ScoreBoard;
 use crate::game::core::services::logic::board::BoardService;
 use crate::game::enemy::component::{Bounty, Enemy, Health};
 use crate::game::run::component::{Life, Run};
 use crate::game::shared::component::{BoardSize, Player};
-use crate::game::shared::config::BattleConfig;
+use crate::game::shared::config::{BattleConfig, ControlConfig};
 use crate::game::shared::message::{Attacked, BattleWon, Locked, RunEnded};
 use crate::game::shared::schedule::AppState;
+use bevy::input::ButtonInput;
+use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetris_core::logic::board::BoardLogic;
 
@@ -117,9 +121,9 @@ pub fn rise_system(
 }
 
 /// ミス(`Defeated`)の流れ。付いたとき(`Added`)に、ライフを 1 減らす(止まっている間の帯に、残りのライフを出すため)。
-/// 止まる時間(`MISS_PAUSE`)を進め、終わったとき、ライフが残っていれば、盤面を新しく作り直し、攻撃のキューを空にして、`Defeated` を外す。
+/// ライフが残っていれば、止まる時間(`MISS_PAUSE`)を進め、終わったときに盤面を新しく作り直し、攻撃のキューを空にして、`Defeated` を外す。
 /// 作り直すのは、`Board` と `AttackQueue` だけ。スコア・敵の HP・攻撃バーは、そのまま引き継ぐ(Hold と Next も残る。ミノは、補充と出現が自分で出す)。
-/// 敵を倒しているときは何もしない(勝ちを優先する)。ライフがないときも何もしない(`judge_system` がラン終了にする)。
+/// 敵を倒しているときは何もしない(勝ちを優先する)。ライフがないときも何もしない(`judge_system` が `FinalDefeat` を付けて確認待ちにする)。
 pub fn miss_system(
     mut commands: Commands,
     time: Res<Time>,
@@ -140,8 +144,11 @@ pub fn miss_system(
     if defeated.is_added() {
         life.set_if_neq(life.missed());
     }
+    if life.get() == 0 {
+        return;
+    }
     defeated.tick(time.delta());
-    if !defeated.finished() || life.get() == 0 {
+    if !defeated.finished() {
         return;
     }
     board.set_if_neq(Board::new(
@@ -153,39 +160,70 @@ pub fn miss_system(
     commands.entity(entity).remove::<Defeated>();
 }
 
-/// 勝敗を決める(`Bout` に `BattleJudged` を付けて、一度だけ)。敵の HP が 0 なら、獲得画面(`Reward`)へ進む。
-/// そうでなく、ミスの止まる時間が終わっていて、ライフがなければ(最後のミス)、ラン終了へ進む。ライフが残っているミスは、`miss_system` が続ける。
+/// 勝敗を決める(`Bout` に `BattleJudged` を付けて、一度だけ)。
+/// 敵の HP が 0 なら、勝利の余韻(`VictoryPause`)に入り、同時に付いていた `Defeated` があれば外す。
+/// そうでなく、ミスしていてライフがなければ(最後のミス)、`Field` に `FinalDefeat` を付けて確認待ちに入る。
 /// 両方が同時に起きたときは、敵を倒したほうを優先する。どちらも、そのときのスコアと、戦闘の記録(経過時間、最大の REN)を `Run` に足し、保存のための通知(`BattleWon`・`RunEnded`)を出す。
 pub fn judge_system(
     mut commands: Commands,
-    mut next: ResMut<NextState<AppState>>,
     bout: Single<(Entity, &Bout), Without<BattleJudged>>,
     score_board: Single<&ScoreBoard>,
-    defeated: Option<Single<&Defeated>>,
-    player: Single<(&mut Run, &Life), With<Player>>,
+    defeated: Option<Single<(Entity, &Defeated), With<Field>>>,
+    mut player: Single<(&mut Run, &Life), With<Player>>,
     enemy: Single<(&Health, &Bounty), With<Enemy>>,
 ) {
     let (entity, bout) = *bout;
-    let (mut run, life) = player.into_inner();
+    let (run, life) = &mut *player;
     let (health, bounty) = *enemy;
     if health.is_dead() {
-        commands.entity(entity).insert(BattleJudged);
-        *run = run
+        commands
+            .entity(entity)
+            .insert((BattleJudged, VictoryPause::new()));
+        **run = run
             .record(bout.elapsed(), bout.max_ren())
             .won(score_board.score(), bounty.gold());
         commands.trigger(BattleWon {
             gold: bounty.gold(),
             reached_floor: run.floor(),
         });
-        next.set(AppState::Reward);
-    } else if let Some(defeated) =
-        defeated.filter(|defeated| defeated.finished() && life.get() == 0)
-    {
+        if let Some(defeated) = defeated {
+            commands.entity(defeated.0).remove::<Defeated>();
+        }
+    } else if let Some(defeated) = defeated.filter(|_| life.get() == 0) {
+        let (field_entity, defeated) = *defeated;
         commands.entity(entity).insert(BattleJudged);
-        *run = run
+        commands.entity(field_entity).insert(FinalDefeat);
+        **run = run
             .record(bout.elapsed(), bout.max_ren())
             .lost(score_board.score(), defeated.cause());
         commands.trigger(RunEnded { floor: run.floor() });
+    }
+}
+
+/// 敵を倒したあとの余韻(`VictoryPause`)を進め、時間が経つか決定キー(`menu_confirm`)が押されたら獲得画面(`Reward`)へ進む。
+/// `judge_system` の前に動くので、決着した更新の次の更新から進む。
+pub fn victory_pause_system(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    control: Res<ControlConfig>,
+    mut pause: Single<&mut VictoryPause, With<Bout>>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    pause.tick(time.delta());
+    if pause.finished() || keys.any_just_pressed(control.menu_confirm.iter().copied()) {
+        next.set(AppState::Reward);
+    }
+}
+
+/// 最後のミス(`FinalDefeat`)のあと、決定キー(`menu_confirm`)が押されたらラン終了画面(`RunEnd`)へ進む。
+/// `judge_system` の前に動くので、決着した更新の次の更新から受け付ける。
+pub fn game_over_wait_system(
+    keys: Res<ButtonInput<KeyCode>>,
+    control: Res<ControlConfig>,
+    _field: Single<(), (With<Field>, With<FinalDefeat>)>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if keys.any_just_pressed(control.menu_confirm.iter().copied()) {
         next.set(AppState::RunEnd);
     }
 }
