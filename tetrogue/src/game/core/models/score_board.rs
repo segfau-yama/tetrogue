@@ -37,7 +37,7 @@ pub struct ScoreBoard {
     table: ScoreTable,
 }
 
-/// 点数表。基礎点・スピン点(と、ミノの種類ごとの倍率)・パーフェクトクリア点・コンボ点・B2B 倍率。
+/// 点数表。基礎点・スピン点(と、ミノの種類ごとの倍率)・パーフェクトクリア点・コンボ点・B2B 倍率・消去スコア全体の倍率。
 /// プレイヤーのルールの値(Component)で、戦闘の開始時に、得点板(`ScoreBoard::with_table`)へ渡す。
 /// フィールドは非公開。読み取りはアクセサ、変更は `ScoreTable::new` か、項目ごとの `with_*` で新しい値を作る。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +56,8 @@ pub struct ScoreTable {
     b2b_percent: u64,
     /// ミノの種類ごとのスピンの点数の倍率(パーセント。既定は 100)。添字は `MinoKind::ALL` の中の位置(`id` ではない)。
     spin_percent: [u64; 7],
+    /// 消去で入る点数全体(通常消去・スピン・REN・B2B・PC)の倍率(パーセント。既定は 100)。ソフト/ハードドロップ点には掛からない。
+    clear_percent: u64,
 }
 
 impl Default for ScoreTable {
@@ -72,7 +74,7 @@ impl Default for ScoreTable {
 }
 
 impl ScoreTable {
-    /// 値を指定して点数表を作る。ミノの種類ごとのスピンの倍率は、すべて 100%(`with_spin_percent` で差し替える)。
+    /// 値を指定して点数表を作る。ミノの種類ごとのスピンの倍率と消去スコア全体の倍率は、すべて 100%(`with_spin_percent`・`with_clear_percent` で差し替える)。
     pub fn new(
         line_points: [u64; 5],
         spin_points: [u64; 4],
@@ -89,6 +91,7 @@ impl ScoreTable {
             combo_points,
             b2b_percent,
             spin_percent: [100; 7],
+            clear_percent: 100,
         }
     }
 
@@ -139,6 +142,14 @@ impl ScoreTable {
         }
     }
 
+    /// 消去で入る点数全体の倍率(パーセント)だけを差し替えた点数表を返す。
+    pub fn with_clear_percent(self, clear_percent: u64) -> Self {
+        Self {
+            clear_percent,
+            ..self
+        }
+    }
+
     pub fn line_points(&self) -> [u64; 5] {
         self.line_points
     }
@@ -166,6 +177,11 @@ impl ScoreTable {
 
     pub fn b2b_percent(&self) -> u64 {
         self.b2b_percent
+    }
+
+    /// 消去で入る点数全体の倍率(パーセント)。
+    pub fn clear_percent(&self) -> u64 {
+        self.clear_percent
     }
 }
 

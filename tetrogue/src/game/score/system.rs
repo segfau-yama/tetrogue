@@ -1,6 +1,8 @@
 use crate::game::core::models::mino::MinoKind;
 use crate::game::core::models::score_board::ScoreTable;
-use crate::game::score::component::{B2bBonus, ComboBonus, PerfectClearBonus, SpinBonus};
+use crate::game::score::component::{
+    B2bBonus, ClearBonus, ComboBonus, PerfectClearBonus, SpinBonus,
+};
 use crate::game::shared::component::{Caption, Card, Group, Limit, Player};
 use bevy::prelude::*;
 
@@ -182,4 +184,20 @@ pub fn perfect_clear_bonus_system(
             base.perfect_clear_b2b_quad_points() * percent / 100,
         ),
     );
+}
+
+/// 戦闘の開始時(`EnterSet::Build`)に、消去で入る点数全体の倍率(`clear_percent`)を、既定値(100%)から作り直す。
+/// `Player` の子の `ClearBonus` を合算して足す。0 個なら既定値。定義(親を持たない)は数えない。
+pub fn clear_bonus_system(
+    player: Single<(Entity, &mut ScoreTable), With<Player>>,
+    bonuses: Query<(&ChildOf, &ClearBonus)>,
+) {
+    let (player, mut table) = player.into_inner();
+    let extra = bonuses
+        .iter()
+        .filter(|(child_of, _)| child_of.parent() == player)
+        .map(|(_, bonus)| bonus.percent())
+        .sum::<u64>();
+    let base = ScoreTable::default();
+    table.set_if_neq(table.with_clear_percent(base.clear_percent() + extra));
 }

@@ -1,6 +1,6 @@
 use super::system::{
-    b2b_bonus_system, card_define_system, combo_bonus_system, perfect_clear_bonus_system,
-    rule_setup_system, spin_bonus_system,
+    b2b_bonus_system, card_define_system, clear_bonus_system, combo_bonus_system,
+    perfect_clear_bonus_system, rule_setup_system, spin_bonus_system,
 };
 use super::view::{score_system, scorer_setup_system};
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
@@ -23,6 +23,7 @@ impl bevy::prelude::Plugin for Plugin {
                         combo_bonus_system,
                         b2b_bonus_system,
                         perfect_clear_bonus_system,
+                        clear_bonus_system,
                     )
                         .in_set(EnterSet::Build),
                     scorer_setup_system.in_set(EnterSet::Spawn),

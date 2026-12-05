@@ -56,7 +56,9 @@ impl ScoreBoardLogic for ScoreBoardService {
         let points = line_points
             .saturating_add(combo_points)
             .saturating_add(perfect_clear_points)
-            .saturating_mul(level);
+            .saturating_mul(level)
+            .saturating_mul(table.clear_percent())
+            / 100;
         board.with_progress(
             board.score().saturating_add(points),
             board.lines().saturating_add(lines),

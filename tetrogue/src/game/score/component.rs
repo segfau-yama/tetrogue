@@ -37,6 +37,11 @@ pub struct B2bBonus(u64);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PerfectClearBonus(u64);
 
+/// 消去で入る点数全体(通常消去・スピン・REN・B2B・PC)の倍率を上げるカードの効果。1レベルごとに増えるパーセントを持つ。
+/// 定義と持っている1つ(`Player` の子)のどちらにも付き、戦闘の開始時に `clear_bonus_system` が合算して点数表(`ScoreTable::clear_percent`)へ反映する。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClearBonus(u64);
+
 impl SpinBonus {
     pub fn new(kind: MinoKind, percent_per_level: u64) -> Self {
         Self {
@@ -79,6 +84,17 @@ impl B2bBonus {
 }
 
 impl PerfectClearBonus {
+    pub fn new(percent_per_level: u64) -> Self {
+        Self(percent_per_level)
+    }
+
+    /// 1レベルごとに増えるパーセント。
+    pub fn percent(&self) -> u64 {
+        self.0
+    }
+}
+
+impl ClearBonus {
     pub fn new(percent_per_level: u64) -> Self {
         Self(percent_per_level)
     }

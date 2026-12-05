@@ -3,7 +3,9 @@ use bevy::prelude::*;
 use std::collections::BTreeSet;
 use tetrogue::game::core::models::mino::MinoKind;
 use tetrogue::game::core::models::score_board::ScoreTable;
-use tetrogue::game::score::component::{B2bBonus, ComboBonus, PerfectClearBonus, SpinBonus};
+use tetrogue::game::score::component::{
+    B2bBonus, ClearBonus, ComboBonus, PerfectClearBonus, SpinBonus,
+};
 use tetrogue::game::shared::component::{Caption, Card, Group, Limit};
 use tetrogue::game::shared::schedule::AppState;
 
@@ -295,4 +297,41 @@ fn 勝ったあとのカードの段には_スコア強化の10枚から3枚が�
     frame(&mut app, 16, &[], &[]);
     assert_ne!(table_of(&mut app), ScoreTable::default());
     assert_eq!(score_of(&mut app).table(), table_of(&mut app));
+}
+
+#[test]
+fn clear_bonus_はプレイヤーの子を合算して消去スコア倍率を作り直し_定義は数えない() {
+    let mut app = battle_app(1);
+    let p = player(&mut app);
+    // 定義(親を持たない)だけでは既定値(100%)のまま。
+    app.world_mut().spawn((Card, ClearBonus::new(40)));
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 100);
+
+    // プレイヤーの子として複数を足すと合算される(100 + 40 + 25 + 25 = 190%)。
+    let children = [
+        app.world_mut()
+            .spawn((Card, ClearBonus::new(40), ChildOf(p)))
+            .id(),
+        app.world_mut()
+            .spawn((Card, ClearBonus::new(25), ChildOf(p)))
+            .id(),
+        app.world_mut()
+            .spawn((Card, ClearBonus::new(25), ChildOf(p)))
+            .id(),
+    ];
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 190);
+    assert_eq!(score_of(&mut app).table().clear_percent(), 190);
+
+    // もう1回戦闘を作り直しても同じ結果(冪等)。
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 190);
+
+    // すべて手放すと既定値(100%)に戻る。
+    for child in children {
+        app.world_mut().despawn(child);
+    }
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 100);
 }

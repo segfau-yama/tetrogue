@@ -42,6 +42,7 @@ fn 既定の得点板は既定の点数表を持つ() {
     assert_eq!(ScoreBoard::default().table(), ScoreTable::default());
     assert_eq!(ScoreTable::default().line_points(), [0, 100, 300, 500, 800]);
     assert_eq!(ScoreTable::default().b2b_percent(), 150);
+    assert_eq!(ScoreTable::default().clear_percent(), 100);
 }
 
 #[test]
@@ -84,4 +85,7 @@ fn 点数表は項目ごとに差し替えられ_ほかの項目は変わらな�
         ),
         base
     );
+    let clear = base.with_clear_percent(150);
+    assert_eq!(clear.clear_percent(), 150);
+    assert_eq!(clear.with_clear_percent(base.clear_percent()), base);
 }

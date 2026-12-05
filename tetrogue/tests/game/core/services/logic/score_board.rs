@@ -84,6 +84,24 @@ fn スピンの点数には_そのミノの種類の倍率がかかる() {
 }
 
 #[test]
+fn 消去スコア倍率は消去の点数全体にかかり_ドロップ点にはかからない() {
+    let table = ScoreTable::default().with_clear_percent(150);
+    // 通常消去: 300 × 150% = 450。
+    let plain = ScoreBoardService::add_clear(recorded(2, None, false).with_table(table));
+    assert_eq!(plain.score(), 450);
+    // スピン + B2B + REN + PC(すべて合算したあと 150%): (1200 + 50 + 3200) × 150% = 6675。
+    let full = ScoreBoard::new(0, 0, 1, true, 4, None, true).with_table(table);
+    assert_eq!(ScoreBoardService::add_clear(full).score(), 6675);
+    // レベルとも掛け合わされる: 100 × 2 × 150% = 300。
+    let lv2 = ScoreBoard::new(0, 10, 0, false, 1, None, false).with_table(table);
+    assert_eq!(ScoreBoardService::add_clear(lv2).score(), 300);
+    // ソフトドロップ・ハードドロップの点数には掛からない。
+    let sb = ScoreBoard::default().with_table(table);
+    assert_eq!(ScoreBoardService::add_soft_drop(sb).score(), 1);
+    assert_eq!(ScoreBoardService::add_hard_drop(sb, 5).score(), 10);
+}
+
+#[test]
 fn パーフェクトクリアの加点() {
     let single = ScoreBoardService::add_clear(recorded(1, None, true));
     assert_eq!(single.score(), 100 + 800);
