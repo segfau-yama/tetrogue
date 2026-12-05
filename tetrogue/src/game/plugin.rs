@@ -13,7 +13,7 @@ use super::{
 };
 use bevy::prelude::*;
 
-/// ゲーム全体。設定の読み込み、メッセージ(`Locked`、`Attacked`)の登録、画面の State(`AppState`)と system の実行順の設定を行い、関心事ごとの Plugin を束ねる。
+/// ゲーム全体。設定の読み込み、メッセージ(`Locked`、`Attacked`、`HardDropped`、`Damaged`、`LinesRisen`、`MenuChosen`)の登録、画面の State(`AppState`)と system の実行順の設定を行い、関心事ごとの Plugin を束ねる。
 /// 戦闘中の system(`Set` の各セット)は、`AppState::Battle` の間だけ動き、勝敗確定後(`BattleJudged`)は進行のセット(`SpawnCheck`〜`FallCheck`)を一括で止める。
 /// 前提: `StatesPlugin`、`AssetServer`、`Assets<Font>`、`Assets<Image>` が先にあること(`DefaultPlugins` なら全部ある。`MinimalPlugins` のテストは、`StatesPlugin`・`AssetPlugin` と `init_asset::<Image>()`・`init_asset::<Font>()` を足す)。
 pub struct Plugin;

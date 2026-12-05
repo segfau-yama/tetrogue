@@ -12,7 +12,7 @@ use tetrogue::game::effect::component::{
     AttackImpact, Callout, DamageImpact, DamageNumber, DefeatBanner, FadeOut, HealthTrail,
     HitFlash, Kick, Lifetime, Origin, Particle, Projectile, Shake,
 };
-use tetrogue::game::enemy::component::{AttackBar, EnemyFigure, Health};
+use tetrogue::game::enemy::component::{AttackBar, Enemy, EnemyFigure, Health};
 use tetrogue::game::enemy::view::FIGURE_COLOR;
 use tetrogue::game::shared::layout::Z_EFFECT_TEXT;
 use tetrogue::game::shared::schedule::AppState;
@@ -123,9 +123,10 @@ fn 消去ダメージで弾が飛び_着弾でダメージ数値と敵の反応�
     assert!(count::<Projectile>(&mut app) >= 1);
     assert_eq!(count::<DamageNumber>(&mut app), 0);
 
-    // 飛行時間を越えると着弾し、ダメージ数値と敵の揺れ・ヒットフラッシュが付く。
-    wait(&mut app, 200);
+    // 飛行時間を越えると主弾・装飾弾とも消えて着弾し、ダメージ数値と敵の揺れ・ヒットフラッシュが付く。
+    wait(&mut app, 250);
     assert_eq!(count::<DamageImpact>(&mut app), 0);
+    assert_eq!(count::<Projectile>(&mut app), 0);
     assert_eq!(count::<DamageNumber>(&mut app), 1);
     let figure_entity = app
         .world_mut()
@@ -235,19 +236,41 @@ fn 敵の攻撃で敵が踏み込んで光り_赤い弾が着弾して火花を�
 
 #[test]
 fn 敵を倒すと敵シルエットが隠れて破片と撃破バナーが出て_ボス戦ではボス撃破になる() {
-    // 非消去トドメ(通常戦): 即着弾弾として撃破演出が出る。
+    // 非消去トドメ(通常戦): 即着弾弾として撃破演出(敵パネル強シェイク・シルエット非表示・破片・撃破バナー)が出る。
     let mut app = app();
+    let (enemy_entity, enemy_origin) = {
+        let world = app.world_mut();
+        let (e, t) = world
+            .query_filtered::<(Entity, &Transform), With<Enemy>>()
+            .single(world)
+            .unwrap();
+        (e, t.translation)
+    };
     set_health(&mut app, Health::new(1));
     set_score(&mut app, 100);
     frame(&mut app, 16, &[], &[]);
 
     let (_, _, vis) = figure_state(&mut app);
     assert_eq!(vis, Visibility::Hidden);
+    assert!(app.world().get::<Shake>(enemy_entity).is_some());
+    assert!(app.world().get::<Origin>(enemy_entity).is_some());
     assert_eq!(count::<DefeatBanner>(&mut app), 2);
     assert!(count::<Particle>(&mut app) >= 16);
     let shown = texts(&mut app);
     assert!(shown.iter().any(|t| t == "撃破！"), "{shown:?}");
     assert!(shown.iter().any(|t| t == "Enter でスキップ"), "{shown:?}");
+
+    // 強シェイク満了後は敵パネルの位置が元に戻る。
+    wait(&mut app, 350);
+    assert_eq!(
+        app.world()
+            .get::<Transform>(enemy_entity)
+            .unwrap()
+            .translation,
+        enemy_origin
+    );
+    assert!(app.world().get::<Shake>(enemy_entity).is_none());
+    assert!(app.world().get::<Origin>(enemy_entity).is_none());
 
     // ボス戦(10階): 消去トドメで弾が着弾すると「ボス撃破！」になる。
     let mut boss_app = battle_app(10);

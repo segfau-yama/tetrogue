@@ -2,8 +2,8 @@
 use crate::game::board::component::{Colored, Display, Field, Textures};
 use crate::game::core::models::mino::Index;
 use crate::game::effect::component::{
-    AttackImpact, Callout, DamageImpact, DamageNumber, DefeatBanner, Drift, FadeOut, HealthTrail,
-    HitFlash, Kick, Lifetime, Origin, Particle, PopScale, Projectile, Shake,
+    AttackImpact, Callout, DamageImpact, DefeatBanner, Drift, FadeOut, HealthTrail, HitFlash, Kick,
+    Lifetime, Origin, Particle, PopScale, Projectile, Shake,
 };
 use crate::game::enemy::component::{Enemy, EnemyFigure, Health};
 use crate::game::enemy::view::{
@@ -11,8 +11,8 @@ use crate::game::enemy::view::{
 };
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{
-    BOARD_CENTER, CELL, ENEMY_PANEL, NORMAL_COLOR, Z_ACTIVE, Z_EFFECT, Z_EFFECT_TEXT, Z_GHOST,
-    Z_GRID, Z_PANEL, board_size, cell_center, incoming_gauge, text_font,
+    BOARD_CENTER, CELL, ENEMY_PANEL, Z_ACTIVE, Z_EFFECT, Z_EFFECT_TEXT, Z_GHOST, Z_GRID, Z_PANEL,
+    board_size, cell_center, incoming_gauge, text_font,
 };
 use crate::game::shared::message::{Attacked, Damaged, HardDropped, LinesRisen, Locked};
 use crate::game::shared::schedule::AppState;
@@ -30,24 +30,14 @@ const ATTACK_BOLT_COLOR: Color = Color::srgb(1.0, 0.34, 0.24);
 const RISE_FLASH_COLOR: Color = Color::srgba(0.92, 0.2, 0.18, 0.55);
 const ROW_FLASH_COLOR: Color = Color::srgba(1.0, 0.97, 0.85, 0.88);
 const VICTORY_COLOR: Color = Color::srgb(1.0, 0.88, 0.32);
-const BOSS_VICTORY_COLOR: Color = Color::srgb(1.0, 0.48, 0.32);
 const B2B_COLOR: Color = Color::srgb(1.0, 0.82, 0.32);
 const PC_COLOR: Color = Color::srgb(1.0, 0.92, 0.36);
-
-type FigureRef<'a> = (
-    Entity,
-    &'a Transform,
-    &'a Sprite,
-    Option<&'a Origin>,
-    Option<&'a HitFlash>,
-);
 
 type FigureMut<'a> = (
     Entity,
     &'a Transform,
     &'a Sprite,
     &'a mut Visibility,
-    Option<&'a Origin>,
     Option<&'a HitFlash>,
 );
 
@@ -69,7 +59,7 @@ pub fn hard_drop_effect_system(
     mut dropped: MessageReader<HardDropped>,
     board: Single<&BoardSize, With<Player>>,
     colored: Single<Has<Colored>, With<Player>>,
-    field: Single<(Entity, &Transform, Option<&Origin>), With<Field>>,
+    field: Single<(Entity, &Transform), With<Field>>,
 ) {
     let events: Vec<HardDropped> = dropped.read().copied().collect();
     if events.is_empty() {
@@ -77,14 +67,10 @@ pub fn hard_drop_effect_system(
     }
     let board = *board;
     let hidden = board.hidden_rows() as i32;
-    let (field_entity, field_transform, origin) = *field;
-    if origin.is_none() {
-        commands
-            .entity(field_entity)
-            .insert(Origin::new(field_transform.translation));
-    }
+    let (field_entity, field_transform) = *field;
     commands
         .entity(field_entity)
+        .insert_if_new(Origin::new(field_transform.translation))
         .insert(Kick::new(Vec2::new(0.0, -7.0), Duration::from_millis(100)));
 
     for event in events {
@@ -358,6 +344,7 @@ pub fn damage_effect_system(
             let duration = flight.saturating_add(Duration::from_millis(12 * (idx as u64 + 1)));
             commands.spawn((
                 Projectile::new(start, enemy_center, arc, Z_EFFECT, duration),
+                Lifetime::new(duration),
                 Sprite::from_color(bolt_color.mix(&Color::WHITE, 0.35), Vec2::new(30.0, 10.0)),
                 Transform::from_translation(start.extend(Z_EFFECT)),
                 DespawnOnExit(AppState::Battle),
@@ -379,23 +366,21 @@ pub fn attack_effect_system(
     mut commands: Commands,
     mut attacked: MessageReader<Attacked>,
     board: Single<&BoardSize, With<Player>>,
-    figure: Single<FigureRef, With<EnemyFigure>>,
+    figure: Single<(Entity, &Transform, &Sprite, Option<&HitFlash>), With<EnemyFigure>>,
 ) {
     let events: Vec<Attacked> = attacked.read().copied().collect();
     if events.is_empty() {
         return;
     }
-    let (figure_entity, figure_transform, figure_sprite, origin, flash) = *figure;
-    if origin.is_none() {
-        commands
-            .entity(figure_entity)
-            .insert(Origin::new(figure_transform.translation));
-    }
+    let (figure_entity, figure_transform, figure_sprite, flash) = *figure;
     let base_color = flash.map_or(figure_sprite.color, HitFlash::base);
-    commands.entity(figure_entity).insert((
-        Kick::new(Vec2::new(-28.0, 0.0), Duration::from_millis(180)),
-        HitFlash::new(base_color, ATTACK_BOLT_COLOR, Duration::from_millis(180)),
-    ));
+    commands
+        .entity(figure_entity)
+        .insert_if_new(Origin::new(figure_transform.translation))
+        .insert((
+            Kick::new(Vec2::new(-28.0, 0.0), Duration::from_millis(180)),
+            HitFlash::new(base_color, ATTACK_BOLT_COLOR, Duration::from_millis(180)),
+        ));
     let enemy_center = ENEMY_PANEL.0 + Vec2::new(0.0, FIGURE_Y);
     let (gauge_center, _) = incoming_gauge(*board);
     for (idx, _) in events.into_iter().enumerate() {
@@ -421,7 +406,7 @@ pub fn rise_effect_system(
     mut commands: Commands,
     mut risen: MessageReader<LinesRisen>,
     board: Single<&BoardSize, With<Player>>,
-    field: Single<(Entity, &Transform, Option<&Origin>), With<Field>>,
+    field: Single<(Entity, &Transform), With<Field>>,
 ) {
     let total_lines: u32 = risen.read().map(|e| e.lines).sum();
     if total_lines == 0 {
@@ -429,18 +414,16 @@ pub fn rise_effect_system(
     }
     let board = *board;
     let area = board_size(board);
-    let (field_entity, field_transform, origin) = *field;
-    if origin.is_none() {
-        commands
-            .entity(field_entity)
-            .insert(Origin::new(field_transform.translation));
-    }
+    let (field_entity, field_transform) = *field;
     let amp = 6.0 + (total_lines.min(6) as f32) * 2.0;
-    commands.entity(field_entity).insert(Shake::new(
-        Vec2::new(amp, amp * 0.7),
-        28.0,
-        Duration::from_millis(220),
-    ));
+    commands
+        .entity(field_entity)
+        .insert_if_new(Origin::new(field_transform.translation))
+        .insert(Shake::new(
+            Vec2::new(amp, amp * 0.7),
+            28.0,
+            Duration::from_millis(220),
+        ));
 
     let shown_rows = total_lines.min(board.visible_rows() as u32) as f32;
     let flash_height = shown_rows * CELL;
@@ -475,15 +458,16 @@ pub fn rise_effect_system(
     }
 }
 
-/// ダメージ弾(`DamageImpact`)の着弾処理。ヒットフラッシュ・シェイク・火花・浮遊ダメージ数値を出し、トドメなら敵シルエットを破片飛散させて撃破バナーを出す。
+/// ダメージ弾(`DamageImpact`)の着弾処理。ヒットフラッシュ・シェイク・火花・浮遊ダメージ数値を出し、トドメなら敵パネル強シェイク・白フラッシュ・敵シルエット破片飛散・撃破バナーを出す。
 pub fn damage_impact_system(
     mut commands: Commands,
     impacts: Query<(Entity, &Projectile, &DamageImpact)>,
-    enemy: Single<&Enemy>,
+    enemy: Single<(Entity, &Enemy, &Transform)>,
     mut figure: Single<FigureMut, With<EnemyFigure>>,
 ) {
     let mut rng = rand::rng();
     let enemy_center = ENEMY_PANEL.0 + Vec2::new(0.0, FIGURE_Y);
+    let (enemy_entity, enemy, enemy_transform) = *enemy;
     for (entity, projectile, impact) in &impacts {
         if !projectile.finished() {
             continue;
@@ -492,20 +476,9 @@ pub fn damage_impact_system(
 
         let jitter_x = rng.random_range(-65.0..65.0);
         let jitter_y = rng.random_range(-20.0..35.0);
-        commands.spawn((
-            DamageNumber,
-            Text2d::new(impact.label()),
-            text_font(impact.font_size()),
-            TextColor(impact.color()),
-            Transform::from_translation(
-                (enemy_center + Vec2::new(jitter_x, 70.0 + jitter_y)).extend(Z_EFFECT_TEXT),
-            )
-            .with_scale(Vec3::splat(0.45)),
-            Drift::new(Vec2::new(jitter_x * 0.25, 78.0), 0.0, 0.0),
-            Lifetime::new(Duration::from_millis(760)),
-            PopScale::new(0.45, 1.4, 1.0, 0.16),
-            FadeOut::new(1.0, 0.45),
-            DespawnOnExit(AppState::Battle),
+        commands.spawn(impact.number_bundle(
+            enemy_center + Vec2::new(jitter_x, 70.0 + jitter_y),
+            jitter_x,
         ));
 
         for _ in 0..impact.spark_count() {
@@ -522,14 +495,21 @@ pub fn damage_impact_system(
             ));
         }
 
-        let (figure_entity, figure_transform, figure_sprite, figure_vis, origin, flash) =
-            &mut *figure;
+        let (figure_entity, figure_transform, figure_sprite, figure_vis, flash) = &mut *figure;
         if impact.is_lethal() {
             if **figure_vis == Visibility::Hidden {
                 continue;
             }
             figure_vis.set_if_neq(Visibility::Hidden);
-            // 敵パネル全体の白フラッシュ。
+            // 敵パネル全体を強く揺らし、白フラッシュを重ねる。
+            commands
+                .entity(enemy_entity)
+                .insert_if_new(Origin::new(enemy_transform.translation))
+                .insert(Shake::new(
+                    Vec2::new(28.0, 20.0),
+                    34.0,
+                    Duration::from_millis(280),
+                ));
             commands.spawn((
                 Sprite::from_color(Color::srgba(1.0, 1.0, 1.0, 0.65), ENEMY_PANEL.1),
                 Transform::from_translation(ENEMY_PANEL.0.extend(Z_EFFECT)),
@@ -542,7 +522,8 @@ pub fn damage_impact_system(
                 BOSS_FIGURE_COLOR
             } else {
                 FIGURE_COLOR
-            };
+            }
+            .mix(&Color::WHITE, 0.25);
             let cols = 4;
             let shard_size = FIGURE_SIZE / cols as f32;
             for r in 0..cols {
@@ -551,17 +532,16 @@ pub fn damage_impact_system(
                         (c as f32 + 0.5) * shard_size.x - FIGURE_SIZE.x / 2.0,
                         FIGURE_SIZE.y / 2.0 - (r as f32 + 0.5) * shard_size.y,
                     );
-                    let dir = offset.normalize_or_zero();
                     let speed = rng.random_range(220.0..520.0);
-                    let velocity = dir * speed + Vec2::new(rng.random_range(-90.0..90.0), 120.0);
-                    commands.spawn((
-                        Particle,
-                        Sprite::from_color(shard_color.mix(&Color::WHITE, 0.25), shard_size * 0.9),
-                        Transform::from_translation((enemy_center + offset).extend(Z_EFFECT)),
+                    let velocity = offset.normalize_or_zero() * speed
+                        + Vec2::new(rng.random_range(-90.0..90.0), 120.0);
+                    commands.spawn(Particle::shard(
+                        (enemy_center + offset).extend(Z_EFFECT),
+                        shard_size * 0.9,
+                        shard_color,
                         Drift::new(velocity, 620.0, rng.random_range(-10.0..10.0)),
-                        Lifetime::new(Duration::from_millis(850)),
-                        FadeOut::new(1.0, 0.4),
-                        DespawnOnExit(AppState::Battle),
+                        Duration::from_millis(850),
+                        0.4,
                     ));
                 }
             }
@@ -578,46 +558,22 @@ pub fn damage_impact_system(
                     Duration::from_millis(550),
                 ));
             }
-            let (banner_text, banner_color) = if enemy.is_boss() {
-                ("ボス撃破！", BOSS_VICTORY_COLOR)
-            } else {
-                ("撃破！", VICTORY_COLOR)
-            };
-            commands.spawn((
-                DefeatBanner,
-                Text2d::new(banner_text),
-                text_font(72.0),
-                TextColor(banner_color),
-                Transform::from_translation(
-                    (enemy_center + Vec2::new(0.0, 16.0)).extend(Z_EFFECT_TEXT),
-                )
-                .with_scale(Vec3::splat(0.4)),
-                Lifetime::new(Duration::from_millis(1200)),
-                PopScale::new(0.4, 1.32, 1.0, 0.18),
-                DespawnOnExit(AppState::Battle),
+            commands.spawn(DefeatBanner::title_bundle(
+                enemy.is_boss(),
+                enemy_center + Vec2::new(0.0, 16.0),
             ));
-            commands.spawn((
-                DefeatBanner,
-                Text2d::new("Enter でスキップ"),
-                text_font(24.0),
-                TextColor(NORMAL_COLOR),
-                Transform::from_translation(
-                    (enemy_center + Vec2::new(0.0, -56.0)).extend(Z_EFFECT_TEXT),
-                ),
-                Lifetime::new(Duration::from_millis(1200)),
-                DespawnOnExit(AppState::Battle),
+            commands.spawn(DefeatBanner::hint_bundle(
+                enemy_center + Vec2::new(0.0, -56.0),
             ));
         } else {
-            if origin.is_none() {
-                commands
-                    .entity(*figure_entity)
-                    .insert(Origin::new(figure_transform.translation));
-            }
             let base_color = flash.map_or(figure_sprite.color, HitFlash::base);
-            commands.entity(*figure_entity).insert((
-                Shake::new(impact.shake_amplitude(), 32.0, Duration::from_millis(160)),
-                HitFlash::new(base_color, Color::WHITE, Duration::from_millis(140)),
-            ));
+            commands
+                .entity(*figure_entity)
+                .insert_if_new(Origin::new(figure_transform.translation))
+                .insert((
+                    Shake::new(impact.shake_amplitude(), 32.0, Duration::from_millis(160)),
+                    HitFlash::new(base_color, Color::WHITE, Duration::from_millis(140)),
+                ));
         }
     }
 }

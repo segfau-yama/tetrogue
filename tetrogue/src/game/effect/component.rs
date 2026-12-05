@@ -1,5 +1,5 @@
 use crate::game::core::models::mino::MinoKind;
-use crate::game::shared::layout::{Z_EFFECT_TEXT, text_font};
+use crate::game::shared::layout::{NORMAL_COLOR, Z_EFFECT_TEXT, text_font};
 use crate::game::shared::message::LockResult;
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
@@ -405,6 +405,22 @@ impl DamageImpact {
             _ => 5,
         }
     }
+
+    /// 着弾時に浮かび上がるダメージ数値の Bundle。
+    pub fn number_bundle(&self, pos: Vec2, jitter_x: f32) -> impl Bundle {
+        (
+            DamageNumber,
+            Text2d::new(self.label()),
+            text_font(self.font_size()),
+            TextColor(self.color()),
+            Transform::from_translation(pos.extend(Z_EFFECT_TEXT)).with_scale(Vec3::splat(0.45)),
+            Drift::new(Vec2::new(jitter_x * 0.25, 78.0), 0.0, 0.0),
+            Lifetime::new(Duration::from_millis(760)),
+            PopScale::new(0.45, 1.4, 1.0, 0.16),
+            FadeOut::new(1.0, 0.45),
+            DespawnOnExit(AppState::Battle),
+        )
+    }
 }
 
 /// 敵から被弾予定ゲージへ飛ぶ攻撃弾の着弾印。完了時に `attack_impact_system` が赤い火花を出す。
@@ -554,6 +570,40 @@ pub struct DamageNumber;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefeatBanner;
 
+impl DefeatBanner {
+    /// 撃破バナー本体(「撃破！」または「ボス撃破！」)の Bundle。
+    pub fn title_bundle(is_boss: bool, pos: Vec2) -> impl Bundle {
+        let (text, color) = if is_boss {
+            ("ボス撃破！", Color::srgb(1.0, 0.48, 0.32))
+        } else {
+            ("撃破！", Color::srgb(1.0, 0.88, 0.32))
+        };
+        (
+            Self,
+            Text2d::new(text),
+            text_font(72.0),
+            TextColor(color),
+            Transform::from_translation(pos.extend(Z_EFFECT_TEXT)).with_scale(Vec3::splat(0.4)),
+            Lifetime::new(Duration::from_millis(1200)),
+            PopScale::new(0.4, 1.32, 1.0, 0.18),
+            DespawnOnExit(AppState::Battle),
+        )
+    }
+
+    /// 撃破余韻中のスキップ案内(「Enter でスキップ」)の Bundle。
+    pub fn hint_bundle(pos: Vec2) -> impl Bundle {
+        (
+            Self,
+            Text2d::new("Enter でスキップ"),
+            text_font(24.0),
+            TextColor(NORMAL_COLOR),
+            Transform::from_translation(pos.extend(Z_EFFECT_TEXT)),
+            Lifetime::new(Duration::from_millis(1200)),
+            DespawnOnExit(AppState::Battle),
+        )
+    }
+}
+
 /// 飛散する火花・破片の共通生成補助(型に属する Bundle コンストラクタ)。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Particle;
@@ -577,6 +627,26 @@ impl Particle {
             Drift::new(velocity, gravity, (angle - PI) * 2.5),
             Lifetime::new(duration),
             FadeOut::new(color.alpha(), 0.2),
+            DespawnOnExit(AppState::Battle),
+        )
+    }
+
+    /// 速度・重力・回転(`Drift`)つきで飛散する四角い破片(敵撃破の破片など)の Bundle。
+    pub fn shard(
+        pos: Vec3,
+        size: Vec2,
+        color: Color,
+        drift: Drift,
+        duration: Duration,
+        fade_start: f32,
+    ) -> impl Bundle {
+        (
+            Self,
+            Sprite::from_color(color, size),
+            Transform::from_translation(pos),
+            drift,
+            Lifetime::new(duration),
+            FadeOut::new(color.alpha(), fade_start),
             DespawnOnExit(AppState::Battle),
         )
     }

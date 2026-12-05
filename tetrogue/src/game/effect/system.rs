@@ -1,20 +1,11 @@
 //! 演出部品の毎フレームの更新(移動、ポップ拡大、フェード、揺れ/押し込み合成、ヒットフラッシュ、残像バー、寿命)。
 use crate::game::effect::component::{
-    AttackImpact, DamageImpact, Drift, FadeOut, HealthTrail, HitFlash, Kick, Lifetime, Origin,
-    PopScale, Projectile, Shake,
+    Drift, FadeOut, HealthTrail, HitFlash, Kick, Lifetime, Origin, PopScale, Projectile, Shake,
 };
 use crate::game::enemy::component::{Enemy, Health};
 use crate::game::shared::ui::component::Gauge;
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-
-type ProjectileItem<'a> = (
-    Entity,
-    &'a mut Projectile,
-    &'a mut Transform,
-    Has<DamageImpact>,
-    Has<AttackImpact>,
-);
 
 type MotionFilter = Or<(With<Shake>, With<Kick>)>;
 
@@ -26,20 +17,16 @@ type MotionTarget<'a> = (
     &'a mut Transform,
 );
 
-/// 弾(`Projectile`)のタイマーと位置・向きを進める。着弾処理を持たない装飾弾は完了時に消す。
+/// 弾(`Projectile`)のタイマーと位置・向きを進める。消去は着弾 system または `Lifetime` が担う。
 pub fn projectile_system(
-    mut commands: Commands,
     time: Res<Time>,
-    mut projectiles: Query<ProjectileItem>,
+    mut projectiles: Query<(&mut Projectile, &mut Transform)>,
 ) {
     let delta = time.delta();
-    for (entity, mut projectile, mut transform, has_damage, has_attack) in &mut projectiles {
+    for (mut projectile, mut transform) in &mut projectiles {
         projectile.tick(delta);
         transform.translation = projectile.position();
         transform.rotation = Quat::from_rotation_z(projectile.angle());
-        if projectile.finished() && !has_damage && !has_attack {
-            commands.entity(entity).despawn();
-        }
     }
 }
 
