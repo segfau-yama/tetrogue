@@ -2,6 +2,7 @@ use crate::fixtures::next_mino;
 use std::time::Duration;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::spawn::SpawnService;
+use tetris_core::services::supply::SupplyService;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::collision::Collision;
@@ -19,33 +20,17 @@ fn counts(minos: &[Mino]) -> Vec<u32> {
 }
 
 #[test]
-fn supply_は_next_状態のミノを順番のカウントつきで返す() {
-    let supplied = <RandomSpawn as SpawnService>::supply();
+fn supply_は_supply_len_個のミノの種類を返す() {
+    let supplied = <RandomSpawn as SupplyService>::supply();
     assert_eq!(supplied.len(), SUPPLY_LEN);
-    assert_eq!(
-        counts(&supplied),
-        (0..SUPPLY_LEN as u32).collect::<Vec<_>>()
-    );
-    assert!(
-        supplied
-            .iter()
-            .all(|mino| MinoKind::ALL.contains(&mino.kind()))
-    );
-    assert!(
-        supplied
-            .iter()
-            .all(|mino| mino.direction() == Direction::North)
-    );
+    assert!(supplied.iter().all(|kind| MinoKind::ALL.contains(kind)));
 }
 
 #[test]
 fn supply_は種類が偏ってよい完全ランダム() {
     // 7種1巡ではない: 十分な回数を引けば、1回の供給の中で同じ種類が重なることがある。
     let any_duplicate = (0..200).any(|_| {
-        let kinds: Vec<_> = <RandomSpawn as SpawnService>::supply()
-            .iter()
-            .map(|mino| mino.kind())
-            .collect();
+        let kinds = <RandomSpawn as SupplyService>::supply();
         kinds
             .iter()
             .any(|kind| kinds.iter().filter(|k| *k == kind).count() > 1)
@@ -60,6 +45,11 @@ fn fill_next_は空の配列に_next_を補充する() {
     assert_eq!(
         counts(&filled),
         (0..filled.len() as u32).collect::<Vec<_>>()
+    );
+    assert!(
+        filled
+            .iter()
+            .all(|mino| mino.direction() == Direction::North)
     );
 }
 
@@ -99,7 +89,7 @@ fn fill_next_は_move_状態のミノを数えない() {
 #[test]
 fn next_は先頭を古典ルールのロックダウンで正しい位置に出現させ_残りのカウントを減らす() {
     let board = Board::new(10, 4, 2);
-    // `supply` が返すミノと同じく、位置は仮の原点。
+    // `fill_next` が作るミノと同じく、位置は仮の原点。
     let minos = vec![
         next_mino(MinoKind::T, Index { i: 0, j: 0 }, 0),
         next_mino(MinoKind::I, Index { i: 0, j: 0 }, 1),
@@ -156,10 +146,12 @@ fn next_で出したすべての種類が空の盤面に収まる() {
 }
 
 #[test]
-fn supply_で補充したミノを_next_で出せる() {
+fn fill_next_で補充したミノを_next_で出せる() {
     let board = Board::new(10, 4, 2);
-    let result =
-        <RandomSpawn as SpawnService>::next(<RandomSpawn as SpawnService>::supply(), &board);
+    let result = <RandomSpawn as SpawnService>::next(
+        <RandomSpawn as SpawnService>::fill_next(vec![]),
+        &board,
+    );
     assert_eq!(result[0].index(), result[0].kind().spawn_index(&board));
     assert!(matches!(result[0].state(), MinoState::Move { .. }));
 }

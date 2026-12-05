@@ -1,35 +1,33 @@
 use crate::game::core::models::board::Board;
-use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
+use crate::game::core::models::mino::{Direction, Mino, MinoKind, MinoState};
 use crate::game::core::services::spawn::fill_with;
 use std::time::Duration;
 use tetris_core::services::spawn::SpawnService;
+use tetris_core::services::supply::SupplyService;
 
 /// `supply` が1回で返すミノの数。
 pub const SUPPLY_LEN: usize = 7;
 
-/// ミノの出現と、next 状態のミノの補充を行う。順番は完全ランダム(7種1巡ではない)。状態は持たない。
+/// ミノの供給・補充と出現を行う。順番は完全ランダム(7種1巡ではない)。状態は持たない。
 ///
 /// 出現位置は、`next` が受け取る盤面から `MinoKind::spawn_index` で決める。
-/// `supply` が返すミノの `index` は仮の値(原点)で、`next` で move 状態になるときに置き直される。
+/// `fill_next` が作るミノの `index` は仮の値(原点)で、`next` で move 状態になるときに置き直される。
 pub struct RandomSpawn;
+
+impl SupplyService for RandomSpawn {
+    type Minos = Vec<MinoKind>;
+
+    /// 種類を、重複を許して `SUPPLY_LEN` 個選ぶ。
+    fn supply() -> Vec<MinoKind> {
+        (0..SUPPLY_LEN)
+            .map(|_| MinoKind::ALL[rand::random_range(0..MinoKind::ALL.len())])
+            .collect()
+    }
+}
 
 impl SpawnService for RandomSpawn {
     type Minos = Vec<Mino>;
     type Board = Board;
-
-    /// 種類を、重複を許して `SUPPLY_LEN` 個選ぶ。カウントは 0 から順に振る。
-    fn supply() -> Vec<Mino> {
-        (0..SUPPLY_LEN as u32)
-            .map(|count| {
-                Mino::new(
-                    MinoKind::ALL[rand::random_range(0..MinoKind::ALL.len())],
-                    Index { i: 0, j: 0 },
-                    Direction::North,
-                    MinoState::Next { count },
-                )
-            })
-            .collect()
-    }
 
     /// 補充したミノのカウントは、いまある next 状態のミノの数から続ける。
     fn fill_next(minos: Vec<Mino>) -> Vec<Mino> {

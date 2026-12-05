@@ -1,6 +1,6 @@
 //! ミノの供給のルール。規則ごとに型を分ける。古典ルールは `random`(完全ランダム)、`seven_bag` は7種1巡。
 //! 補充の仕方(`fill_with`)は、供給の規則によらず同じなので、ここに置く。
-use crate::game::core::models::mino::{Mino, MinoState};
+use crate::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 
 pub mod random;
 pub mod seven_bag;
@@ -10,8 +10,8 @@ pub mod seven_bag;
 /// 表示数は `NEXT_LEN` 以下にする。古典ルールでは表示しないが、内部では補充する。
 pub const NEXT_LEN: usize = 7;
 
-/// next 状態のミノが `NEXT_LEN` 個未満なら、`supply` で作ったミノを、カウントを続けて後ろに足す。
-pub fn fill_with(minos: Vec<Mino>, supply: fn() -> Vec<Mino>) -> Vec<Mino> {
+/// next 状態のミノが `NEXT_LEN` 個未満なら、`supply` が返す種類を `Next` のミノにして、カウントを続けて後ろに足す。
+pub fn fill_with(minos: Vec<Mino>, supply: fn() -> Vec<MinoKind>) -> Vec<Mino> {
     let waiting = minos
         .iter()
         .filter(|mino| matches!(mino.state(), MinoState::Next { .. }))
@@ -19,16 +19,15 @@ pub fn fill_with(minos: Vec<Mino>, supply: fn() -> Vec<Mino>) -> Vec<Mino> {
     if waiting as usize >= NEXT_LEN {
         return minos;
     }
-    let supplied = supply().into_iter().map(|mino| match mino.state() {
-        MinoState::Next { count } => Mino::new(
-            mino.kind(),
-            mino.index(),
-            mino.direction(),
+    let supplied = supply().into_iter().zip(0u32..).map(|(kind, offset)| {
+        Mino::new(
+            kind,
+            Index { i: 0, j: 0 },
+            Direction::North,
             MinoState::Next {
-                count: count + waiting,
+                count: waiting + offset,
             },
-        ),
-        _ => mino,
+        )
     });
     minos.into_iter().chain(supplied).collect()
 }

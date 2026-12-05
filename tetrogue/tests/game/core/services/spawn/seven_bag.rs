@@ -1,5 +1,6 @@
 use crate::fixtures::{empty_board, mino, next_mino};
 use tetris_core::services::spawn::SpawnService;
+use tetris_core::services::supply::SupplyService;
 use tetrogue::game::core::models::mino::{Direction, Index, Mino, MinoKind, MinoState};
 use tetrogue::game::core::services::spawn::NEXT_LEN;
 use tetrogue::game::core::services::spawn::seven_bag::SevenBagSpawn;
@@ -13,24 +14,18 @@ fn is_all(kinds: &[MinoKind]) -> bool {
 }
 
 #[test]
-fn supply_は7種を1つずつ_順番のカウントつきで返す() {
+fn supply_は7種を1つずつ返す() {
     for _ in 0..50 {
-        let supplied = <SevenBagSpawn as SpawnService>::supply();
-        assert!(is_all(&kinds(&supplied)));
-        assert_eq!(
-            supplied.iter().map(|mino| mino.state()).collect::<Vec<_>>(),
-            (0..7)
-                .map(|count| MinoState::Next { count })
-                .collect::<Vec<_>>()
-        );
+        let supplied = <SevenBagSpawn as SupplyService>::supply();
+        assert!(is_all(&supplied));
     }
 }
 
 #[test]
 fn supply_は順番が毎回同じではない() {
-    let first = kinds(&<SevenBagSpawn as SpawnService>::supply());
+    let first = <SevenBagSpawn as SupplyService>::supply();
     assert!(
-        (0..50).any(|_| kinds(&<SevenBagSpawn as SpawnService>::supply()) != first),
+        (0..50).any(|_| <SevenBagSpawn as SupplyService>::supply() != first),
         "50回とも同じ順番"
     );
 }
@@ -40,6 +35,7 @@ fn fill_next_は空の配列に袋を補充する() {
     let filled = <SevenBagSpawn as SpawnService>::fill_next(vec![]);
     assert_eq!(filled.len(), 7);
     assert!(is_all(&kinds(&filled)));
+    assert_eq!(counts(&filled), (0..7).collect::<Vec<_>>());
 }
 
 #[test]

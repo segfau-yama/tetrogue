@@ -5,6 +5,7 @@ use classic::core::services::{BevyCollisionService, BevySpawnService, NEXT_LEN};
 use std::collections::HashSet;
 use tetris_core::services::collision::CollisionService;
 use tetris_core::services::spawn::SpawnService;
+use tetris_core::services::supply::SupplyService;
 
 fn kinds(minos: &[Mino]) -> Vec<MinoKind> {
     minos.iter().map(|mino| mino.kind()).collect()

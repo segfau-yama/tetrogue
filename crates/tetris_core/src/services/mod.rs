@@ -9,3 +9,4 @@ pub mod placement;
 pub mod rotation;
 pub mod spawn;
 pub mod spin;
+pub mod supply;

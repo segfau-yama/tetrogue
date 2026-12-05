@@ -4,6 +4,7 @@ use crate::core::models::mino::{
 };
 use rand::seq::IndexedRandom;
 use tetris_core::services::spawn::SpawnService;
+use tetris_core::services::supply::SupplyService;
 
 /// next 状態のミノを、この数以上に保つ(表示数)。
 pub const NEXT_LEN: usize = 7;
@@ -11,9 +12,8 @@ pub const NEXT_LEN: usize = 7;
 /// ミノの出現と、next 状態のミノの補充を行う。状態は持たない。
 pub struct BevySpawnService;
 
-impl SpawnService for BevySpawnService {
+impl SupplyService for BevySpawnService {
     type Minos = Vec<Mino>;
-    type Board = Board;
 
     /// `rand` の `choose_multiple` で、7種から7個を重複なしで選ぶ。選ばれる順番もランダムになる。
     /// カウントは 0 から順に振る。
@@ -31,6 +31,11 @@ impl SpawnService for BevySpawnService {
             })
             .collect()
     }
+}
+
+impl SpawnService for BevySpawnService {
+    type Minos = Vec<Mino>;
+    type Board = Board;
 
     /// 補充したミノのカウントは、いまある next 状態のミノの数から続ける。
     fn fill_next(minos: Vec<Mino>) -> Vec<Mino> {
