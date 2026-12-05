@@ -1,7 +1,7 @@
 use crate::fixtures::{
-    app, assert_mino_invariants, battle_app_with, battle_app_with_relics, block, board_of, cells,
-    count, edited, empty_board, frame, frame_held, grounded_t, held, is_defeated, locked, mino,
-    moving, put, remove_moving, set_board, tap, wait,
+    activate_debuff, app, assert_mino_invariants, battle_app_with, battle_app_with_relics, block,
+    board_of, cells, count, edited, empty_board, frame, frame_held, grounded_t, held, is_defeated,
+    locked, mino, moving, put, remove_moving, set_board, tap, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -9,10 +9,10 @@ use std::time::Duration;
 use tetrogue::game::core::adapter::Active;
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
-use tetrogue::game::hold::component::{Hold, HoldPanel};
+use tetrogue::game::hold::component::{BlockHold, Hold, HoldPanel};
 use tetrogue::game::mino::component::GravityInterval;
 use tetrogue::game::next::component::Queued;
-use tetrogue::game::shared::component::Player;
+use tetrogue::game::shared::component::{ActiveDebuff, Debuff, Player};
 use tetrogue::game::shared::config::HandlingConfig;
 
 /// ホールドできるルールの、1階の戦闘中のアプリ。
@@ -332,4 +332,38 @@ fn ホールドできないルールでは_ホールドキーを同時押しし�
     frame(&mut app, 16, &[KeyCode::KeyC, KeyCode::KeyA], &[]);
     assert_eq!(held(&mut app), None);
     assert_eq!(moving(&mut app).index(), Index { i: 2, j: 4 });
+}
+
+// ボスのデバフ(Hold 禁止)
+
+#[test]
+fn hold禁止のデバフの定義がある() {
+    let mut app = app();
+    let world = app.world_mut();
+    let mut definitions =
+        world.query_filtered::<(), (With<BlockHold>, With<Debuff>, Without<ActiveDebuff>)>();
+    assert_eq!(definitions.iter(world).count(), 1);
+}
+
+#[test]
+fn hold禁止が発動していると_holdレリックがあってもホールドできず_通常操作は妨げられない() {
+    let mut app = hold_app();
+    activate_debuff(&mut app, "block_hold");
+    put(&mut app, mino(MinoKind::T, 2, 5, Direction::North));
+    tap(&mut app, KeyCode::KeyC);
+    tap(&mut app, KeyCode::ShiftLeft);
+    assert_eq!(held(&mut app), None);
+    assert_eq!(moving(&mut app).index(), Index { i: 2, j: 5 });
+
+    frame(&mut app, 16, &[KeyCode::KeyC, KeyCode::KeyA], &[]);
+    assert_eq!(held(&mut app), None);
+    assert_eq!(moving(&mut app).index(), Index { i: 2, j: 4 });
+    assert_mino_invariants(&mut app);
+}
+
+#[test]
+fn hold禁止は定義があるだけでは効かない() {
+    let mut app = hold_app();
+    tap(&mut app, KeyCode::KeyC);
+    assert!(held(&mut app).is_some());
 }

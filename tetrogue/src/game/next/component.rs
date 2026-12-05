@@ -56,6 +56,12 @@ pub struct Next;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SevenBag;
 
-/// NEXT の枠の Entity の印。地、外枠、見出し(`Text2d`)を持つ。`NextCount` が 0 より大きいときだけ表示する。
+/// Next の表示を隠すデバフの効果(定義と発動中の1つに付く)。
+/// 発動している間は、`NextCount` によらず、NEXT の枠も待ち行列のミノも表示しない(内部の待ち行列の補充・出現はそのまま)。
+/// 効果を読む system は、定義を誤読しないように `With<ActiveDebuff>` で絞る。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HideNext;
+
+/// NEXT の枠の Entity の印。地、外枠、見出し(`Text2d`)を持つ。`NextCount` が 0 より大きく、`HideNext` が発動していないときだけ表示する。
 #[derive(Component)]
 pub struct NextPanel;

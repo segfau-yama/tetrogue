@@ -1,10 +1,11 @@
 //! 盤面の Entity(`Field`)の作成と描画。盤面の地と外枠(`Frame`)、マス目の線、見える行ぶんのセル、敗北の覆い。
-//! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、盤面が変わったときだけ、セルの色を更新する。
-use crate::game::board::component::Display;
-use crate::game::board::component::{Cell, Colored, Defeated, DefeatedCover, Field, Textures};
+//! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、盤面や盤面隠しの状態が変わったときだけ、セルの色を更新する。
+use crate::game::board::component::{
+    BlindBoard, Cell, Colored, Defeated, DefeatedCover, Display, Field, Textures,
+};
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
-use crate::game::shared::component::{BoardSize, Player};
+use crate::game::shared::component::{ActiveDebuff, BoardSize, Player};
 use crate::game::shared::layout::{
     BOARD_CENTER, CELL, Z_BLOCK, Z_COVER, Z_GRID, Z_PANEL, Z_TEXT, board_size, cell_center,
     text_font,
@@ -91,16 +92,28 @@ pub fn field_setup_system(
         });
 }
 
-/// 盤面が変わったとき、セルの色を更新する。変わらないセルは触らない。
+/// 盤面が変わったとき、または盤面隠し(`BlindBoard`)の隠し状態が変わったとき、セルの色を更新する。変わらないセルは触らない。
+/// `BlindBoard` が発動していてミス(`Defeated`)でない間は、すべてのセルを透明(`Color::NONE`)にする。
 pub fn board_system(
-    board: Single<&Board, (With<Field>, Changed<Board>)>,
+    field: Single<(Ref<Board>, Has<Defeated>), With<Field>>,
     colored: Single<Has<Colored>, With<Player>>,
+    blind: Query<(), (With<BlindBoard>, With<ActiveDebuff>)>,
+    mut last_hidden: Local<Option<bool>>,
     mut cells: Query<(&Cell, &mut Sprite)>,
 ) {
+    let (board, defeated) = field.into_inner();
+    let hidden = !blind.is_empty() && !defeated;
+    if !board.is_changed() && *last_hidden == Some(hidden) {
+        return;
+    }
+    *last_hidden = Some(hidden);
     for (cell, mut sprite) in &mut cells {
         let index = cell.index();
-        let color =
-            Display::of_cell(board.rows()[index.i as usize][index.j as usize], *colored).color();
+        let color = if hidden {
+            Color::NONE
+        } else {
+            Display::of_cell(board.rows()[index.i as usize][index.j as usize], *colored).color()
+        };
         if sprite.color != color {
             sprite.color = color;
         }

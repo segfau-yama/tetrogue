@@ -1,7 +1,15 @@
-use crate::fixtures::{app, frame, set_next_count};
+use crate::fixtures::{
+    activate_debuff, app, clear_debuffs, frame, go, grant_all, moving, set_next_count, set_run,
+    tap, title_app,
+};
+use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-use tetrogue::game::next::component::{NextPanel, Queued};
+use tetrogue::game::next::component::{HideNext, NextPanel, Queued};
+use tetrogue::game::next::system::debuff_define_system;
+use tetrogue::game::run::component::Run;
+use tetrogue::game::shared::component::{ActiveDebuff, Debuff};
 use tetrogue::game::shared::layout::Z_BLOCK;
+use tetrogue::game::shared::schedule::AppState;
 
 fn panels(app: &mut App) -> Vec<Visibility> {
     let world = app.world_mut();
@@ -121,4 +129,86 @@ fn next_のミノは小さく並ぶ() {
     // 順番が進むほど下に並ぶ。
     assert!(placed[0].1.translation.y > placed[1].1.translation.y);
     assert!(placed[1].1.translation.y > placed[2].1.translation.y);
+}
+
+// ボスのデバフ(Next 隠し)
+
+#[test]
+fn next隠しのデバフの定義がある() {
+    let mut app = app();
+    let world = app.world_mut();
+    let mut definitions =
+        world.query_filtered::<(), (With<HideNext>, With<Debuff>, Without<ActiveDebuff>)>();
+    assert_eq!(definitions.iter(world).count(), 1);
+}
+
+#[test]
+fn next隠しが発動していると_表示数があっても枠とミノが見えず_内部の待ち行列は動き続ける() {
+    let mut app = app();
+    set_next_count(&mut app, 3);
+    frame(&mut app, 16, &[], &[]);
+    assert!(panels(&mut app).iter().all(|v| *v == Visibility::Inherited));
+
+    activate_debuff(&mut app, "hide_next");
+    frame(&mut app, 16, &[], &[]);
+    assert!(panels(&mut app).iter().all(|v| *v == Visibility::Hidden));
+    assert!(nexts(&mut app).iter().all(|(_, shown)| !shown));
+
+    // 変化がないフレームでは再描画しない。
+    let ticks_before = {
+        let world = app.world_mut();
+        world
+            .query_filtered::<(Entity, Ref<Transform>), With<Queued>>()
+            .iter(world)
+            .map(|(entity, transform)| (entity, transform.last_changed()))
+            .collect::<Vec<_>>()
+    };
+    frame(&mut app, 16, &[], &[]);
+    let ticks_after = {
+        let world = app.world_mut();
+        world
+            .query_filtered::<(Entity, Ref<Transform>), With<Queued>>()
+            .iter(world)
+            .map(|(entity, transform)| (entity, transform.last_changed()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ticks_after, ticks_before);
+
+    // ハードドロップしても次のミノが正常に出て、待ち行列は隠れたまま。
+    tap(&mut app, KeyCode::Space);
+    let _ = moving(&mut app);
+    assert!(panels(&mut app).iter().all(|v| *v == Visibility::Hidden));
+    assert!(nexts(&mut app).iter().all(|(_, shown)| !shown));
+}
+
+#[test]
+fn next隠しが発動したボス戦に入ると_最初から枠もミノも隠れている() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut app = title_app();
+    clear_debuffs(&mut app);
+    app.world_mut()
+        .run_system_once(debuff_define_system)
+        .expect("debuff_define_system が走る");
+    app.world_mut().flush();
+    go(&mut app, AppState::Battle);
+    grant_all(&mut app, &[("next", 3)]);
+    set_run(
+        &mut app,
+        (1..10).fold(Run::default(), |run, _| run.won(0, 0)),
+    );
+    go(&mut app, AppState::Battle);
+    assert!(panels(&mut app).iter().all(|v| *v == Visibility::Hidden));
+    assert!(nexts(&mut app).iter().all(|(_, shown)| !shown));
+}
+
+#[test]
+fn next隠しは定義があるだけでは効かない() {
+    let mut app = app();
+    set_next_count(&mut app, 3);
+    frame(&mut app, 16, &[], &[]);
+    assert!(panels(&mut app).iter().all(|v| *v == Visibility::Inherited));
+    assert_eq!(
+        nexts(&mut app).iter().filter(|(_, shown)| *shown).count(),
+        3
+    );
 }

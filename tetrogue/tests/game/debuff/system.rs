@@ -1,5 +1,6 @@
 use crate::fixtures::{
-    clear_debuffs, count, drop_relics, go, grant_all, lose_run, set_run, state_of, title_app,
+    battle_app, block, clear_debuffs, count, drop_relics, edited, empty_board, frame, go,
+    grant_all, is_defeated, lose_run, remove_moving, set_board, set_run, state_of, title_app, wait,
     win_and_skip,
 };
 use bevy::ecs::relationship::RelationshipTarget;
@@ -250,4 +251,101 @@ fn レリックを捨てても_発動中のデバフは巻き込まれない() {
     assert_eq!(count::<ActiveDebuff>(&mut app), 1);
     drop_relics(&mut app);
     assert_eq!(count::<ActiveDebuff>(&mut app), 1);
+}
+
+#[test]
+fn 全5種のデバフ定義がそろっていて_名前が重複しない() {
+    let mut app = title_app();
+    let world = app.world_mut();
+    let definitions = world
+        .query_filtered::<(&Name, &Caption), (With<Debuff>, Without<ActiveDebuff>)>()
+        .iter(world)
+        .map(|(name, caption)| {
+            assert!(!caption.name().is_empty());
+            assert!(!caption.text().is_empty());
+            name.as_str().to_string()
+        })
+        .collect::<Vec<_>>();
+    let unique = definitions.iter().cloned().collect::<BTreeSet<_>>();
+    assert_eq!(definitions.len(), 5);
+    assert_eq!(
+        unique,
+        BTreeSet::from([
+            "blind_board".to_string(),
+            "block_hold".to_string(),
+            "fast_fall".to_string(),
+            "hide_next".to_string(),
+            "no_rotate_ccw".to_string(),
+        ])
+    );
+}
+
+#[test]
+fn ボス戦では全5種からランダムに1つ選ばれ_ミス復活でも維持され_戦闘終了で消える() {
+    let mut picked = BTreeSet::new();
+    for _ in 0..80 {
+        let mut app = battle_app(10);
+        assert_eq!(count::<ActiveDebuff>(&mut app), 1);
+        assert_eq!(count::<DebuffBanner>(&mut app), 1);
+        let world = app.world_mut();
+        let definition = world
+            .query_filtered::<&InstanceOf, With<ActiveDebuff>>()
+            .single(world)
+            .unwrap()
+            .definition();
+        let name = world.entity(definition).get::<Name>().unwrap().as_str();
+        picked.insert(name.to_string());
+    }
+    assert_eq!(
+        picked,
+        BTreeSet::from([
+            "blind_board".to_string(),
+            "block_hold".to_string(),
+            "fast_fall".to_string(),
+            "hide_next".to_string(),
+            "no_rotate_ccw".to_string(),
+        ])
+    );
+
+    // ミスしてもライフが残っていれば復活後に同じデバフが維持され、勝って戦闘を出ると消える。
+    let mut app = battle_app(10);
+    let (active_before, def_before) = {
+        let world = app.world_mut();
+        let (entity, instance_of) = world
+            .query_filtered::<(Entity, &InstanceOf), With<ActiveDebuff>>()
+            .single(world)
+            .unwrap();
+        (entity, instance_of.definition())
+    };
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if (19..=20).contains(&i) && (3..=5).contains(&j) {
+                block()
+            } else {
+                cell
+            }
+        }),
+    );
+    remove_moving(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    assert!(is_defeated(&mut app));
+    wait(&mut app, 1600);
+    assert!(!is_defeated(&mut app));
+    assert_eq!(count::<ActiveDebuff>(&mut app), 1);
+    assert_eq!(count::<DebuffBanner>(&mut app), 1);
+    let (active_after, def_after) = {
+        let world = app.world_mut();
+        let (entity, instance_of) = world
+            .query_filtered::<(Entity, &InstanceOf), With<ActiveDebuff>>()
+            .single(world)
+            .unwrap();
+        (entity, instance_of.definition())
+    };
+    assert_eq!(active_after, active_before);
+    assert_eq!(def_after, def_before);
+
+    win_and_skip(&mut app, 100);
+    assert_eq!(count::<ActiveDebuff>(&mut app), 0);
+    assert_eq!(count::<DebuffBanner>(&mut app), 0);
 }

@@ -1,8 +1,8 @@
-use crate::game::board::component::{Colored, DefeatCause, Defeated};
+use crate::game::board::component::{BlindBoard, Colored, DefeatCause, Defeated};
 use crate::game::core::adapter::ActiveMinoReadOnly;
 use crate::game::core::models::board::Board;
 use crate::game::core::services::game_over::GameOver;
-use crate::game::shared::component::{BoardSize, Caption, Limit, Player, Price, Relic};
+use crate::game::shared::component::{BoardSize, Caption, Debuff, Limit, Player, Price, Relic};
 use crate::game::shared::config::BoardConfig;
 use bevy::prelude::*;
 use tetris_core::services::game_over::GameOverService;
@@ -39,5 +39,15 @@ pub fn relic_define_system(mut commands: Commands) {
         Price::new(100),
         Caption::new("ミノの色", "COLOR", "ミノが種類ごとの色になる"),
         Name::new("color"),
+    ));
+}
+
+/// デバフの定義(盤面隠し)を作る(`Startup`)。アプリの間ずっと残る。
+pub fn debuff_define_system(mut commands: Commands) {
+    commands.spawn((
+        Debuff,
+        BlindBoard,
+        Caption::new("盤面隠し", "BLIND", "積んだブロックが見えなくなる"),
+        Name::new("blind_board"),
     ));
 }

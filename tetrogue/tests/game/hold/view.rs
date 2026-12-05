@@ -1,10 +1,17 @@
-use crate::fixtures::{app, frame, held, moving_entity, tap};
+use crate::fixtures::{
+    app, clear_debuffs, frame, go, grant_all, held, moving_entity, set_run, tap, title_app,
+    win_and_skip,
+};
 use crate::hold::system::hold_app;
+use bevy::ecs::system::RunSystemOnce;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use tetrogue::game::core::models::mino::Index;
 use tetrogue::game::hold::component::HoldPanel;
+use tetrogue::game::hold::system::debuff_define_system;
+use tetrogue::game::run::component::Run;
 use tetrogue::game::shared::layout::{CELL, MINI_CELL, Z_ACTIVE, Z_BLOCK, cell_center};
+use tetrogue::game::shared::schedule::AppState;
 
 fn panels(app: &mut App) -> usize {
     crate::fixtures::count::<HoldPanel>(app)
@@ -136,4 +143,31 @@ fn ホールドから操作中に戻ったミノは_暗くない() {
             .iter()
             .all(|&shown| shown == color)
     );
+}
+
+#[test]
+fn hold禁止のボス戦では_holdレリックがあっても枠を作らず_次の通常階では戻る() {
+    let mut app = title_app();
+    clear_debuffs(&mut app);
+    app.world_mut()
+        .run_system_once(debuff_define_system)
+        .expect("debuff_define_system が走る");
+    app.world_mut().flush();
+    go(&mut app, AppState::Battle);
+    grant_all(&mut app, &[("hold", 1)]);
+    set_run(
+        &mut app,
+        (1..10).fold(Run::default(), |run, _| run.won(0, 0)),
+    );
+    go(&mut app, AppState::Battle);
+    // レリック帯の略号("HOLD")はあるが、HOLD の枠(`HoldPanel`)は作られない。
+    assert_eq!(panels(&mut app), 0);
+    tap(&mut app, KeyCode::KeyC);
+    assert_eq!(held(&mut app), None);
+
+    // 10階のボスに勝って11階(通常階)へ進むと、HOLD の枠が戻り、ホールドも使える。
+    win_and_skip(&mut app, 100);
+    assert_eq!(panels(&mut app), 1);
+    tap(&mut app, KeyCode::KeyC);
+    assert!(held(&mut app).is_some());
 }

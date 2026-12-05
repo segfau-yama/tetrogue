@@ -1,5 +1,5 @@
 use super::component::Hold;
-use super::system::{hold_system, relic_define_system, unlock_system};
+use super::system::{debuff_define_system, hold_system, relic_define_system, unlock_system};
 use super::view::{hold_mino_system, hold_setup_system};
 use crate::game::mino::system::lock_system;
 use crate::game::mino::view::mino_spawn_system;
@@ -7,14 +7,14 @@ use crate::game::shared::schedule::{AppState, EnterSet, Set};
 use crate::game::shared::system::flag_system;
 use bevy::prelude::*;
 
-/// レリックの定義(Hold。`Startup`)と、戦闘の開始時(`EnterSet::Build`)の、レリックからの `Hold` の印の付け外しと、
+/// レリックの定義(Hold。`Startup`)とデバフの定義(Hold 禁止。`Startup`)と、戦闘の開始時(`EnterSet::Build`)の、レリックからの `Hold` の印の付け外しと、
 /// ホールドの操作(`Set::Lock` の中で `lock_system` のあと)、固定のあとのロック解除(`Set::Next`)。
-/// HOLD の枠の Entity(`HoldPanel`)の作成(`OnEnter(Battle)` の `EnterSet::Spawn`。`Hold` があるときだけ)と、ホールド中のミノの描画(`Set::Render`)も登録する。
+/// HOLD の枠の Entity(`HoldPanel`)の作成(`OnEnter(Battle)` の `EnterSet::Spawn`。`Hold` があり `BlockHold` が発動していないときだけ)と、ホールド中のミノの描画(`Set::Render`)も登録する。
 pub struct Plugin;
 
 impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, relic_define_system)
+        app.add_systems(Startup, (relic_define_system, debuff_define_system))
             .add_systems(
                 OnEnter(AppState::Battle),
                 (

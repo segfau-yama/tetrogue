@@ -1,12 +1,13 @@
 use crate::fixtures::{
-    BOTTOM, app, battle_app_with_relics, block, edited, empty_board, frame, frame_held, grounded_t,
-    put, remove_moving, set_board,
+    BOTTOM, activate_debuff, app, battle_app_with_relics, block, edited, empty_board, frame,
+    frame_held, grounded_t, is_defeated, mino, moving_entity, put, remove_moving, set_board, wait,
 };
 use bevy::prelude::*;
 use num_complex::Complex;
-use tetrogue::game::board::component::{Cell, DefeatedCover, Display, Textures};
+use tetrogue::game::board::component::{BlindBoard, Cell, DefeatedCover, Display, Textures};
 use tetrogue::game::core::models::board::GARBAGE;
-use tetrogue::game::core::models::mino::MinoKind;
+use tetrogue::game::core::models::mino::{Direction, MinoKind};
+use tetrogue::game::shared::component::{ActiveDebuff, Debuff};
 
 #[test]
 fn 見える行の_セルが盤面の大きさぶん作られる() {
@@ -151,4 +152,107 @@ fn 敗北の覆いは敗北したときだけ表示される() {
     frame_held(&mut app, 16, &[], &[]);
     frame_held(&mut app, 16, &[], &[]);
     assert_eq!(cover(&mut app), Visibility::Inherited);
+}
+
+// ボスのデバフ(盤面隠し)
+
+#[test]
+fn 盤面隠しのデバフの定義がある() {
+    let mut app = app();
+    let world = app.world_mut();
+    let mut definitions =
+        world.query_filtered::<(), (With<BlindBoard>, With<Debuff>, Without<ActiveDebuff>)>();
+    assert_eq!(definitions.iter(world).count(), 1);
+}
+
+#[test]
+fn 盤面隠しが発動していると_積んだブロックが見えなくなり_操作中のミノは見える() {
+    let mut app = app();
+    // 先にブロックを固定した状態から発動させても、すべて隠れる。
+    put(&mut app, grounded_t());
+    frame(&mut app, 16, &[], &[]);
+    assert_ne!(
+        color_at(&cell_colors(&mut app), BOTTOM, 3),
+        Some(Color::NONE)
+    );
+
+    activate_debuff(&mut app, "blind_board");
+    frame(&mut app, 16, &[], &[]);
+    assert!(
+        cell_colors(&mut app)
+            .iter()
+            .all(|(_, color)| *color == Color::NONE)
+    );
+
+    // 発動中に別の場所へ新しくブロックを固定しても、見えないまま。
+    put(&mut app, mino(MinoKind::O, BOTTOM - 1, 0, Direction::North));
+    frame(&mut app, 16, &[], &[]);
+    assert!(!is_defeated(&mut app));
+    assert!(
+        cell_colors(&mut app)
+            .iter()
+            .all(|(_, color)| *color == Color::NONE)
+    );
+
+    // 操作中のミノ自身は見える。
+    let active = moving_entity(&mut app);
+    assert_eq!(
+        *app.world().get::<Visibility>(active).unwrap(),
+        Visibility::Inherited
+    );
+}
+
+#[test]
+fn 盤面隠しはミス中に盤面を見せ_復活するとまた隠す() {
+    let mut app = app();
+    activate_debuff(&mut app, "blind_board");
+    // 操作中のミノを出現位置から離しておき、出現位置をブロックでふさぐ。
+    put(&mut app, mino(MinoKind::O, 28, 0, Direction::North));
+    set_board(
+        &mut app,
+        edited(&empty_board(), |i, j, cell| {
+            if (19..=20).contains(&i) && (3..=5).contains(&j) {
+                block()
+            } else {
+                cell
+            }
+        }),
+    );
+    // ミスする前は隠れている。
+    frame(&mut app, 16, &[], &[]);
+    assert!(!is_defeated(&mut app));
+    assert_eq!(color_at(&cell_colors(&mut app), 20, 3), Some(Color::NONE));
+
+    // 次のミノが出現位置と重なってミスすると、止まっている間は盤面が見える。
+    remove_moving(&mut app);
+    frame(&mut app, 16, &[], &[]);
+    assert!(is_defeated(&mut app));
+    assert_ne!(color_at(&cell_colors(&mut app), 20, 3), Some(Color::NONE));
+
+    // 1.5 秒後に復活すると盤面隠しは続いたままで、新しく固定したブロックもまた隠れる。
+    wait(&mut app, 1600);
+    assert!(!is_defeated(&mut app));
+    assert_eq!(
+        crate::fixtures::count::<ActiveDebuff>(&mut app),
+        1,
+        "復活してもデバフは残る"
+    );
+    put(&mut app, grounded_t());
+    frame(&mut app, 16, &[], &[]);
+    assert!(
+        cell_colors(&mut app)
+            .iter()
+            .all(|(_, color)| *color == Color::NONE)
+    );
+}
+
+#[test]
+fn 盤面隠しは定義があるだけでは効かない() {
+    let mut app = app();
+    put(&mut app, grounded_t());
+    frame(&mut app, 16, &[], &[]);
+    assert_ne!(
+        color_at(&cell_colors(&mut app), BOTTOM, 3),
+        Some(Color::NONE)
+    );
 }

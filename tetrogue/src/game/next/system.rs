@@ -3,8 +3,10 @@ use crate::game::core::adapter::Active;
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, MinoKind};
 use crate::game::mino::component::LockDownRule;
-use crate::game::next::component::{NEXT_LEN, NEXT_LIMIT, Next, NextCount, Queued, SevenBag};
-use crate::game::shared::component::{Caption, Limit, Player, Price, Relic};
+use crate::game::next::component::{
+    HideNext, NEXT_LEN, NEXT_LIMIT, Next, NextCount, Queued, SevenBag,
+};
+use crate::game::shared::component::{Caption, Debuff, Limit, Player, Price, Relic};
 use crate::game::shared::schedule::AppState;
 use bevy::ecs::query::QueryFilter;
 use bevy::prelude::*;
@@ -95,6 +97,16 @@ pub fn relic_define_system(mut commands: Commands) {
         Price::new(200),
         Caption::new("7種1巡", "7BAG", "ミノが7種ずつ1巡して出る"),
         Name::new("seven_bag"),
+    ));
+}
+
+/// デバフの定義(Next 隠し)を作る(`Startup`)。アプリの間ずっと残る。
+pub fn debuff_define_system(mut commands: Commands) {
+    commands.spawn((
+        Debuff,
+        HideNext,
+        Caption::new("Next 隠し", "NONEXT", "Next が見えなくなる"),
+        Name::new("hide_next"),
     ));
 }
 

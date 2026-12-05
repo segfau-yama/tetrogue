@@ -1,4 +1,4 @@
-use super::system::{defeat_system, relic_define_system, rule_setup_system};
+use super::system::{debuff_define_system, defeat_system, relic_define_system, rule_setup_system};
 use super::view::{board_system, defeated_system, field_setup_system};
 use crate::game::board::component::{Colored, Textures};
 use crate::game::shared::schedule::{AppState, EnterSet, Set};
@@ -6,7 +6,7 @@ use crate::game::shared::system::flag_system;
 use bevy::prelude::*;
 
 /// 画像(`Textures`。`AssetServer` と `Assets<Image>` が必要)の用意と、プレイヤーへの `BoardSize` の追加(`Player` の追加を見る)。
-/// レリックの定義(ミノの色。`Startup`)と、戦闘の開始時(`EnterSet::Build`)の、レリックからの `Colored` の印の付け外しも行う。
+/// レリックの定義(ミノの色。`Startup`)とデバフの定義(盤面隠し。`Startup`)と、戦闘の開始時(`EnterSet::Build`)の、レリックからの `Colored` の印の付け外しも行う。
 /// 戦闘の開始時(`OnEnter(Battle)`)に、盤面の Entity(`Field`。`Board` と見た目)を作る(`EnterSet::Spawn`)。
 /// 出たミノが置けるかの確認は、ミノが出た直後(`Set::SpawnCheck`)、操作のあと(`Set::OperateCheck`)、固定・ホールド・出現のあと(`Set::FallCheck`)に行う。
 /// 盤面と敗北の描画は `Set::Render`。
@@ -16,7 +16,7 @@ impl bevy::prelude::Plugin for Plugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Textures>()
             .add_observer(rule_setup_system)
-            .add_systems(Startup, relic_define_system)
+            .add_systems(Startup, (relic_define_system, debuff_define_system))
             .add_systems(
                 OnEnter(AppState::Battle),
                 (

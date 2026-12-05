@@ -1,10 +1,10 @@
-//! NEXT の枠の Entity(`NextPanel`)の作成と、Next のミノの描画。表示数(`NextCount`)が 0(古典ルール)なら、枠もミノも表示しない。
+//! NEXT の枠の Entity(`NextPanel`)の作成と、Next のミノの描画。表示数(`NextCount`)が 0(古典ルール)か、`HideNext` が発動しているときは、枠もミノも表示しない。
 //! 枠は、内部の待ち行列の長さ(`NEXT_LEN`)ぶんの高さで、戦闘の開始時に作る。
 use crate::game::board::component::Display;
 use crate::game::core::models::mino::{Direction, MinoKind};
 use crate::game::mino::view::{Blocks, offsets};
-use crate::game::next::component::{NEXT_LEN, NextCount, NextPanel, Queued};
-use crate::game::shared::component::{BoardSize, Player};
+use crate::game::next::component::{HideNext, NEXT_LEN, NextCount, NextPanel, Queued};
+use crate::game::shared::component::{ActiveDebuff, BoardSize, Player};
 use crate::game::shared::layout::{
     CELL, FONT, HEADER, HEADER_COLOR, HEADER_PADDING, MINI_CELL, SIDE_PANEL, Z_BLOCK, Z_GRID,
     Z_PANEL, Z_TEXT, right_panel, text_font,
@@ -29,12 +29,18 @@ fn slot(board: &BoardSize, count: u32) -> Vec2 {
 }
 
 /// NEXT の枠の Entity(`NextPanel`)。地と外枠、見出しの帯と文字(`Text2d`)を持つ。戦闘の開始時に作り、戦闘が終わると消える。
-/// 作った直後に、表示数を読んで枠を出すかを決める(`panel_system` は、表示数が変わったときだけ動く)。
+/// 作った直後に、表示数と `HideNext` を読んで枠を出すかを決める。
 pub fn next_setup_system(
     mut commands: Commands,
     player: Single<(&BoardSize, &NextCount), With<Player>>,
+    hide_next: Query<(), (With<HideNext>, With<ActiveDebuff>)>,
 ) {
     let (board, next_count) = *player;
+    let count = if hide_next.is_empty() {
+        next_count.count()
+    } else {
+        0
+    };
     let (center, size) = panel(board);
     commands
         .spawn((
@@ -42,7 +48,7 @@ pub fn next_setup_system(
             DespawnOnExit(AppState::Battle),
             Frame::new(size),
             Transform::from_translation(center.extend(Z_PANEL)),
-            shown(next_count),
+            shown(count),
         ))
         .with_children(|panel| {
             let header = Vec2::new(0.0, size.y / 2.0 - HEADER / 2.0);
@@ -59,21 +65,27 @@ pub fn next_setup_system(
         });
 }
 
-/// 表示数が 0 より大きいときだけ、枠を表示する。
-fn shown(next_count: &NextCount) -> Visibility {
-    if next_count.count() > 0 {
+/// 実効の表示数が 0 より大きいときだけ、枠を表示する。
+fn shown(count: usize) -> Visibility {
+    if count > 0 {
         Visibility::Inherited
     } else {
         Visibility::Hidden
     }
 }
 
-/// NEXT の枠は、表示する Next があるときだけ表示する。
+/// NEXT の枠は、表示する Next があり、`HideNext` が発動していないときだけ表示する。
 pub fn panel_system(
-    next_count: Single<&NextCount, (With<Player>, Changed<NextCount>)>,
+    next_count: Single<&NextCount, With<Player>>,
+    hide_next: Query<(), (With<HideNext>, With<ActiveDebuff>)>,
     mut panel: Single<&mut Visibility, With<NextPanel>>,
 ) {
-    panel.set_if_neq(shown(&next_count));
+    let count = if hide_next.is_empty() {
+        next_count.count()
+    } else {
+        0
+    };
+    panel.set_if_neq(shown(count));
 }
 
 /// `next_system` が更新する、待ち行列のミノの Entity の Component。
@@ -87,14 +99,20 @@ type NextLook = (
 );
 
 /// 待ち行列(`Queued`)のミノの位置と大きさ、子のスプライトの位置を更新する。順番の位置に、小さく置く。
-/// 表示数(`NextCount`)以降の Next は、表示しない。古典ルールの表示数は 0 なので、1つも見えない。
+/// 実効の表示数(`HideNext` が発動していれば 0、そうでなければ `NextCount`)以降の Next は、表示しない。
 pub fn next_system(
     player: Single<(&BoardSize, Ref<NextCount>), With<Player>>,
+    hide_next: Query<(), (With<HideNext>, With<ActiveDebuff>)>,
+    mut last_hidden: Local<Option<bool>>,
     mut minos: Query<NextLook>,
     mut blocks: Blocks,
 ) {
     let (board, next_count) = player.into_inner();
-    let count_changed = next_count.is_changed();
+    let hidden = !hide_next.is_empty();
+    let hidden_changed = *last_hidden != Some(hidden);
+    *last_hidden = Some(hidden);
+    let visible_count = if hidden { 0 } else { next_count.count() };
+    let count_changed = next_count.is_changed() || hidden_changed;
     for (kind, queued, display, mut transform, mut visibility, children) in &mut minos {
         if !count_changed && !queued.is_changed() && !kind.is_changed() && !display.is_added() {
             continue;
@@ -107,7 +125,7 @@ pub fn next_system(
         let center = (min + max) / 2.0;
         transform.translation = (slot(board, count) - center * scale).extend(Z_BLOCK);
         transform.scale = Vec3::new(scale, scale, 1.0);
-        visibility.set_if_neq(if (count as usize) < next_count.count() {
+        visibility.set_if_neq(if (count as usize) < visible_count {
             Visibility::Inherited
         } else {
             Visibility::Hidden

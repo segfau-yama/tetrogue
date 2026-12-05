@@ -103,6 +103,12 @@ impl Textures {
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Colored;
 
+/// 盤面の固定済みブロックを隠すデバフの効果(定義と発動中の1つに付く)。
+/// 操作中のミノは見える。ミス(`Defeated`)の間は盤面を見せ、復活して `Defeated` が外れるとまた隠す。
+/// 効果を読む system は、定義を誤読しないように `With<ActiveDebuff>` で絞る。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BlindBoard;
+
 /// 画面での見た目。ブロックの色を持つ。`Mino` と同じ Entity に付けて、描画に使う。
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Display(Color);
