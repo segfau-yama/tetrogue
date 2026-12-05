@@ -50,6 +50,15 @@ pub struct Relic;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Card;
 
+/// デバフの印。ボスのデバフの定義(`Startup` で作り、アプリの間ずっと残る)と、戦闘中に発動している1つ(`ActiveDebuff` を持ち、`DespawnOnExit(AppState::Battle)` で消える)のどちらにも付く。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Debuff;
+
+/// 戦闘中に発動しているデバフの印。発動している1つにだけ付く(定義には付かない)。
+/// 効果を読む system は、定義を誤読しないように必ず `With<ActiveDebuff>` で絞る。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ActiveDebuff;
+
 /// 定義(レリックかカード)を持てる数の上限(定義の部品)。レリックは、永続のものと、ラン中に取ったものの合計にかかる。カードは、持っている数がレベルで、上限が最大レベル。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit(u32);
@@ -79,7 +88,7 @@ impl Price {
     }
 }
 
-/// 定義(レリックかカード)の表示用の文字(定義の部品)。名前、帯に出す略号、説明。
+/// 定義(レリック・カード・デバフ)の表示用の文字(定義の部品)。名前、帯に出す略号、説明。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Caption {
     name: &'static str,
@@ -92,7 +101,7 @@ impl Caption {
         Self { name, short, text }
     }
 
-    /// 獲得画面に出す名前。
+    /// 獲得画面や戦闘画面に出す名前。
     pub fn name(&self) -> &'static str {
         self.name
     }
@@ -102,7 +111,7 @@ impl Caption {
         self.short
     }
 
-    /// 獲得画面に出す説明。
+    /// 獲得画面や戦闘画面に出す説明。
     pub fn text(&self) -> &'static str {
         self.text
     }
@@ -123,7 +132,7 @@ impl Group {
     }
 }
 
-/// 持っている1つ(レリックかカード)が、どの定義の複製かを表す(Bevy の関係)。定義の側には、`Instances` が自動で付く。
+/// 持っている1つ(レリックかカード)や戦闘中に発動しているデバフが、どの定義の複製かを表す(Bevy の関係)。定義の側には、`Instances` が自動で付く。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[relationship(relationship_target = Instances)]
 pub struct InstanceOf(Entity);
@@ -138,7 +147,7 @@ impl InstanceOf {
     }
 }
 
-/// 定義から複製した、持っているもの(レリックかカード)の一覧(定義の側。Bevy が `InstanceOf` から保つ)。持っている数は `len`。空になると Bevy が外すので、`Option` で読む(ないなら 0 個)。
+/// 定義から複製した、持っているもの(レリックかカード)や戦闘中に発動しているデバフの一覧(定義の側。Bevy が `InstanceOf` から保つ)。数は `len`。空になると Bevy が外すので、`Option` で読む(ないなら 0 個)。
 #[derive(Component, Debug, PartialEq, Eq)]
 #[relationship_target(relationship = InstanceOf)]
 pub struct Instances(Vec<Entity>);

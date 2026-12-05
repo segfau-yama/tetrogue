@@ -250,7 +250,7 @@ pub fn grant_all(app: &mut App, relics: &[(&str, u32)]) {
 pub fn drop_relics(app: &mut App) {
     let world = app.world_mut();
     let owned = world
-        .query_filtered::<Entity, With<InstanceOf>>()
+        .query_filtered::<Entity, (With<Relic>, With<InstanceOf>)>()
         .iter(world)
         .collect::<Vec<_>>();
     owned.into_iter().for_each(|entity| {

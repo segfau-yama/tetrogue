@@ -3,6 +3,7 @@ mod battle;
 mod board;
 mod card;
 mod core;
+mod debuff;
 mod enemy;
 mod fixtures;
 mod hold;

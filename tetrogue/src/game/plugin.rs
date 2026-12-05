@@ -7,7 +7,8 @@ use super::shared::message::{Attacked, Locked, MenuChosen};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
 use super::shared::ui;
 use super::{
-    battle, board, card, enemy, hold, mino, next, relic, run, save, score, settings, shop, title,
+    battle, board, card, debuff, enemy, hold, mino, next, relic, run, save, score, settings, shop,
+    title,
 };
 use bevy::prelude::*;
 
@@ -65,6 +66,8 @@ impl bevy::prelude::Plugin for Plugin {
                 next::Plugin,
                 hold::Plugin,
                 score::Plugin,
+            ))
+            .add_plugins((
                 save::Plugin,
                 run::Plugin,
                 relic::Plugin,
@@ -72,9 +75,7 @@ impl bevy::prelude::Plugin for Plugin {
                 shop::Plugin,
                 settings::Plugin,
                 title::Plugin,
-                enemy::Plugin,
-                battle::Plugin,
-                ui::Plugin,
-            ));
+            ))
+            .add_plugins((enemy::Plugin, debuff::Plugin, battle::Plugin, ui::Plugin));
     }
 }
