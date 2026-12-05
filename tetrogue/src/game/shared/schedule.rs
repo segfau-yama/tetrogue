@@ -3,9 +3,9 @@
 use bevy::prelude::{States, SystemSet};
 use bevy::state::state::ComputedStates;
 
-/// 画面の State。タイトル → 戦闘 → (勝てば獲得画面 → 次の階の戦闘 / 負ければラン終了 → ショップ) → タイトル。タイトルからもショップを開ける(タイトル → ショップ → タイトル)。
+/// 画面の State。タイトル → 戦闘 → (勝てば獲得画面 → 次の階の戦闘 / 負ければラン終了 → ショップ) → タイトル。タイトルからもショップや設定を開ける(タイトル → ショップ / 設定 → タイトル)。
 /// 戦闘の Entity は `OnEnter(Battle)` で作り、`DespawnOnExit(Battle)` で消す。次の階へは、`Reward` から `Battle` への遷移で進むので、戦闘は勝つたびに必ず出る。
-/// 獲得画面は1つの画面で、レリックは自動で取り、カードは選ぶかスキップする。ショップ(`Shop`)はラン中ではない(`Player` がない)。
+/// 獲得画面は1つの画面で、レリックは自動で取り、カードは選ぶかスキップする。ショップ(`Shop`)・設定(`Settings`)はラン中ではない(`Player` がない)。
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AppState {
     #[default]
@@ -16,9 +16,11 @@ pub enum AppState {
     RunEnd,
     /// ショップ。ラン終了のあと、またはタイトルから入り、出るとタイトルへ戻る。ラン中ではない(`InRun` にならない)。
     Shop,
+    /// 設定画面。タイトルから入り、出るとタイトルへ戻る。ラン中ではない(`InRun` にならない)。
+    Settings,
 }
 
-/// ラン中(`Battle`・`Reward`・`RunEnd` のとき。`Title`・`Shop` はラン中ではない)。
+/// ラン中(`Battle`・`Reward`・`RunEnd` のとき。`Title`・`Shop`・`Settings` はラン中ではない)。
 /// プレイヤーの Entity は、ランの間だけ残し(`DespawnOnExit(InRun)`)、戦闘をまたいで同じものを使う。
 /// `Battle`・`Reward`・`RunEnd` の間の遷移では、ラン中のまま変わらないので、遷移の処理は走らない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -32,7 +34,7 @@ impl ComputedStates for InRun {
     fn compute(source: AppState) -> Option<Self> {
         match source {
             AppState::Battle | AppState::Reward | AppState::RunEnd => Some(Self),
-            AppState::Title | AppState::Shop => None,
+            AppState::Title | AppState::Shop | AppState::Settings => None,
         }
     }
 }

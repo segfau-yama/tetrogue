@@ -150,7 +150,7 @@ mod states {
         let mut app = title_app();
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Menu>(&mut app), 1);
-        assert_eq!(count::<MenuItem>(&mut app), 3);
+        assert_eq!(count::<MenuItem>(&mut app), 4);
         assert_eq!(battle_entities(&mut app), [0; 18]);
         assert_eq!(camera(&mut app), 1);
     }
@@ -221,7 +221,7 @@ mod states {
         leave_shop(&mut app);
         assert_eq!(state_of(&app), AppState::Title);
         assert_eq!(count::<Menu>(&mut app), 1);
-        assert_eq!(count::<MenuItem>(&mut app), 3);
+        assert_eq!(count::<MenuItem>(&mut app), 4);
         assert_eq!(battle_entities(&mut app), [0; 18]);
         // もう一度ラン開始すると、1階から。
         tap(&mut app, KeyCode::Enter);

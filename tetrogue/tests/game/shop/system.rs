@@ -149,7 +149,7 @@ fn ラン終了から_ショップを通って_タイトルへ戻る() {
     assert_eq!(count::<MenuItem>(&mut app), 8);
     leave_shop(&mut app);
     assert_eq!(state_of(&app), AppState::Title);
-    assert_eq!(count::<MenuItem>(&mut app), 3);
+    assert_eq!(count::<MenuItem>(&mut app), 4);
 }
 
 #[test]

@@ -13,6 +13,7 @@ mod relic;
 mod run;
 mod save;
 mod score;
+mod settings;
 mod shared;
 mod shop;
 mod title;

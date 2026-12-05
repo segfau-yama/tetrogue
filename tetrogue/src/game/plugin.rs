@@ -6,7 +6,9 @@ use super::shared::layout::{BACKGROUND_COLOR, camera_setup_system, install_font,
 use super::shared::message::{Attacked, Locked, MenuChosen};
 use super::shared::schedule::{AppState, EnterSet, InRun, Set};
 use super::shared::ui;
-use super::{battle, board, card, enemy, hold, mino, next, relic, run, save, score, shop, title};
+use super::{
+    battle, board, card, enemy, hold, mino, next, relic, run, save, score, settings, shop, title,
+};
 use bevy::prelude::*;
 
 /// ゲーム全体。設定の読み込み、メッセージ(`Locked`、`Attacked`)の登録、画面の State(`AppState`)と system の実行順の設定を行い、関心事ごとの Plugin を束ねる。
@@ -68,6 +70,7 @@ impl bevy::prelude::Plugin for Plugin {
                 relic::Plugin,
                 card::Plugin,
                 shop::Plugin,
+                settings::Plugin,
                 title::Plugin,
                 enemy::Plugin,
                 battle::Plugin,
