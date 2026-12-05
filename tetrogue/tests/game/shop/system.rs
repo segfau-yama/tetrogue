@@ -40,10 +40,10 @@ fn selected(app: &mut App) -> usize {
     world.query::<&Menu>().single(world).unwrap().selected()
 }
 
-/// 先頭から `index` 番目の項目を選ぶ。
-fn select(app: &mut App, index: usize) {
-    for _ in 0..index {
-        tap(app, KeyCode::ArrowDown);
+/// 今の位置から `steps` 個先の項目を選ぶ(4列グリッドなので右キーで1つずつ進む)。
+fn select(app: &mut App, steps: usize) {
+    for _ in 0..steps {
+        tap(app, KeyCode::ArrowRight);
     }
 }
 

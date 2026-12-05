@@ -22,11 +22,25 @@ impl Buy {
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GoldText;
 
-/// 「買う」の項目の中の文字(UI)の印。指す定義(`Relic`)の、名前・値段・持っている数の文字を持つ。`Profile` が変わると書き換える。
+/// 「買う」の項目の中の、所持数の文字(UI)の印。指す定義(`Relic`)の持っている数を持つ。`Profile` が変わると書き換える。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ItemLabel(Entity);
+pub struct OwnedText(Entity);
 
-impl ItemLabel {
+impl OwnedText {
+    pub fn new(definition: Entity) -> Self {
+        Self(definition)
+    }
+
+    pub fn definition(&self) -> Entity {
+        self.0
+    }
+}
+
+/// 「買う」の項目の中の、値段(または売り切れ)の文字(UI)の印。指す定義(`Relic`)の次の1つの値段を持つ。`Profile` が変わると書き換える。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PriceText(Entity);
+
+impl PriceText {
     pub fn new(definition: Entity) -> Self {
         Self(definition)
     }
