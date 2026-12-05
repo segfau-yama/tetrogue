@@ -180,11 +180,19 @@ fn 定義は_レベルに数えられない() {
 }
 
 #[test]
-fn カードの定義は_最大レベル5で_1レベルあたり20パーセントで_説明にもそれが出る() {
+fn スコア強化カードの定義は_最大レベル5で_1レベルあたり20パーセントで_説明にもそれが出る() {
     let mut app = battle_app(1);
     let world = app.world_mut();
     let limits = world
-        .query_filtered::<&Limit, With<Card>>()
+        .query_filtered::<&Limit, (
+            With<Card>,
+            Or<(
+                With<SpinBonus>,
+                With<ComboBonus>,
+                With<B2bBonus>,
+                With<PerfectClearBonus>,
+            )>,
+        )>()
         .iter(world)
         .map(|limit| limit.get())
         .collect::<Vec<_>>();
@@ -248,10 +256,13 @@ fn スピン強化の定義は_種類ごとに名前と略号と説明が違い_
     let distinct = |texts: Vec<&str>| texts.iter().collect::<BTreeSet<_>>().len();
     assert_eq!(distinct(spins.iter().map(|s| s.2.name()).collect()), 7);
     assert_eq!(distinct(spins.iter().map(|s| s.2.short()).collect()), 7);
-    // スピン以外のカードは、組を持たない(提示の制限を受けない)。
+    // スピン以外のスコア強化カード(REN・B2B・PC)は、組を持たない(提示の制限を受けない)。
     let world = app.world_mut();
     let free = world
-        .query_filtered::<Has<Group>, (With<Card>, Without<SpinBonus>)>()
+        .query_filtered::<Has<Group>, (
+            With<Card>,
+            Or<(With<ComboBonus>, With<B2bBonus>, With<PerfectClearBonus>)>,
+        )>()
         .iter(world)
         .collect::<Vec<_>>();
     assert_eq!(free, [false; 3]);
@@ -285,7 +296,7 @@ fn プレイヤーに点数表の既定値が付く() {
 }
 
 #[test]
-fn 勝ったあとのカードの段には_スコア強化の10枚から3枚が出て_選ぶと次の戦闘に効く() {
+fn 勝ったあとのカードの段には_3枚が出て_選ぶと次の戦闘に効く() {
     use crate::fixtures::{frame, tap, win};
     use bevy::input::keyboard::KeyCode;
     use tetrogue::game::card::component::Pick;

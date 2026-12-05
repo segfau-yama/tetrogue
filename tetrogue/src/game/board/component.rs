@@ -109,6 +109,25 @@ pub struct Colored;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BlindBoard;
 
+/// 戦闘の開始時に積むおじゃま行の段数(開始時ラインカードの効果と、`Player` の合計値)。
+/// `Player` の子の分を `start_lines_system` が合算して `Player` に書き戻し、戦闘の開始時(`field_setup_system`)に下から積む。
+/// ミスからの復活時は空の盤面から再開するので、ここからは読まない。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StartLines {
+    lines: usize,
+}
+
+impl StartLines {
+    pub fn new(lines: usize) -> Self {
+        Self { lines }
+    }
+
+    /// おじゃま行の段数。
+    pub fn lines(&self) -> usize {
+        self.lines
+    }
+}
+
 /// 画面での見た目。ブロックの色を持つ。`Mino` と同じ Entity に付けて、描画に使う。
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Display(Color);

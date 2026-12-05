@@ -1,11 +1,12 @@
 use crate::fixtures::{
-    battle_app, battle_app_with_relics, cards_of, count, frame, player, select_last, set_cards,
-    set_group, state_of, tap, to_reward, win,
+    battle_app, battle_app_with_relics, cards_of, count, frame, grant_cards, player, select_last,
+    set_cards, set_group, state_of, tap, to_reward, win,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
+use std::collections::BTreeSet;
 use tetrogue::game::card::component::{Offers, Pick, Skip};
-use tetrogue::game::shared::component::{Card, InstanceOf};
+use tetrogue::game::shared::component::{Caption, Card, Group, InstanceOf, Limit};
 use tetrogue::game::shared::message::MenuChosen;
 use tetrogue::game::shared::schedule::AppState;
 use tetrogue::game::shared::ui::component::{Menu, MenuItem};
@@ -81,9 +82,9 @@ fn 組のない定義は_制限されない() {
 
 #[test]
 fn スピン強化は_何度提示しても_1回に1枚までで_ほかのカードと合わせて3枚出る() {
-    // 定義は、本物(スピン 7 枚と、REN・B2B・PC の 3 枚)。
+    // 定義は、本物(スピン組、代償組、REN・B2B・PC の 5 候補)。
     let mut with_spin = 0;
-    for _ in 0..40 {
+    for _ in 0..60 {
         let mut app = battle_app(1);
         win(&mut app, 100);
         let names = offered(&mut app);
@@ -95,8 +96,65 @@ fn スピン強化は_何度提示しても_1回に1枚までで_ほかのカー
         assert_eq!(names.len(), 3, "{names:?}");
         with_spin += spins;
     }
-    // 組は1つの候補として数えるので、スピンは約 3/4 の提示に出る(4つの候補から3つを選ぶため)。
-    assert!((15..=40).contains(&with_spin), "{with_spin}");
+    // 組は1つの候補として数えるので、スピンは約 3/5 の提示に出る(5つの候補から3つを選ぶため)。
+    assert!((18..=54).contains(&with_spin), "{with_spin}");
+}
+
+#[test]
+fn 代償つきカードは4種すべて同じ組に入り_1回に1枚までで_1枚限りのものは取ると出なくなる() {
+    let mut app = battle_app(1);
+    let world = app.world_mut();
+    let mut tradeoffs = world
+        .query_filtered::<(&Name, &Limit, &Caption, &Group), With<Card>>()
+        .iter(world)
+        .filter(|(_, _, _, group)| group.name() == "tradeoff")
+        .map(|(name, limit, caption, _)| (name.as_str().to_string(), limit.get(), *caption))
+        .collect::<Vec<_>>();
+    tradeoffs.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        tradeoffs
+            .iter()
+            .map(|(name, limit, _)| (name.as_str(), *limit))
+            .collect::<Vec<_>>(),
+        vec![
+            ("tradeoff_block_hold", 1),
+            ("tradeoff_fast_fall", 5),
+            ("tradeoff_no_rotate_ccw", 1),
+            ("tradeoff_start_lines", 5),
+        ]
+    );
+    let distinct = |texts: Vec<&str>| texts.iter().collect::<BTreeSet<_>>().len();
+    assert_eq!(distinct(tradeoffs.iter().map(|t| t.2.name()).collect()), 4);
+    assert_eq!(distinct(tradeoffs.iter().map(|t| t.2.short()).collect()), 4);
+
+    // 1回の提示に代償カードは1枚まで。5候補から3枚なので約 3/5 の提示に出る。
+    let mut with_tradeoff = 0;
+    for _ in 0..60 {
+        let mut app = battle_app(1);
+        win(&mut app, 100);
+        let names = offered(&mut app);
+        let count = names
+            .iter()
+            .filter(|name| name.starts_with("tradeoff_"))
+            .count();
+        assert!(count <= 1, "{names:?}");
+        assert_eq!(names.len(), 3, "{names:?}");
+        with_tradeoff += count;
+    }
+    assert!((18..=54).contains(&with_tradeoff), "{with_tradeoff}");
+
+    // 1枚限りの代償カードを取ると、以降の提示には出ない。
+    for _ in 0..30 {
+        let mut app = battle_app(1);
+        grant_cards(
+            &mut app,
+            &[("tradeoff_no_rotate_ccw", 1), ("tradeoff_block_hold", 1)],
+        );
+        win(&mut app, 100);
+        let names = offered(&mut app);
+        assert!(!names.contains(&"tradeoff_no_rotate_ccw".to_string()));
+        assert!(!names.contains(&"tradeoff_block_hold".to_string()));
+    }
 }
 
 #[test]

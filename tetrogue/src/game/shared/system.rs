@@ -3,7 +3,7 @@ use crate::game::shared::component::{Caption, Group, InstanceOf, Instances, Limi
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
 
-/// 能力の印 `T` を、戦闘の開始時(`EnterSet::Build`)に `Player` へ付け外しする。`Player` の子のレリックに `T` があれば付け、なければ外す(ないのが古典ルール)。
+/// 能力や制限の印 `T` を、戦闘の開始時(`EnterSet::Build`)に `Player` へ付け外しする。`Player` の子のレリックやカードに `T` があれば付け、なければ外す(ないのが古典ルール)。
 /// 数える対象は `Player` の子だけ。定義(親を持たない)の `T` は数えない。印を持つフォルダが、自分の印の分を登録する。
 pub fn flag_system<T: Component + Clone>(
     mut commands: Commands,

@@ -1,6 +1,8 @@
 use std::time::Duration;
 use tetrogue::game::core::models::mino::LockDownState;
-use tetrogue::game::mino::component::{FastFall, LockDownRule, Shift, ShiftKeys, ShiftMove, Side};
+use tetrogue::game::mino::component::{
+    FallSpeed, FastFall, LockDownRule, Shift, ShiftKeys, ShiftMove, Side,
+};
 use tetrogue::game::shared::config::HandlingConfig;
 
 fn handling(arr_ms: u32, dcd_ms: u32) -> HandlingConfig {
@@ -199,4 +201,33 @@ fn 加速の倍率が_nan_ならパニックする() {
 #[should_panic]
 fn 加速の倍率が無限大ならパニックする() {
     FastFall::new(f32::INFINITY);
+}
+
+#[test]
+fn 落下加速の上乗せは正の有限値で作れる() {
+    assert_eq!(FallSpeed::new(0.5).extra(), 0.5);
+}
+
+#[test]
+#[should_panic]
+fn 落下加速の上乗せが0ならパニックする() {
+    FallSpeed::new(0.0);
+}
+
+#[test]
+#[should_panic]
+fn 落下加速の上乗せが負ならパニックする() {
+    FallSpeed::new(-0.5);
+}
+
+#[test]
+#[should_panic]
+fn 落下加速の上乗せが_nan_ならパニックする() {
+    FallSpeed::new(f32::NAN);
+}
+
+#[test]
+#[should_panic]
+fn 落下加速の上乗せが無限大ならパニックする() {
+    FallSpeed::new(f32::INFINITY);
 }

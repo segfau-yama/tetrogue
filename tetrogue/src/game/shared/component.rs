@@ -55,9 +55,13 @@ pub struct Card;
 pub struct Debuff;
 
 /// 戦闘中に発動しているデバフの印。発動している1つにだけ付く(定義には付かない)。
-/// 効果を読む system は、定義を誤読しないように必ず `With<ActiveDebuff>` で絞る。
+/// 効果を読む system は、定義を誤読しないように必ず `With<ActiveDebuff>`(カードとも共有する効果は `ActiveEffect`)で絞る。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ActiveDebuff;
+
+/// 戦闘中に有効な効果の絞り込み(発動中のデバフ `ActiveDebuff`、またはカード等から `Player` に付いた効果)。
+/// 定義(どちらの印も持たない)を誤読しないために使う。
+pub type ActiveEffect = Or<(With<ActiveDebuff>, With<Player>)>;
 
 /// 定義(レリックかカード)を持てる数の上限(定義の部品)。レリックは、永続のものと、ラン中に取ったものの合計にかかる。カードは、持っている数がレベルで、上限が最大レベル。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,6 +1,6 @@
 use crate::fixtures::{
-    app, clear_debuffs, frame, go, grant_all, held, moving_entity, set_run, tap, title_app,
-    win_and_skip,
+    app, clear_debuffs, frame, go, grant_all, grant_cards, held, moving_entity, player, set_run,
+    tap, title_app, win_and_skip,
 };
 use crate::hold::system::hold_app;
 use bevy::ecs::system::RunSystemOnce;
@@ -10,6 +10,7 @@ use tetrogue::game::core::models::mino::Index;
 use tetrogue::game::hold::component::HoldPanel;
 use tetrogue::game::hold::system::debuff_define_system;
 use tetrogue::game::run::component::Run;
+use tetrogue::game::shared::component::Card;
 use tetrogue::game::shared::layout::{CELL, MINI_CELL, Z_ACTIVE, Z_BLOCK, cell_center};
 use tetrogue::game::shared::schedule::AppState;
 
@@ -170,4 +171,30 @@ fn hold禁止のボス戦では_holdレリックがあっても枠を作らず_�
     assert_eq!(panels(&mut app), 1);
     tap(&mut app, KeyCode::KeyC);
     assert!(held(&mut app).is_some());
+}
+
+#[test]
+fn hold禁止の代償カードを持つと_holdレリックがあっても通常階で枠を作らない() {
+    let mut app = hold_app();
+    assert_eq!(panels(&mut app), 1);
+    grant_cards(&mut app, &[("tradeoff_block_hold", 1)]);
+    go(&mut app, AppState::Battle);
+    assert_eq!(panels(&mut app), 0);
+    tap(&mut app, KeyCode::KeyC);
+    assert_eq!(held(&mut app), None);
+
+    // カードを手放して戦闘を作り直すと、枠が戻る。
+    let p = player(&mut app);
+    let world = app.world_mut();
+    let owned = world
+        .query_filtered::<(Entity, &ChildOf), With<Card>>()
+        .iter(world)
+        .filter(|(_, child_of)| child_of.parent() == p)
+        .map(|(entity, _)| entity)
+        .collect::<Vec<_>>();
+    for entity in owned {
+        world.despawn(entity);
+    }
+    go(&mut app, AppState::Battle);
+    assert_eq!(panels(&mut app), 1);
 }

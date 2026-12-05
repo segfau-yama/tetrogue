@@ -1,10 +1,11 @@
 use crate::fixtures::{
     BOTTOM, activate_debuff, app, battle_app_with, battle_app_with_relics, block, board_of,
-    definition, edited, floating_t, frame, frame_held, grounded_t, is_defeated, locked, mino,
-    mino_with_lock, moving, next_count, put, score_of, set_board, wait,
+    definition, edited, floating_t, frame, frame_held, go, grant_cards, grounded_t, is_defeated,
+    locked, mino, mino_with_lock, moving, next_count, player, put, score_of, set_board, table_of,
+    wait,
 };
 use bevy::input::keyboard::KeyCode;
-use bevy::prelude::{Entity, With};
+use bevy::prelude::{ChildOf, Entity, With};
 use num_complex::Complex;
 use std::time::Duration;
 use tetris_core::logic::mino::MinoLogic;
@@ -14,8 +15,9 @@ use tetrogue::game::mino::component::{
     Controller, FastFall, Ghost, Gravity, GravityInterval, LockDownRule, NoRotateCcw,
     RESETS_PER_STACK, Shift, SoftDrop, Srs,
 };
-use tetrogue::game::shared::component::{ActiveDebuff, Caption, Debuff, Player};
+use tetrogue::game::shared::component::{ActiveDebuff, Caption, Card, Debuff, Player};
 use tetrogue::game::shared::config::BoardConfig;
+use tetrogue::game::shared::schedule::AppState;
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
     let lock_down = mino.lock_down();
@@ -626,4 +628,114 @@ fn 回転制限は定義があるだけでは効かない() {
     put(&mut app, floating_t());
     frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
     assert_eq!(moving(&mut app).direction(), Direction::West);
+}
+
+// 代償つき強化カード(回転制限の代償、落下加速の代償)
+
+/// プレイヤーが持っているカードをすべて手放す。
+fn drop_cards(app: &mut bevy::prelude::App) {
+    let p = player(app);
+    let world = app.world_mut();
+    let owned = world
+        .query_filtered::<(Entity, &ChildOf), With<Card>>()
+        .iter(world)
+        .filter(|(_, child_of)| child_of.parent() == p)
+        .map(|(entity, _)| entity)
+        .collect::<Vec<_>>();
+    for entity in owned {
+        world.despawn(entity);
+    }
+}
+
+#[test]
+fn 回転制限の代償カードは_反時計回りを止め_消去スコア倍率を40パーセント上げる() {
+    // Normal 回転で反時計回りだけが止まり、消去スコア倍率が 140% になる。
+    let mut app = app();
+    grant_cards(&mut app, &[("tradeoff_no_rotate_ccw", 1)]);
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 140);
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    assert_eq!(moving(&mut app).direction(), Direction::North);
+    frame(&mut app, 16, &[KeyCode::KeyK], &[KeyCode::KeyJ]);
+    assert_eq!(moving(&mut app).direction(), Direction::East);
+    frame(&mut app, 16, &[KeyCode::KeyL], &[KeyCode::KeyK]);
+    assert_eq!(moving(&mut app).direction(), Direction::West);
+
+    // 手放して戦闘を作り直すと、元に戻る。
+    drop_cards(&mut app);
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 100);
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    assert_eq!(moving(&mut app).direction(), Direction::West);
+
+    // SRS でも反時計回りを止める。
+    let mut app = battle_app_with_relics(&[("srs", 1)]);
+    grant_cards(&mut app, &[("tradeoff_no_rotate_ccw", 1)]);
+    go(&mut app, AppState::Battle);
+    let t = blocked_on_left(&mut app);
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    assert_eq!(moving(&mut app), t);
+    frame(&mut app, 16, &[KeyCode::KeyK], &[KeyCode::KeyJ]);
+    assert_eq!(moving(&mut app).direction(), Direction::South);
+}
+
+#[test]
+fn 落下加速の代償カードは_レベルごとに自動落下を50パーセント速め_消去スコア倍率を25パーセントずつ上げる()
+ {
+    // Lv1: 1.5 倍速・消去スコア 125%。
+    let mut app = app();
+    grant_cards(&mut app, &[("tradeoff_fast_fall", 1)]);
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 125);
+    put(&mut app, floating_t());
+    // 実時間 600ms は 900ms ぶん。まだ落ちない。
+    wait(&mut app, 600);
+    assert_eq!(moving(&mut app).index().i, 2);
+    // 実時間 700ms は 1050ms ぶん。1マス落ちる。
+    wait(&mut app, 100);
+    assert_eq!(moving(&mut app).index().i, 3);
+
+    // ロックダウンの猶予は実時間のまま進む。
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::T, BOTTOM - 1, 3, Direction::North, 3, 500, 500),
+    );
+    wait(&mut app, 100);
+    assert!(locked(&mut app).is_empty());
+    assert_eq!(state_of(&moving(&mut app)), (3, 400, 500));
+    wait(&mut app, 300);
+    assert!(locked(&mut app).is_empty());
+    wait(&mut app, 200);
+    assert_eq!(locked(&mut app).len(), 1);
+
+    // ボスの「加速」(2.0 倍)と乗算される(1.5 × 2.0 = 3.0 倍)。
+    go(&mut app, AppState::Battle);
+    activate_debuff(&mut app, "fast_fall");
+    put(&mut app, floating_t());
+    // 実時間 300ms は 900ms ぶん。まだ落ちない。
+    wait(&mut app, 300);
+    assert_eq!(moving(&mut app).index().i, 2);
+    // 実時間 400ms は 1200ms ぶん。1マス落ちる。
+    wait(&mut app, 100);
+    assert_eq!(moving(&mut app).index().i, 3);
+
+    // Lv2: 2.0 倍速・消去スコア 150%。
+    grant_cards(&mut app, &[("tradeoff_fast_fall", 1)]);
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 150);
+    put(&mut app, floating_t());
+    wait(&mut app, 400);
+    assert_eq!(moving(&mut app).index().i, 2);
+    wait(&mut app, 200);
+    assert_eq!(moving(&mut app).index().i, 3);
+
+    // 手放して戦闘を作り直すと、等速(1.0 倍)と 100% に戻る。
+    drop_cards(&mut app);
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 100);
+    put(&mut app, floating_t());
+    wait(&mut app, 600);
+    assert_eq!(moving(&mut app).index().i, 2);
 }

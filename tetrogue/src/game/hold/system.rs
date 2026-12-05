@@ -4,7 +4,10 @@ use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::{Direction, Index, LockDownState, MinoKind};
 use crate::game::hold::component::{BlockHold, Hold, HoldLocked, Stored};
 use crate::game::mino::component::{LockDownRule, Shift};
-use crate::game::shared::component::{ActiveDebuff, Caption, Debuff, Limit, Player, Price, Relic};
+use crate::game::score::component::ClearBonus;
+use crate::game::shared::component::{
+    ActiveEffect, Caption, Card, Debuff, Group, Limit, Player, Price, Relic,
+};
 use crate::game::shared::config::{ControlConfig, HandlingConfig};
 use crate::game::shared::message::Locked;
 use bevy::input::ButtonInput;
@@ -15,9 +18,9 @@ use bevy::prelude::*;
 type StoredQuery<'w, 's> =
     Query<'w, 's, (Entity, &'static MinoKind, Has<HoldLocked>), (With<Stored>, Without<Active>)>;
 
-/// ホールドのキーが押されたとき、`Hold` があり `BlockHold` が発動していないときだけ、操作中のミノ(`Active`)をホールド(`Stored` + `HoldLocked`)にする(すでに `Stored` のミノがあれば入れ替える)。
+/// ホールドのキーが押されたとき、`Hold` があり `BlockHold` が有効でないときだけ、操作中のミノ(`Active`)をホールド(`Stored` + `HoldLocked`)にする(すでに `Stored` のミノがあれば入れ替える)。
 /// 入れ替えて出たミノは、その種類の出現位置に北向きで置き、ロックダウンはプレイヤーの `LockDownRule` の値で始める。ホールドしたら、自動移動を止める(DCD)。
-/// ホールドできなければ(`Hold` がない、`BlockHold` が発動している、`HoldLocked` が付いている、操作中のミノがない)、何もしない。
+/// ホールドできなければ(`Hold` がない、`BlockHold` が有効、`HoldLocked` が付いている、操作中のミノがない)、何もしない。
 /// `Set::Lock` の中で `lock_system` のあとに動くので、ハードドロップと同時に押されたら、ミノは固定で消えていて、ホールドは起きない(ハードドロップ優先)。
 /// 入れ替えたミノは、操作と重力のあとに出るので、そのフレームでは動かない。出現位置に置けないとき(ブロックアウト)は、`Set::FallCheck` が敗北にする。
 #[allow(clippy::too_many_arguments)]
@@ -28,7 +31,7 @@ pub fn hold_system(
     handling: Res<HandlingConfig>,
     board: Single<&Board, Without<Defeated>>,
     lock_down: Single<&LockDownRule, (With<Player>, With<Hold>)>,
-    block_hold: Query<(), (With<BlockHold>, With<ActiveDebuff>)>,
+    block_hold: Query<(), (With<BlockHold>, ActiveEffect)>,
     mut shift: Single<&mut Shift>,
     active: Single<Entity, (With<Active>, Without<Stored>)>,
     stored: StoredQuery,
@@ -90,5 +93,22 @@ pub fn debuff_define_system(mut commands: Commands) {
         BlockHold,
         Caption::new("Hold 禁止", "NOHOLD", "ホールドが使えない"),
         Name::new("block_hold"),
+    ));
+}
+
+/// 代償つき強化カードの定義(Hold 禁止の代償)を作る(`Startup`)。アプリの間ずっと残る。`Name` はセーブに残す名前なので、変えない。
+pub fn card_define_system(mut commands: Commands) {
+    commands.spawn((
+        Card,
+        BlockHold,
+        ClearBonus::new(50),
+        Group::new("tradeoff"),
+        Limit::new(1),
+        Caption::new(
+            "Hold 禁止の代償",
+            "NOHOLD",
+            "ホールドが使えない代わりに、消去スコア +50%",
+        ),
+        Name::new("tradeoff_block_hold"),
     ));
 }

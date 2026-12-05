@@ -1,10 +1,10 @@
-//! HOLD の枠の Entity(`HoldPanel`)の作成と、ホールド中のミノの描画。`Hold` がない(古典ルール)か `BlockHold` が発動しているときは、枠は作らない。
+//! HOLD の枠の Entity(`HoldPanel`)の作成と、ホールド中のミノの描画。`Hold` がない(古典ルール)か `BlockHold` が有効なときは、枠は作らない。
 //! 枠は盤面の左(被弾予定のゲージの左)に、盤面の上端にそろえて置く。
 use crate::game::board::component::Display;
 use crate::game::core::models::mino::{Direction, MinoKind};
 use crate::game::hold::component::{BlockHold, Hold, HoldLocked, HoldPanel, Stored};
 use crate::game::mino::view::{Blocks, offsets};
-use crate::game::shared::component::{ActiveDebuff, BoardSize, Player};
+use crate::game::shared::component::{ActiveEffect, BoardSize, Player};
 use crate::game::shared::layout::{
     CELL, FONT, HEADER, HEADER_COLOR, HEADER_PADDING, MINI_CELL, SIDE_PANEL, Z_BLOCK, Z_GRID,
     Z_PANEL, Z_TEXT, left_panel, text_font,
@@ -31,11 +31,11 @@ fn slot(board: &BoardSize) -> Vec2 {
 }
 
 /// HOLD の枠の Entity(`HoldPanel`)。地と外枠、見出しの帯と文字(`Text2d`)を持つ。戦闘の開始時に作り、戦闘が終わると消える。
-/// `Hold` がないか、`BlockHold` が発動しているときは作らない。
+/// `Hold` がないか、`BlockHold` が有効なときは作らない。
 pub fn hold_setup_system(
     mut commands: Commands,
     board: Single<&BoardSize, (With<Player>, With<Hold>)>,
-    block_hold: Query<(), (With<BlockHold>, With<ActiveDebuff>)>,
+    block_hold: Query<(), (With<BlockHold>, ActiveEffect)>,
 ) {
     if !block_hold.is_empty() {
         return;

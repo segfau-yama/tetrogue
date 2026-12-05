@@ -1,7 +1,7 @@
 use crate::fixtures::{
     activate_debuff, app, assert_mino_invariants, battle_app_with, battle_app_with_relics, block,
-    board_of, cells, count, edited, empty_board, frame, frame_held, grounded_t, held, is_defeated,
-    locked, mino, moving, put, remove_moving, set_board, tap, wait,
+    board_of, cells, count, edited, empty_board, frame, frame_held, go, grant_cards, grounded_t,
+    held, is_defeated, locked, mino, moving, put, remove_moving, set_board, table_of, tap, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -14,6 +14,7 @@ use tetrogue::game::mino::component::GravityInterval;
 use tetrogue::game::next::component::Queued;
 use tetrogue::game::shared::component::{ActiveDebuff, Debuff, Player};
 use tetrogue::game::shared::config::HandlingConfig;
+use tetrogue::game::shared::schedule::AppState;
 
 /// ホールドできるルールの、1階の戦闘中のアプリ。
 pub fn hold_app() -> App {
@@ -366,4 +367,26 @@ fn hold禁止は定義があるだけでは効かない() {
     let mut app = hold_app();
     tap(&mut app, KeyCode::KeyC);
     assert!(held(&mut app).is_some());
+}
+
+// 代償つき強化カード(Hold 禁止の代償)
+
+#[test]
+fn hold禁止の代償カードは_通常階でもホールドを止め_通常操作は妨げず_消去スコア倍率を50パーセント上げる()
+ {
+    let mut app = hold_app();
+    grant_cards(&mut app, &[("tradeoff_block_hold", 1)]);
+    go(&mut app, AppState::Battle);
+    assert_eq!(table_of(&mut app).clear_percent(), 150);
+
+    put(&mut app, mino(MinoKind::T, 2, 5, Direction::North));
+    tap(&mut app, KeyCode::KeyC);
+    tap(&mut app, KeyCode::ShiftLeft);
+    assert_eq!(held(&mut app), None);
+    assert_eq!(moving(&mut app).index(), Index { i: 2, j: 5 });
+
+    frame(&mut app, 16, &[KeyCode::KeyC, KeyCode::KeyA], &[]);
+    assert_eq!(held(&mut app), None);
+    assert_eq!(moving(&mut app).index(), Index { i: 2, j: 4 });
+    assert_mino_invariants(&mut app);
 }

@@ -12,12 +12,12 @@ pub struct HoldLocked;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Hold;
 
-/// ホールドを禁止するデバフの効果(定義と発動中の1つに付く)。
-/// 発動している間は、`Hold` を持っていてもホールドできず、戦闘の開始時に HOLD の枠も作らない。
-/// 効果を読む system は、定義を誤読しないように `With<ActiveDebuff>` で絞る。
+/// ホールドを禁止する効果(ボスのデバフ、またはカードから `Player` に付く)。
+/// 有効な間は、`Hold` を持っていてもホールドできず、戦闘の開始時に HOLD の枠も作らない。
+/// 効果を読む system は、定義を誤読しないように `Or<(With<ActiveDebuff>, With<Player>)>` で絞る。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BlockHold;
 
-/// HOLD の枠の Entity の印。地、外枠、見出し(`Text2d`)を持つ。`Hold` があり、`BlockHold` が発動していない戦闘でだけ作る。
+/// HOLD の枠の Entity の印。地、外枠、見出し(`Text2d`)を持つ。`Hold` があり、`BlockHold` が有効でない戦闘でだけ作る。
 #[derive(Component)]
 pub struct HoldPanel;

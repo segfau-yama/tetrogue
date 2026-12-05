@@ -16,6 +16,7 @@ fn menu_children(app: &mut App) -> Vec<Entity> {
 fn カードの段に見出しと_3列のカード項目と全幅のスキップが出る() {
     let mut app = to_reward(&[("a_card", 5, 0), ("b_card", 5, 2)]);
     assert!(texts(&mut app).contains(&"カードを1枚選ぶ".to_string()));
+    assert!(texts(&mut app).contains(&"同じカードを選ぶとレベルが上がる(上限まで)。".to_string()));
     assert_eq!(count::<Menu>(&mut app), 1);
     assert_eq!(count::<MenuItem>(&mut app), 3);
     assert_eq!(count::<Pick>(&mut app), 2);
@@ -65,6 +66,14 @@ fn カードの段に見出しと_3列のカード項目と全幅のスキップ
         app.world().entity(skip).get::<Node>().unwrap().grid_column,
         GridPlacement::span(3)
     );
+}
+
+#[test]
+fn 上限1のカードは_1枚限りの表示になる() {
+    let mut app = to_reward(&[("once_card", 1, 0), ("stack_card", 5, 0)]);
+    let children = menu_children(&mut app);
+    assert_eq!(item_texts(&mut app, children[0])[2], "NEW (1枚限り)");
+    assert_eq!(item_texts(&mut app, children[1])[2], "NEW → Lv1");
 }
 
 #[test]

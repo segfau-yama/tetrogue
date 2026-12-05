@@ -89,7 +89,7 @@ fn 消去スコア倍率は消去の点数全体にかかり_ドロップ点に�
     // 通常消去: 300 × 150% = 450。
     let plain = ScoreBoardService::add_clear(recorded(2, None, false).with_table(table));
     assert_eq!(plain.score(), 450);
-    // スピン + B2B + REN + PC(すべて合算したあと 150%): (1200 + 50 + 3200) × 150% = 6675。
+    // 4ライン消去 + B2B + REN + PC(すべて合算したあと 150%): (1200 + 50 + 3200) × 150% = 6675。
     let full = ScoreBoard::new(0, 0, 1, true, 4, None, true).with_table(table);
     assert_eq!(ScoreBoardService::add_clear(full).score(), 6675);
     // レベルとも掛け合わされる: 100 × 2 × 150% = 300。

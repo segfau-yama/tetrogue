@@ -1,10 +1,11 @@
 //! 盤面の Entity(`Field`)の作成と描画。盤面の地と外枠(`Frame`)、マス目の線、見える行ぶんのセル、敗北の覆い。
 //! 戦闘の開始時(`OnEnter(Battle)`)に Entity を作って、戦闘が終わると消し、盤面や盤面隠しの状態が変わったときだけ、セルの色を更新する。
 use crate::game::board::component::{
-    BlindBoard, Cell, Colored, Defeated, DefeatedCover, Display, Field, Textures,
+    BlindBoard, Cell, Colored, Defeated, DefeatedCover, Display, Field, StartLines, Textures,
 };
 use crate::game::core::models::board::Board;
 use crate::game::core::models::mino::Index;
+use crate::game::core::services::logic::board::BoardService;
 use crate::game::shared::component::{ActiveDebuff, BoardSize, Player};
 use crate::game::shared::layout::{
     BOARD_CENTER, CELL, Z_BLOCK, Z_COVER, Z_GRID, Z_PANEL, Z_TEXT, board_size, cell_center,
@@ -13,6 +14,7 @@ use crate::game::shared::layout::{
 use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::Frame;
 use bevy::prelude::*;
+use tetris_core::logic::board::BoardLogic;
 
 /// マス目の線の太さと色。
 pub const GRID_THICKNESS: f32 = 2.0;
@@ -21,15 +23,18 @@ pub const GRID_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);
 pub const SHADE_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 pub const DEFEATED_FONT: f32 = 48.0;
 
-/// 盤面の Entity(`Field`)を作る。`BoardSize` から作った `Board` と、見た目(地と外枠(`Frame`)、マス目の線、見える行ぶんのセル、敗北の覆い)を、子に持つ。
+/// 盤面の Entity(`Field`)を作る。`BoardSize` から作り、`StartLines` の段数ぶんおじゃま行を積んだ `Board` と、見た目(地と外枠(`Frame`)、マス目の線、見える行ぶんのセル、敗北の覆い)を、子に持つ。
 /// 戦闘の開始時(`EnterSet::Spawn`)に作り、戦闘が終わると、まとめて消える。敗北の覆いは、作った直後は非表示。
 pub fn field_setup_system(
     mut commands: Commands,
-    size: Single<&BoardSize, With<Player>>,
+    player: Single<(&BoardSize, &StartLines), With<Player>>,
     textures: Res<Textures>,
 ) {
-    let size = *size;
-    let board = Board::new(size.width(), size.visible_rows(), size.hidden_rows());
+    let (size, start_lines) = *player;
+    let board = (0..start_lines.lines()).fold(
+        Board::new(size.width(), size.visible_rows(), size.hidden_rows()),
+        |board, _| BoardService::add_line(board),
+    );
     let area = board_size(size);
     commands
         .spawn((

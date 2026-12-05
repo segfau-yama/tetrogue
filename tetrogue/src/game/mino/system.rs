@@ -10,10 +10,13 @@ use crate::game::core::services::logic::score_board::ScoreBoardService;
 use crate::game::core::services::placement::Placement;
 use crate::game::core::services::spin::Spin;
 use crate::game::mino::component::{
-    Controller, FastFall, Ghost, Gravity, GravityInterval, LOCK_DOWN_LIMIT, LockDown, LockDownRule,
-    NoRotateCcw, RESETS_PER_STACK, Shift, ShiftKeys, ShiftMove, Side, SoftDrop, Srs,
+    Controller, FallSpeed, FastFall, Ghost, Gravity, GravityInterval, LOCK_DOWN_LIMIT, LockDown,
+    LockDownRule, NoRotateCcw, RESETS_PER_STACK, Shift, ShiftKeys, ShiftMove, Side, SoftDrop, Srs,
 };
-use crate::game::shared::component::{ActiveDebuff, Caption, Debuff, Limit, Player, Price, Relic};
+use crate::game::score::component::ClearBonus;
+use crate::game::shared::component::{
+    ActiveEffect, Caption, Card, Debuff, Group, Limit, Player, Price, Relic,
+};
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
 use crate::game::shared::schedule::AppState;
@@ -108,14 +111,14 @@ fn operations<R: RotationService<Mino = Mino, Board = Board>>(
 }
 
 /// 押された回転の操作を、反時計回り、時計回り、180度回転の順に行う。回転のルールは、`Srs` の有無で選ぶ。`Srs` があれば SRS(壁蹴りあり。`SrsRotation`)、なければ壁蹴りなし(`NormalRotation`)。同じ system を、`R` と `Rule`(`Player` の絞り込み)を変えて2回登録し、合うほうだけが動く。置けるかは `RotationService` が確かめる。
-/// `NoRotateCcw` のデバフが発動している間は、反時計回り回転の入力を無視する。
+/// `NoRotateCcw` のデバフが発動しているか、`Player` に付いている(代償カード)間は、反時計回り回転の入力を無視する。
 /// 接地中に回転できたら、ロックダウンをやり直す(`reset_lock_down`)。
 pub fn rotate_system<R: RotationService<Mino = Mino, Board = Board>, Rule: QueryFilter>(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
     board: Single<&Board, Without<Defeated>>,
     _rule: Single<(), (With<Player>, Rule)>,
-    no_ccw: Query<(), (With<NoRotateCcw>, With<ActiveDebuff>)>,
+    no_ccw: Query<(), (With<NoRotateCcw>, ActiveEffect)>,
     mut active: Single<ActiveMino>,
 ) {
     let board = *board;
@@ -164,7 +167,7 @@ pub fn soft_drop_system(
 }
 
 /// タイマーが満了した回数だけ、操作中のミノを1マスずつ落とす。落とせなければ、残りは処理しない。
-/// `FastFall` のデバフが発動している間は、タイマーの進み方を倍率ぶん速める(`SoftDrop` 中も `speed * sdf` 倍)。
+/// `FastFall` のデバフが発動しているか、`Player` に付いている(代償カード)間は、タイマーの進み方を倍率ぶん速める(`SoftDrop` 中も `speed * sdf` 倍)。
 /// `SoftDrop` が真の間は、タイマーを `sdf` 倍の速さで進め、落ちたセルごとに得点を足す。`sdf` が 0 なら、先に着地まで落とす。
 /// 落としたあとに接地していれば、実時間でロックダウンを進める(`tick_lock_down`)。固定は `lock_system` が行う。
 pub fn gravity_system(
@@ -173,7 +176,7 @@ pub fn gravity_system(
     board: Single<&Board, Without<Defeated>>,
     mut score_board: Single<&mut ScoreBoard>,
     controller: Single<(&mut Gravity, &SoftDrop)>,
-    fast_fall: Query<&FastFall, With<ActiveDebuff>>,
+    fast_fall: Query<&FastFall, ActiveEffect>,
     mut active: Single<ActiveMino>,
 ) {
     let (mut gravity, soft_drop) = controller.into_inner();
@@ -183,7 +186,7 @@ pub fn gravity_system(
     let infinite = soft_drop && handling.sdf == 0.0;
     let speed = fast_fall
         .iter()
-        .fold(1.0_f32, |acc, debuff| acc * debuff.multiplier());
+        .fold(1.0_f32, |acc, fast| acc * fast.multiplier());
     let factor = if soft_drop && !infinite {
         speed * handling.sdf
     } else {
@@ -326,6 +329,36 @@ pub fn debuff_define_system(mut commands: Commands) {
     ));
 }
 
+/// 代償つき強化カードの定義(回転制限の代償、落下加速の代償)を作る(`Startup`)。アプリの間ずっと残る。`Name` はセーブに残す名前なので、変えない。
+pub fn card_define_system(mut commands: Commands) {
+    commands.spawn((
+        Card,
+        NoRotateCcw,
+        ClearBonus::new(40),
+        Group::new("tradeoff"),
+        Limit::new(1),
+        Caption::new(
+            "回転制限の代償",
+            "NOCCW",
+            "反時計回り回転ができない代わりに、消去スコア +40%",
+        ),
+        Name::new("tradeoff_no_rotate_ccw"),
+    ));
+    commands.spawn((
+        Card,
+        FallSpeed::new(0.5),
+        ClearBonus::new(25),
+        Group::new("tradeoff"),
+        Limit::new(5),
+        Caption::new(
+            "落下加速の代償",
+            "FAST",
+            "1レベルごとに自動落下 +50% の代わりに、消去スコア +25%",
+        ),
+        Name::new("tradeoff_fast_fall"),
+    ));
+}
+
 /// 戦闘の開始時(`EnterSet::Build`)に、`Player` の子のロックダウン(`LockDown`)の数から、`LockDownRule` を作り直す。
 /// 機会は、基準(`LockDownRule::default`。機会 1・猶予 0.5 秒)に、子のロックダウンのやり直しの回数(`resets`)を足したもの。
 /// 定義(親を持たない)は数えない。
@@ -345,6 +378,24 @@ pub fn lock_down_system(
         base.count().saturating_add(resets),
         base.time(),
     ));
+}
+
+/// 戦闘の開始時(`EnterSet::Build`)に、`Player` の子の `FallSpeed` の合計から、`Player` の `FastFall` を付け直す。
+/// 合計が 0 より大きければ `FastFall::new(1.0 + 合計)` を付け、0 なら外す。定義(親を持たない)は数えない。
+pub fn fast_fall_system(
+    mut commands: Commands,
+    player: Single<Entity, With<Player>>,
+    sources: Query<(&ChildOf, &FallSpeed)>,
+) {
+    let total = sources
+        .iter()
+        .filter(|(child_of, _)| child_of.parent() == *player)
+        .fold(0.0_f32, |sum, (_, speed)| sum + speed.extra());
+    if total > 0.0 {
+        commands.entity(*player).insert(FastFall::new(1.0 + total));
+    } else {
+        commands.entity(*player).remove::<FastFall>();
+    }
 }
 
 /// 戦闘の開始時(`OnEnter(Battle)` の `EnterSet::Spawn`)に、操作の Entity(`Controller`)を作る。戦闘が終わると消える。

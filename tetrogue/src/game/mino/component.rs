@@ -145,8 +145,8 @@ pub struct Srs;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Ghost;
 
-/// 自動落下を速めるデバフの効果(定義と発動中の1つに付く)。速度倍率を持つ。ロックダウン猶予には影響しない。
-/// 効果を読む system は、定義を誤読しないように `With<ActiveDebuff>` で絞る。
+/// 自動落下を速める効果(ボスのデバフ、またはカードから `Player` に付く)。速度倍率を持つ。ロックダウン猶予には影響しない。
+/// 効果を読む system は、定義を誤読しないように `Or<(With<ActiveDebuff>, With<Player>)>` で絞る。
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct FastFall {
     multiplier: f32,
@@ -168,8 +168,31 @@ impl FastFall {
     }
 }
 
-/// 反時計回り回転を禁止するデバフの効果(定義と発動中の1つに付く)。
-/// 効果を読む system は、定義を誤読しないように `With<ActiveDebuff>` で絞る。
+/// 落下加速カードの効果(1レベル分)。1レベルごとに自動落下の速度倍率へ上乗せする値(`0.5` なら +50%)を持つ。
+/// `Player` の子の分を `fast_fall_system` が合算して `Player` の `FastFall` にする。
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct FallSpeed {
+    extra: f32,
+}
+
+impl FallSpeed {
+    /// 0 以下や有限でない値はパニックする。
+    pub fn new(extra: f32) -> Self {
+        assert!(
+            extra.is_finite() && extra > 0.0,
+            "落下加速の上乗せは有限で0より大きくする(extra: {extra})"
+        );
+        Self { extra }
+    }
+
+    /// 1レベルごとに上乗せする速度倍率。
+    pub fn extra(&self) -> f32 {
+        self.extra
+    }
+}
+
+/// 反時計回り回転を禁止する効果(ボスのデバフ、またはカードから `Player` に付く)。
+/// 効果を読む system は、定義を誤読しないように `Or<(With<ActiveDebuff>, With<Player>)>` で絞る。
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct NoRotateCcw;
 
