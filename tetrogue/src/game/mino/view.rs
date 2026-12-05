@@ -3,14 +3,13 @@
 use crate::game::board::component::{Colored, Defeated, Display, Textures};
 use crate::game::core::adapter::{Active, ActiveMinoReadOnly};
 use crate::game::core::models::board::Board;
-use crate::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
+use crate::game::core::models::mino::{Direction, Index, MinoKind};
 use crate::game::core::services::placement::Placement;
-use crate::game::mino::component::{Ghost, GhostMino, Look};
+use crate::game::mino::component::{Ghost, GhostMino};
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{CELL, Z_ACTIVE, Z_GHOST, cell_center};
 use crate::game::shared::schedule::AppState;
 use bevy::prelude::*;
-use std::time::Duration;
 use tetris_core::services::placement::PlacementService;
 
 /// ゴーストの不透明度(ミノの色のまま、薄くする)。
@@ -28,12 +27,7 @@ pub fn mino_spawn_system(
         let display = Display::of(*kind, *colored);
         commands
             .entity(entity)
-            .insert((
-                display,
-                Look::default(),
-                Transform::default(),
-                Visibility::Hidden,
-            ))
+            .insert((display, Transform::default(), Visibility::Hidden))
             .with_children(|parent| {
                 for _ in 0..4 {
                     parent.spawn(Sprite {
@@ -77,10 +71,21 @@ type MinoLook = (
     &'static Index,
     &'static Direction,
     &'static Display,
-    &'static mut Look,
     &'static mut Transform,
     &'static mut Visibility,
     &'static Children,
+);
+
+/// 操作中のミノのうち、見た目に関わる部品が追加・変更されたものだけを拾うフィルタ。
+type MinoFilter = (
+    With<Active>,
+    Or<(
+        Added<Active>,
+        Changed<MinoKind>,
+        Changed<Index>,
+        Changed<Direction>,
+        Added<Display>,
+    )>,
 );
 
 /// ミノの子のスプライト(4マスのブロック)。
@@ -99,22 +104,11 @@ pub type Blocks<'w, 's> = Query<
 /// ロックダウン状態(`LockDownState`)は読まない。盤面の上にはみ出した(隠し行の)マスは描かない。
 pub fn mino_system(
     board: Single<&BoardSize, With<Player>>,
-    mut minos: Query<MinoLook, With<Active>>,
+    mut minos: Query<MinoLook, MinoFilter>,
     mut blocks: Blocks,
 ) {
     let board = *board;
-    for (kind, index, direction, display, mut look, mut transform, mut visibility, children) in
-        &mut minos
-    {
-        let key = Mino::new(
-            *kind,
-            *index,
-            *direction,
-            LockDownState::new(0, Duration::ZERO, Duration::ZERO, None, 0, 0),
-        );
-        if !look.update(key, 0) {
-            continue;
-        }
+    for (kind, index, direction, display, mut transform, mut visibility, children) in &mut minos {
         transform.translation = cell_center(board, *index).extend(Z_ACTIVE);
         transform.scale = Vec3::ONE;
         visibility.set_if_neq(Visibility::Inherited);

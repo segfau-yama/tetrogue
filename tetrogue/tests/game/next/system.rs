@@ -1,6 +1,6 @@
 use crate::fixtures::{
-    BOTTOM, app, battle_app_with_relics, count, frame, grounded_t, mino, moving, next_count, put,
-    remove_moving, set_lock_down, wait,
+    BOTTOM, app, assert_mino_invariants, battle_app_with_relics, count, frame, grounded_t, mino,
+    moving, next_count, put, remove_moving, set_lock_down, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -27,6 +27,7 @@ fn 起動後に待ち行列が補充され_操作中のミノが1つ出る() {
     let mut app = app();
     assert!(next_count(&mut app) >= NEXT_LEN - 1);
     assert_eq!(count::<Active>(&mut app), 1);
+    assert_mino_invariants(&mut app);
 }
 
 #[test]
@@ -42,6 +43,7 @@ fn 待ち行列は固定のあとも_next_len_以上に保たれ_カウントは
     let counts = counts(&mut app);
     assert!(counts.len() >= NEXT_LEN - 1);
     assert_eq!(counts, (0..counts.len() as u32).collect::<Vec<_>>());
+    assert_mino_invariants(&mut app);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use crate::game::core::models::mino::{LockDownState, Mino};
+use crate::game::core::models::mino::LockDownState;
 use crate::game::shared::config::HandlingConfig;
 use bevy::prelude::{Component, Timer, TimerMode};
 use std::time::Duration;
@@ -260,22 +260,3 @@ impl Shift {
 /// ゴースト(着地位置)。4マスぶんの子のスプライトを持つ、持続する Entity。
 #[derive(Component)]
 pub struct GhostMino;
-
-/// 最後に反映した `Mino`(ロックダウンの残りと接地のタイマーを除く)と、呼び出し側が決める見た目の値。
-/// 描画が、見た目に関わる変化だけを処理するために使う。
-#[derive(Component, Default)]
-pub struct Look {
-    seen: Option<(Mino, usize)>,
-}
-
-impl Look {
-    /// `mino` と `extra`(呼び出し側の見た目に関わる値。使わなければ 0)の組が前と違えば、覚えて真を返す。同じなら偽。
-    pub fn update(&mut self, mino: Mino, extra: usize) -> bool {
-        let key = (mino, extra);
-        if self.seen == Some(key) {
-            return false;
-        }
-        self.seen = Some(key);
-        true
-    }
-}

@@ -56,6 +56,41 @@ fn 表示数を増やすと枠と手前の_next_が見える() {
 }
 
 #[test]
+fn 表示数を戦闘中に変えると全_queued_の表示が追従し_変化がないフレームは再描画しない() {
+    let mut app = app();
+    for count in [3usize, 5, 1, 0] {
+        set_next_count(&mut app, count);
+        frame(&mut app, 16, &[], &[]);
+        let nexts = nexts(&mut app);
+        assert!(
+            nexts
+                .iter()
+                .all(|(order, shown)| *shown == ((*order as usize) < count)),
+            "count={count}, nexts={nexts:?}"
+        );
+    }
+    // 変化のないフレームでは、待ち行列ミノの `Transform` は再書き込みされない。
+    let ticks_before = {
+        let world = app.world_mut();
+        world
+            .query_filtered::<(Entity, Ref<Transform>), With<Queued>>()
+            .iter(world)
+            .map(|(entity, transform)| (entity, transform.last_changed()))
+            .collect::<Vec<_>>()
+    };
+    frame(&mut app, 16, &[], &[]);
+    let ticks_after = {
+        let world = app.world_mut();
+        world
+            .query_filtered::<(Entity, Ref<Transform>), With<Queued>>()
+            .iter(world)
+            .map(|(entity, transform)| (entity, transform.last_changed()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ticks_after, ticks_before);
+}
+
+#[test]
 fn 表示数を戻すとまた見えなくなる() {
     let mut app = app();
     set_next_count(&mut app, 5);

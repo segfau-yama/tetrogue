@@ -1,7 +1,7 @@
 //! NEXT の枠の Entity(`NextPanel`)の作成と、Next のミノの描画。表示数(`NextCount`)が 0(古典ルール)なら、枠もミノも表示しない。
 //! 枠は、内部の待ち行列の長さ(`NEXT_LEN`)ぶんの高さで、戦闘の開始時に作る。
-use crate::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
-use crate::game::mino::component::Look;
+use crate::game::board::component::Display;
+use crate::game::core::models::mino::{Direction, MinoKind};
 use crate::game::mino::view::{Blocks, offsets};
 use crate::game::next::component::{NEXT_LEN, NextCount, NextPanel, Queued};
 use crate::game::shared::component::{BoardSize, Player};
@@ -13,7 +13,6 @@ use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::Frame;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use std::time::Duration;
 
 /// NEXT の1つ分の高さ。
 pub const SLOT: f32 = 88.0;
@@ -79,9 +78,9 @@ pub fn panel_system(
 
 /// `next_system` が更新する、待ち行列のミノの Entity の Component。
 type NextLook = (
-    &'static MinoKind,
-    &'static Queued,
-    &'static mut Look,
+    Ref<'static, MinoKind>,
+    Ref<'static, Queued>,
+    Ref<'static, Display>,
     &'static mut Transform,
     &'static mut Visibility,
     &'static Children,
@@ -90,26 +89,17 @@ type NextLook = (
 /// 待ち行列(`Queued`)のミノの位置と大きさ、子のスプライトの位置を更新する。順番の位置に、小さく置く。
 /// 表示数(`NextCount`)以降の Next は、表示しない。古典ルールの表示数は 0 なので、1つも見えない。
 pub fn next_system(
-    player: Single<(&BoardSize, &NextCount), With<Player>>,
+    player: Single<(&BoardSize, Ref<NextCount>), With<Player>>,
     mut minos: Query<NextLook>,
     mut blocks: Blocks,
 ) {
-    let (board, next_count) = *player;
-    for (kind, queued, mut look, mut transform, mut visibility, children) in &mut minos {
-        let count = queued.count();
-        // `mino_system`(`extra = 0`)・`hold_mino_system` と衝突しない暫定キー。
-        let key = Mino::new(
-            *kind,
-            Index {
-                i: count as i32,
-                j: 0,
-            },
-            Direction::North,
-            LockDownState::new(0, Duration::ZERO, Duration::ZERO, None, 0, 0),
-        );
-        if !look.update(key, 1 + next_count.count()) {
+    let (board, next_count) = player.into_inner();
+    let count_changed = next_count.is_changed();
+    for (kind, queued, display, mut transform, mut visibility, children) in &mut minos {
+        if !count_changed && !queued.is_changed() && !kind.is_changed() && !display.is_added() {
             continue;
         }
+        let count = queued.count();
         let scale = MINI_CELL / CELL;
         let offsets = offsets(*kind, Direction::North);
         let min = offsets.iter().fold(Vec2::MAX, |a, &b| a.min(b));

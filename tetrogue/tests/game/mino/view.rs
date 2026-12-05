@@ -1,6 +1,6 @@
 use crate::fixtures::{
-    app, battle_app_with_relics, block, edited, empty_board, floating_t, frame, mino,
-    mino_with_lock, moving, put, remove_moving, set_board, wait,
+    BOTTOM, app, battle_app_with_relics, block, edited, empty_board, floating_t, frame, mino,
+    mino_with_lock, moving, moving_entity, put, remove_moving, set_board, tap, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
@@ -10,7 +10,7 @@ use tetrogue::game::core::adapter::{Active, ActiveMinoReadOnly};
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, MinoKind};
 use tetrogue::game::core::services::placement::Placement;
-use tetrogue::game::mino::component::{Ghost, GhostMino, Look};
+use tetrogue::game::mino::component::{Ghost, GhostMino};
 use tetrogue::game::shared::component::Player;
 use tetrogue::game::shared::layout::{Z_ACTIVE, Z_GHOST, cell_center};
 
@@ -110,14 +110,72 @@ fn 隠し行のマスは描かない() {
 }
 
 #[test]
-fn ロックダウンのタイマーだけの変化では更新しない() {
-    let mut look = Look::default();
-    let key = mino(MinoKind::T, 5, 3, Direction::North);
-    assert!(look.update(key, 0));
-    assert!(!look.update(key, 0));
-    // 位置が変わる、または Next の表示数が変わると更新する。
-    assert!(look.update(mino(MinoKind::T, 6, 3, Direction::North), 0));
-    assert!(look.update(mino(MinoKind::T, 6, 3, Direction::North), 3));
+fn 接地中のロックダウンの猶予進行だけでは_操作中ミノの描画更新が走らない() {
+    let mut app = app();
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::O, BOTTOM - 1, 3, Direction::North, 3, 500, 500),
+    );
+    frame(&mut app, 16, &[], &[]);
+    let timer_before = moving(&mut app).lock_down().timer();
+    let tick_before = {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Ref<Transform>, With<Active>>()
+            .single(world)
+            .unwrap()
+            .last_changed()
+    };
+    // 接地したまま時間が進む: ロックダウンのタイマーは減るが、`Transform` は再書き込みされない。
+    frame(&mut app, 100, &[], &[]);
+    assert!(moving(&mut app).lock_down().timer() < timer_before);
+    let tick_after = {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Ref<Transform>, With<Active>>()
+            .single(world)
+            .unwrap()
+            .last_changed()
+    };
+    assert_eq!(tick_after, tick_before);
+    // 実際に位置が変わると、`Transform` が更新される。
+    frame(&mut app, 16, &[KeyCode::KeyA], &[]);
+    let tick_moved = {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Ref<Transform>, With<Active>>()
+            .single(world)
+            .unwrap()
+            .last_changed()
+    };
+    assert_ne!(tick_moved, tick_before);
+}
+
+#[test]
+fn 未移動のままホールドして復帰したミノは_位置と大きさと通常色が復元される() {
+    let mut app = battle_app_with_relics(&[("hold", 1), ("color", 1)]);
+    let first = moving_entity(&mut app);
+    let spawn_index = moving(&mut app).index();
+    let expected_color = app.world().get::<Display>(first).unwrap().color();
+    // 出現位置・北向きのままホールド → 次のミノを固定 → 同じ位置・向きで復帰。
+    tap(&mut app, KeyCode::KeyC);
+    tap(&mut app, KeyCode::Space);
+    tap(&mut app, KeyCode::KeyC);
+    assert_eq!(moving_entity(&mut app), first);
+    let board = crate::fixtures::size_of(&mut app);
+    let transform = *app.world().get::<Transform>(first).unwrap();
+    assert_eq!(
+        transform.translation,
+        cell_center(&board, spawn_index).extend(Z_ACTIVE)
+    );
+    assert_eq!(transform.scale, Vec3::ONE);
+    let children = app.world().get::<Children>(first).unwrap().to_vec();
+    for child in children {
+        assert_eq!(
+            app.world().get::<Sprite>(child).unwrap().color,
+            expected_color
+        );
+    }
 }
 
 /// ゴーストを出すルールの、1階の戦闘中のアプリ。

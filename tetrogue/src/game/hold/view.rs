@@ -1,9 +1,8 @@
 //! HOLD の枠の Entity(`HoldPanel`)の作成と、ホールド中のミノの描画。`Hold` がない(古典ルール)なら、枠は作らない。
 //! 枠は盤面の左(被弾予定のゲージの左)に、盤面の上端にそろえて置く。
 use crate::game::board::component::Display;
-use crate::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
+use crate::game::core::models::mino::{Direction, MinoKind};
 use crate::game::hold::component::{Hold, HoldLocked, HoldPanel, Stored};
-use crate::game::mino::component::Look;
 use crate::game::mino::view::{Blocks, offsets};
 use crate::game::shared::component::{BoardSize, Player};
 use crate::game::shared::layout::{
@@ -14,7 +13,6 @@ use crate::game::shared::schedule::AppState;
 use crate::game::shared::ui::component::Frame;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use std::time::Duration;
 
 /// ホールドのミノを置く場所の高さ。
 pub const SLOT: f32 = 88.0;
@@ -63,34 +61,38 @@ pub fn hold_setup_system(
 
 /// `hold_mino_system` が更新する、ホールド中のミノの Entity の Component。
 type HoldLook = (
-    &'static MinoKind,
-    Has<HoldLocked>,
-    &'static Display,
-    &'static mut Look,
+    Entity,
+    Ref<'static, MinoKind>,
+    Ref<'static, Stored>,
+    Ref<'static, Display>,
+    Option<Ref<'static, HoldLocked>>,
     &'static mut Transform,
     &'static mut Visibility,
     &'static Children,
 );
 
 /// ホールド中(`Stored`)のミノを、枠の中に小さく置く。ホールドが使用済み(`HoldLocked`)の間は、暗く(`LOCKED_ALPHA`)描く。
-/// `Look` を更新するのは、`mino_system`・`next_system` と同じ見分け方で変化を見るため。
-/// 出現位置から動かさずにホールドして、すぐ戻したとき、`mino_system` が「前と同じ」と見なして位置を置き直さないのを防ぐ。
+/// `Stored` の追加・`HoldLocked` の着脱(`RemovedComponents`)など、見た目に関わる変化があったときだけ更新する。
 pub fn hold_mino_system(
     board: Single<&BoardSize, With<Player>>,
-    mut minos: Query<HoldLook, With<Stored>>,
+    mut unlocked: RemovedComponents<HoldLocked>,
+    mut minos: Query<HoldLook>,
     mut blocks: Blocks,
 ) {
-    for (kind, locked, display, mut look, mut transform, mut visibility, children) in &mut minos {
-        // `mino_system`(`extra = 0`)・`next_system` と衝突しない暫定キー。
-        let key = Mino::new(
-            *kind,
-            Index { i: 0, j: 0 },
-            Direction::North,
-            LockDownState::new(0, Duration::ZERO, Duration::ZERO, None, 0, 0),
-        );
-        if !look.update(key, usize::MAX - usize::from(locked)) {
+    let unlocked: Vec<Entity> = unlocked.read().collect();
+    for (entity, kind, stored, display, hold_locked, mut transform, mut visibility, children) in
+        &mut minos
+    {
+        let lock_added = hold_locked.as_ref().is_some_and(DetectChanges::is_added);
+        if !stored.is_added()
+            && !kind.is_changed()
+            && !display.is_added()
+            && !lock_added
+            && !unlocked.contains(&entity)
+        {
             continue;
         }
+        let locked = hold_locked.is_some();
         let scale = MINI_CELL / CELL;
         let offsets = offsets(*kind, Direction::North);
         let min = offsets.iter().fold(Vec2::MAX, |a, &b| a.min(b));

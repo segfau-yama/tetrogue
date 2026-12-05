@@ -85,7 +85,7 @@ fn block_colors(app: &App, entity: Entity) -> Vec<Color> {
 }
 
 #[test]
-fn 使用済みのホールドは暗く出て_固定すると元の色に戻る() {
+fn 使用済みのホールドは暗く出て_固定でロックが外れたフレームに元の色に戻る() {
     use tetrogue::game::hold::view::LOCKED_ALPHA;
     let mut app = hold_app();
     let entity = moving_entity(&mut app);
@@ -94,15 +94,21 @@ fn 使用済みのホールドは暗く出て_固定すると元の色に戻る(
         .get::<tetrogue::game::board::component::Display>(entity)
         .unwrap()
         .color();
+    // ホールドしたフレームで `HoldLocked` が付き、暗く描かれる。
     tap(&mut app, KeyCode::KeyC);
-    frame(&mut app, 16, &[], &[]);
     assert!(
         block_colors(&app, entity)
             .iter()
             .all(|&shown| shown == color.with_alpha(LOCKED_ALPHA))
     );
-    // 次のミノを固定すると、ホールドの使用済みが解除され、元の色で出る。
+    // 次のミノを固定すると、そのフレームで `HoldLocked` が外れて元の色に戻る。
     tap(&mut app, KeyCode::Space);
+    assert!(
+        block_colors(&app, entity)
+            .iter()
+            .all(|&shown| shown == color)
+    );
+    // 次のフレームでも元の色のまま。
     frame(&mut app, 16, &[], &[]);
     assert!(
         block_colors(&app, entity)
