@@ -1,8 +1,13 @@
-use crate::fixtures::{battle_app, count, go, set_run, texts};
+use crate::fixtures::{
+    battle_app, battle_app_with_relics, count, go, grant_all, grant_cards, profile_with_relics,
+    set_run, texts,
+};
+use std::time::Duration;
 use tetrogue::game::board::component::DefeatCause;
 use tetrogue::game::run::component::Run;
+use tetrogue::game::save::component::Profile;
 use tetrogue::game::shared::schedule::AppState;
-use tetrogue::game::shared::ui::component::HeaderBar;
+use tetrogue::game::shared::ui::component::{HeaderBar, Menu, Panel};
 
 fn has(texts: &[String], text: &str) -> bool {
     texts.iter().any(|shown| shown == text)
@@ -57,17 +62,35 @@ fn run_end_texts(run: Run) -> Vec<String> {
 }
 
 #[test]
-fn ラン終了画面に敗因と到達した階と倒した数と合計スコアが出る() {
+fn ラン終了画面に敗因と記録と失うものと残るものが出る() {
     let run = Run::default()
-        .won(300, 0)
-        .won(500, 0)
+        .record(Duration::from_secs(125), 7)
+        .won(300, 10)
+        .won(500, 12)
         .lost(40, DefeatCause::TopOut);
-    let shown = run_end_texts(run);
+    let mut app = battle_app(1);
+    set_run(&mut app, run);
+    go(&mut app, AppState::RunEnd);
+    assert_eq!(count::<Panel>(&mut app), 2);
+    let columns = {
+        let world = app.world_mut();
+        world.query::<&Menu>().single(world).unwrap().columns()
+    };
+    assert_eq!(columns, 2);
+
+    let shown = texts(&mut app);
     assert!(has(&shown, "ラン終了"));
     assert!(has(&shown, "敗因  トップアウト"));
+    assert!(has(&shown, "記録"));
     assert!(has(&shown, "到達した階  3"));
     assert!(has(&shown, "倒した敵  2"));
     assert!(has(&shown, "合計スコア  840"));
+    assert!(has(&shown, "最大 REN  7"));
+    assert!(has(&shown, "プレイ時間  02:05"));
+    assert!(has(&shown, "失うもの"));
+    assert!(has(&shown, "なし"));
+    assert!(has(&shown, "残るもの"));
+    assert!(has(&shown, "+22 GOLD"));
 }
 
 #[test]
@@ -84,25 +107,51 @@ fn 敗因ごとの表示() {
 
 #[test]
 fn 戦闘の帯に累計のゴールドが出る() {
-    use tetrogue::game::save::component::Profile;
     let mut app = crate::fixtures::title_app();
     *app.world_mut().resource_mut::<Profile>() = Profile::default().earn(77);
-    crate::fixtures::go(&mut app, tetrogue::game::shared::schedule::AppState::Battle);
-    assert!(crate::fixtures::texts(&mut app).contains(&"GOLD 77".to_string()));
+    crate::fixtures::go(&mut app, AppState::Battle);
+    assert!(texts(&mut app).contains(&"GOLD 77".to_string()));
 }
 
 #[test]
-fn ラン終了画面に残るゴールドが出る() {
-    let mut app = crate::fixtures::battle_app(1);
-    crate::fixtures::set_run(
+fn ラン終了画面の失うものには_カードとラン限りレリックだけが出る() {
+    let mut app = battle_app(1);
+    // 永続レリック: srs(1)、next(1)、lock_down(9: 上限5を超えたセーブ値でもパニックせず除外される)。
+    *app.world_mut().resource_mut::<Profile>() =
+        profile_with_relics(&[("srs", 1), ("next", 1), ("lock_down", 9)]);
+    // プレイヤーに永続分 + ラン限り分を持たせる。
+    // srs: 合計1(永続1 -> ラン限り0)、next: 合計3(永続1 -> ラン限り2)、hold: 合計1(永続0 -> ラン限り1)、lock_down: 合計5(永続9 -> ラン限り0)。
+    grant_all(
         &mut app,
-        Run::default()
-            .won(0, 10)
-            .won(0, 12)
-            .lost(0, DefeatCause::TopOut),
+        &[("srs", 1), ("next", 3), ("hold", 1), ("lock_down", 5)],
     );
-    crate::fixtures::go(&mut app, tetrogue::game::shared::schedule::AppState::RunEnd);
-    assert!(crate::fixtures::texts(&mut app).contains(&"残るもの  +22 GOLD".to_string()));
+    grant_cards(&mut app, &[("combo_bonus", 2), ("b2b_bonus", 1)]);
+    set_run(&mut app, Run::default().lost(0, DefeatCause::TopOut));
+    go(&mut app, AppState::RunEnd);
+
+    let shown = texts(&mut app);
+    assert!(!has(&shown, "なし"), "{shown:?}");
+    assert!(has(&shown, "B2B 強化 Lv1"), "{shown:?}");
+    assert!(has(&shown, "REN 強化 Lv2"), "{shown:?}");
+    assert!(has(&shown, "Hold(ラン限り)"), "{shown:?}");
+    assert!(has(&shown, "Next 表示 ×2(ラン限り)"), "{shown:?}");
+    assert!(
+        !shown.iter().any(|text| text.contains("SRS")),
+        "永続レリックは出ない: {shown:?}"
+    );
+    assert!(
+        !shown.iter().any(|text| text.contains("ロックダウン")),
+        "上限超えの永続レリックもパニックせず出ない: {shown:?}"
+    );
+}
+
+#[test]
+fn ラン終了画面の失うものが1つだけ増えた重ねられるレリックは_数なしになる() {
+    let mut app = battle_app_with_relics(&[("next", 1)]);
+    set_run(&mut app, Run::default().lost(0, DefeatCause::TopOut));
+    go(&mut app, AppState::RunEnd);
+    let shown = texts(&mut app);
+    assert!(has(&shown, "Next 表示(ラン限り)"), "{shown:?}");
 }
 
 #[test]
@@ -132,10 +181,7 @@ fn 獲得画面の見出しに_クリアした階と_得たゴールドと累計
     let shown = texts(&mut app);
     let gold = run_of(&mut app).last_gold();
     assert!(gold > 0);
-    let total = app
-        .world()
-        .resource::<tetrogue::game::save::component::Profile>()
-        .gold();
+    let total = app.world().resource::<Profile>().gold();
     assert!(has(&shown, "FLOOR 1 クリア"), "{shown:?}");
     assert!(
         has(&shown, &format!("+{gold} GOLD (計 {total})")),

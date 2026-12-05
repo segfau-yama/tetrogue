@@ -52,12 +52,15 @@ fn ランの記録は_ラン終了画面の間は残り_ショップへ進むと
 
 #[test]
 fn ラン終了画面で_タイトルへを決めると_タイトルへ戻る() {
-    let mut app = run_end_app();
-    tap(&mut app, KeyCode::ArrowDown);
-    tap(&mut app, KeyCode::Enter);
-    frame(&mut app, 16, &[], &[]);
-    assert_eq!(state_of(&app), AppState::Title);
-    assert_eq!(count::<Run>(&mut app), 0);
+    // 2列横並びメニューなので、右キーでも下キーでも「タイトルへ」を選べる。
+    for key in [KeyCode::ArrowRight, KeyCode::ArrowDown] {
+        let mut app = run_end_app();
+        tap(&mut app, key);
+        tap(&mut app, KeyCode::Enter);
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::Title);
+        assert_eq!(count::<Run>(&mut app), 0);
+    }
 }
 
 #[test]
