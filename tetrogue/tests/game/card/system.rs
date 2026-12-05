@@ -118,8 +118,8 @@ fn 上限に達したカードは_候補に出ない() {
 #[test]
 fn 決定すると_そのカードを持ち_戦闘へ進む() {
     let mut app = to_reward(&[("a", 5, 0), ("b", 5, 1)]);
-    // 先頭は a。下へ動かして b を決める。
-    tap(&mut app, KeyCode::ArrowDown);
+    // 3列グリッドの先頭は a。右へ動かして b を決める。
+    tap(&mut app, KeyCode::ArrowRight);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(state_of(&app), AppState::Battle);
@@ -190,6 +190,21 @@ fn スキップを決めると_カードを取らずに戦闘へ進む() {
 }
 
 #[test]
+fn どの列のカードからでも_下キーでスキップに降りる() {
+    for column in 0..3 {
+        let mut app = to_reward(&[("a", 5, 0), ("b", 5, 0), ("c", 5, 0)]);
+        for _ in 0..column {
+            tap(&mut app, KeyCode::ArrowRight);
+        }
+        tap(&mut app, KeyCode::ArrowDown);
+        tap(&mut app, KeyCode::Enter);
+        frame(&mut app, 16, &[], &[]);
+        assert_eq!(state_of(&app), AppState::Battle);
+        assert!(cards_of(&mut app).values().all(|&owned| owned == 0));
+    }
+}
+
+#[test]
 fn 決定の動作は_項目の印に従い_並びの位置には従わない() {
     // スキップを先頭に並べ替える。先頭(スキップ)を決めても取らず、2番目(カード)を決めると取る。
     let reorder = |app: &mut App| {
@@ -210,7 +225,7 @@ fn 決定の動作は_項目の印に従い_並びの位置には従わない() 
     assert_eq!(cards_of(&mut app).get("a"), None);
     let mut app = to_reward(&[("a", 5, 0)]);
     reorder(&mut app);
-    tap(&mut app, KeyCode::ArrowDown);
+    tap(&mut app, KeyCode::ArrowRight);
     tap(&mut app, KeyCode::Enter);
     frame(&mut app, 16, &[], &[]);
     assert_eq!(cards_of(&mut app).get("a"), Some(&1));

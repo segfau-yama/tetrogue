@@ -3,21 +3,11 @@
 //! 文字は、フォントのサブセットに入っている字だけを使う。
 use crate::game::relic::component::{Gained, RelicBar};
 use crate::game::shared::component::{Caption, Instances, Limit, Relic};
-use crate::game::shared::layout::{
-    BANNER_HEIGHT, DESIGN, FRAME_COLOR, FRAME_THICKNESS, NORMAL_COLOR, REWARD_RELIC,
-    SELECTED_COLOR, Z_TEXT, text_font, ui_node,
-};
+use crate::game::shared::layout::{BANNER_HEIGHT, DESIGN, REWARD_RELIC, Z_TEXT, text_font};
 use crate::game::shared::schedule::AppState;
+use crate::game::shared::ui::component::{HeadingText, IconBox, NoteText, Panel};
 use bevy::ecs::relationship::RelationshipTarget;
 use bevy::prelude::*;
-
-/// 獲得画面のレリックの行の、箱の大きさ、略号・注記・名前の文字の大きさ、余白。
-const ICON: f32 = 68.0;
-const ICON_FONT: f32 = 20.0;
-const NOTE_FONT: f32 = 18.0;
-const NAME_FONT: f32 = 30.0;
-const PADDING: f32 = 20.0;
-const ROW_GAP: f32 = 28.0;
 
 /// 帯の下の、持っているレリックの行の高さ、文字の大きさ、色。盤面の上端(帯の下端から 40)の手前に収まる。
 const RELICS_HEIGHT: f32 = 36.0;
@@ -46,44 +36,18 @@ pub fn gain_view_system(
     };
     let (center, size) = REWARD_RELIC;
     commands.entity(entity).insert((
-        Node {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(ROW_GAP),
-            padding: UiRect::all(Val::Px(PADDING)),
-            border: UiRect::all(Val::Px(FRAME_THICKNESS)),
-            ..ui_node(center, size)
-        },
-        BorderColor::all(FRAME_COLOR),
+        Panel,
+        Panel::row_at(center, size),
         children![
-            (
-                Node {
-                    width: Val::Px(ICON),
-                    height: Val::Px(ICON),
-                    border: UiRect::all(Val::Px(FRAME_THICKNESS)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                BorderColor::all(NORMAL_COLOR),
-                children![(Text::new(caption.short()), text_font(ICON_FONT))],
-            ),
+            IconBox::label(caption.short()),
             (
                 Node {
                     flex_direction: FlexDirection::Column,
                     ..default()
                 },
                 children![
-                    (
-                        Text::new(format!("レリック獲得  {}", caption.text())),
-                        text_font(NOTE_FONT),
-                        TextColor(NORMAL_COLOR),
-                    ),
-                    (
-                        Text::new(change),
-                        text_font(NAME_FONT),
-                        TextColor(SELECTED_COLOR),
-                    ),
+                    NoteText::new(format!("レリック獲得  {}", caption.text())),
+                    HeadingText::new(change),
                 ],
             ),
         ],

@@ -532,8 +532,9 @@ fn 獲得画面の選択は_上下のキーで変わり_戦闘の操作のキー
     tap(&mut app, KeyCode::Space);
     assert_eq!(selected(&mut app), 0);
     assert_eq!(state_of(&app), AppState::Reward);
+    // 3列グリッドなので、1行下のスキップ(3)へ動き、上で先頭(0)へ戻る。
     tap(&mut app, KeyCode::ArrowDown);
-    assert_eq!(selected(&mut app), 1);
+    assert_eq!(selected(&mut app), 3);
     tap(&mut app, KeyCode::ArrowUp);
     assert_eq!(selected(&mut app), 0);
     tap(&mut app, KeyCode::ArrowUp);

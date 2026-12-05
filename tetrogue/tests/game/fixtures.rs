@@ -615,6 +615,23 @@ pub fn item_text(app: &mut App, item: Entity) -> String {
         .expect("項目に文字がある")
 }
 
+/// 項目(`MenuItem`)配下(子・孫)のすべての文字を深さ優先で集める。
+pub fn item_texts(app: &mut App, item: Entity) -> Vec<String> {
+    fn collect(world: &World, entity: Entity, out: &mut Vec<String>) {
+        if let Some(text) = world.get::<Text>(entity) {
+            out.push(text.0.clone());
+        }
+        if let Some(children) = world.get::<Children>(entity) {
+            for child in children.iter() {
+                collect(world, child, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    collect(app.world(), item, &mut out);
+    out
+}
+
 /// 項目が選ばれている(枠が選択色)なら真。
 pub fn is_selected(app: &mut App, item: Entity) -> bool {
     app.world()

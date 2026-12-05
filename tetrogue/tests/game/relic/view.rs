@@ -7,6 +7,7 @@ use tetrogue::game::relic::component::RelicBar;
 use tetrogue::game::run::component::Banner;
 use tetrogue::game::shared::layout::BANNER_HEIGHT;
 use tetrogue::game::shared::schedule::AppState;
+use tetrogue::game::shared::ui::component::{IconBox, Panel};
 
 fn has(texts: &[String], text: &str) -> bool {
     texts.iter().any(|shown| shown == text)
@@ -23,6 +24,8 @@ fn reward_app(name: &str, owned: u32) -> App {
 #[test]
 fn 獲得画面に取ったレリックの略号と名前と説明と変化が出る() {
     let mut app = reward_app("srs", 0);
+    assert_eq!(count::<Panel>(&mut app), 1);
+    assert_eq!(count::<IconBox>(&mut app), 1);
     let shown = texts(&mut app);
     assert!(has(&shown, "SRS"));
     assert!(has(&shown, "レリック獲得  回転で壁蹴りができる"));
@@ -52,6 +55,8 @@ fn 重ねられないレリックは_なしからありへの変化が出る() {
 fn 取れるレリックがなければ_取った行は出ない() {
     let mut app = battle_app_with_relics(&LIMITS);
     win(&mut app, 100);
+    assert_eq!(count::<Panel>(&mut app), 0);
+    assert_eq!(count::<IconBox>(&mut app), 0);
     assert!(
         !texts(&mut app)
             .iter()

@@ -1,7 +1,8 @@
-use crate::fixtures::{battle_app, go, set_run, texts};
+use crate::fixtures::{battle_app, count, go, set_run, texts};
 use tetrogue::game::board::component::DefeatCause;
 use tetrogue::game::run::component::Run;
 use tetrogue::game::shared::schedule::AppState;
+use tetrogue::game::shared::ui::component::HeaderBar;
 
 fn has(texts: &[String], text: &str) -> bool {
     texts.iter().any(|shown| shown == text)
@@ -127,6 +128,7 @@ fn 獲得画面の見出しに_クリアした階と_得たゴールドと累計
     use crate::fixtures::{run_of, win};
     let mut app = battle_app(1);
     win(&mut app, 100);
+    assert_eq!(count::<HeaderBar>(&mut app), 1);
     let shown = texts(&mut app);
     let gold = run_of(&mut app).last_gold();
     assert!(gold > 0);
