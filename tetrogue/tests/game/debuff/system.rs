@@ -1,5 +1,5 @@
 use crate::fixtures::{
-    battle_app, count, drop_relics, go, grant_all, lose_run, set_run, state_of, title_app,
+    clear_debuffs, count, drop_relics, go, grant_all, lose_run, set_run, state_of, title_app,
     win_and_skip,
 };
 use bevy::ecs::relationship::RelationshipTarget;
@@ -46,6 +46,7 @@ fn battle_at_floor(app: &mut App, floor: u32) {
 #[test]
 fn 通常階の戦闘では_active_debuff_が作られない() {
     let mut app = title_app();
+    clear_debuffs(&mut app);
     spawn_dummy_debuff(&mut app, "dummy", "ダミー", "テスト用の説明", 7);
 
     battle_at_floor(&mut app, 1);
@@ -64,6 +65,7 @@ fn 通常階の戦闘では_active_debuff_が作られない() {
 #[test]
 fn ボス階に入ると_active_debuff_が1つ作られ_効果だけ複製されて定義に紐づく() {
     let mut app = title_app();
+    clear_debuffs(&mut app);
     let definition = spawn_dummy_debuff(&mut app, "dummy", "ダミー", "テスト用の説明", 42);
 
     battle_at_floor(&mut app, 10);
@@ -96,7 +98,9 @@ fn ボス階に入ると_active_debuff_が1つ作られ_効果だけ複製され
 
 #[test]
 fn 定義が0個のときは_ボス階でも発動せずパニックしない() {
-    let mut app = battle_app(10);
+    let mut app = title_app();
+    clear_debuffs(&mut app);
+    battle_at_floor(&mut app, 10);
     assert_eq!(count::<ActiveDebuff>(&mut app), 0);
     assert_eq!(count::<DebuffBanner>(&mut app), 0);
 }
@@ -106,6 +110,7 @@ fn 複数定義があるとき_ボス戦でちょうど1つが選ばれる() {
     let mut picked = BTreeSet::new();
     for _ in 0..32 {
         let mut app = title_app();
+        clear_debuffs(&mut app);
         spawn_dummy_debuff(&mut app, "beta", "ベータ", "説明B", 2);
         spawn_dummy_debuff(&mut app, "alpha", "アルファ", "説明A", 1);
 
@@ -127,6 +132,7 @@ fn 複数定義があるとき_ボス戦でちょうど1つが選ばれる() {
 #[test]
 fn すでに_active_debuff_がある状態で_build_相当を再度流しても重複しない() {
     let mut app = title_app();
+    clear_debuffs(&mut app);
     spawn_dummy_debuff(&mut app, "dummy", "ダミー", "テスト用の説明", 10);
     battle_at_floor(&mut app, 10);
 
@@ -159,6 +165,7 @@ fn すでに_active_debuff_がある状態で_build_相当を再度流しても�
 #[test]
 fn 戦闘を出ると_active_debuff_と表示が消え_次の通常階には残らない() {
     let mut app = title_app();
+    clear_debuffs(&mut app);
     let definition = spawn_dummy_debuff(&mut app, "dummy", "ダミー", "テスト用の説明", 5);
     battle_at_floor(&mut app, 10);
     assert_eq!(count::<ActiveDebuff>(&mut app), 1);
@@ -183,6 +190,7 @@ fn 戦闘を出ると_active_debuff_と表示が消え_次の通常階には残�
 #[test]
 fn 敗北してラン終了へ出ても_active_debuff_と表示が消える() {
     let mut app = title_app();
+    clear_debuffs(&mut app);
     let definition = spawn_dummy_debuff(&mut app, "dummy", "ダミー", "テスト用の説明", 5);
     battle_at_floor(&mut app, 10);
     assert_eq!(count::<ActiveDebuff>(&mut app), 1);
@@ -198,6 +206,7 @@ fn 敗北してラン終了へ出ても_active_debuff_と表示が消える() {
 #[test]
 fn apply_debuff_は定義以外には何もしない() {
     let mut app = title_app();
+    clear_debuffs(&mut app);
     let definition = spawn_dummy_debuff(&mut app, "dummy", "ダミー", "テスト用の説明", 3);
     // Debuff を持たない Entity。
     let plain = app
@@ -233,6 +242,7 @@ fn apply_debuff_は定義以外には何もしない() {
 #[test]
 fn レリックを捨てても_発動中のデバフは巻き込まれない() {
     let mut app = title_app();
+    clear_debuffs(&mut app);
     spawn_dummy_debuff(&mut app, "dummy", "ダミー", "テスト用の説明", 1);
     battle_at_floor(&mut app, 10);
     grant_all(&mut app, &[("srs", 1)]);

@@ -1,7 +1,7 @@
 use crate::fixtures::{
-    BOTTOM, app, battle_app_with, battle_app_with_relics, block, board_of, definition, edited,
-    floating_t, frame, frame_held, grounded_t, is_defeated, locked, mino, mino_with_lock, moving,
-    next_count, put, score_of, set_board, wait,
+    BOTTOM, activate_debuff, app, battle_app_with, battle_app_with_relics, block, board_of,
+    definition, edited, floating_t, frame, frame_held, grounded_t, is_defeated, locked, mino,
+    mino_with_lock, moving, next_count, put, score_of, set_board, wait,
 };
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::{Entity, With};
@@ -11,10 +11,10 @@ use tetris_core::logic::mino::MinoLogic;
 use tetrogue::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use tetrogue::game::core::services::logic::mino::MinoService;
 use tetrogue::game::mino::component::{
-    Controller, Ghost, Gravity, GravityInterval, LockDownRule, RESETS_PER_STACK, Shift, SoftDrop,
-    Srs,
+    Controller, FastFall, Ghost, Gravity, GravityInterval, LockDownRule, NoRotateCcw,
+    RESETS_PER_STACK, Shift, SoftDrop, Srs,
 };
-use tetrogue::game::shared::component::{Caption, Player};
+use tetrogue::game::shared::component::{ActiveDebuff, Caption, Debuff, Player};
 use tetrogue::game::shared::config::BoardConfig;
 
 fn state_of(mino: &Mino) -> (u32, u64, u64) {
@@ -510,4 +510,120 @@ fn ロックダウンの説明は_猶予とやり直しの定数と合ってい�
     let entity = definition(&mut app, "lock_down");
     let text = app.world().get::<Caption>(entity).unwrap().text();
     assert!(text.contains(&format!("{RESETS_PER_STACK}回")), "{text}");
+}
+
+// ボスのデバフ(加速、回転制限)
+
+#[test]
+fn 加速と回転制限のデバフの定義がある() {
+    let mut app = app();
+    let world = app.world_mut();
+    let mut fast =
+        world.query_filtered::<&FastFall, (With<Debuff>, bevy::prelude::Without<ActiveDebuff>)>();
+    assert_eq!(
+        fast.iter(world).map(|f| f.multiplier()).collect::<Vec<_>>(),
+        vec![2.0]
+    );
+    let mut no_ccw = world.query_filtered::<(), (
+        With<NoRotateCcw>,
+        With<Debuff>,
+        bevy::prelude::Without<ActiveDebuff>,
+    )>();
+    assert_eq!(no_ccw.iter(world).count(), 1);
+}
+
+#[test]
+fn 加速が発動していると_自動落下が2倍速くなる() {
+    let mut app = app();
+    activate_debuff(&mut app, "fast_fall");
+    put(&mut app, floating_t());
+    // 実時間 400ms は 800ms ぶん。まだ落ちない。
+    wait(&mut app, 400);
+    assert_eq!(moving(&mut app).index().i, 2);
+    // 実時間 600ms は 1200ms ぶん。1マス落ちる(加速なしなら 1 秒より前は落ちない)。
+    wait(&mut app, 200);
+    assert_eq!(moving(&mut app).index().i, 3);
+}
+
+#[test]
+fn 加速が発動していると_ソフトドロップも倍率ぶん速くなる() {
+    let mut app = app();
+    activate_debuff(&mut app, "fast_fall");
+    put(&mut app, floating_t());
+    frame(&mut app, 100, &[KeyCode::KeyS], &[]);
+    // sdf 20 倍と加速 2 倍で 4 秒ぶん進むので、4マス落ちる。
+    assert_eq!(moving(&mut app).index().i, 6);
+    assert_eq!(score_of(&mut app).score(), 4);
+}
+
+#[test]
+fn 加速が発動していても_ロックダウンの猶予は実時間で進む() {
+    let mut app = app();
+    activate_debuff(&mut app, "fast_fall");
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::T, BOTTOM - 1, 3, Direction::North, 3, 500, 500),
+    );
+    wait(&mut app, 100);
+    assert!(locked(&mut app).is_empty());
+    assert_eq!(state_of(&moving(&mut app)), (3, 400, 500));
+    wait(&mut app, 300);
+    assert!(locked(&mut app).is_empty());
+    wait(&mut app, 200);
+    assert_eq!(locked(&mut app).len(), 1);
+}
+
+#[test]
+fn 加速は定義があるだけでは効かない() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    wait(&mut app, 600);
+    assert_eq!(moving(&mut app).index().i, 2);
+}
+
+#[test]
+fn 回転制限が発動していると_反時計回りだけ回らない() {
+    let mut app = app();
+    activate_debuff(&mut app, "no_rotate_ccw");
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    assert_eq!(moving(&mut app).direction(), Direction::North);
+    frame(&mut app, 16, &[KeyCode::KeyK], &[KeyCode::KeyJ]);
+    assert_eq!(moving(&mut app).direction(), Direction::East);
+    frame(&mut app, 16, &[KeyCode::KeyL], &[KeyCode::KeyK]);
+    assert_eq!(moving(&mut app).direction(), Direction::West);
+}
+
+#[test]
+fn 回転制限で無視した反時計回りは_接地中の猶予をやり直さない() {
+    let mut app = app();
+    activate_debuff(&mut app, "no_rotate_ccw");
+    put(
+        &mut app,
+        mino_with_lock(MinoKind::T, BOTTOM - 1, 3, Direction::North, 3, 500, 500),
+    );
+    wait(&mut app, 300);
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    let mino = moving(&mut app);
+    assert_eq!(mino.direction(), Direction::North);
+    assert_eq!(state_of(&mino), (3, 184, 500));
+}
+
+#[test]
+fn 回転制限は_srs_でも反時計回りを止める() {
+    let mut app = battle_app_with_relics(&[("srs", 1)]);
+    activate_debuff(&mut app, "no_rotate_ccw");
+    let t = blocked_on_left(&mut app);
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    assert_eq!(moving(&mut app), t);
+    frame(&mut app, 16, &[KeyCode::KeyK], &[KeyCode::KeyJ]);
+    assert_eq!(moving(&mut app).direction(), Direction::South);
+}
+
+#[test]
+fn 回転制限は定義があるだけでは効かない() {
+    let mut app = app();
+    put(&mut app, floating_t());
+    frame(&mut app, 16, &[KeyCode::KeyJ], &[]);
+    assert_eq!(moving(&mut app).direction(), Direction::West);
 }

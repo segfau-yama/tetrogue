@@ -1,6 +1,6 @@
 use std::time::Duration;
 use tetrogue::game::core::models::mino::LockDownState;
-use tetrogue::game::mino::component::{LockDownRule, Shift, ShiftKeys, ShiftMove, Side};
+use tetrogue::game::mino::component::{FastFall, LockDownRule, Shift, ShiftKeys, ShiftMove, Side};
 use tetrogue::game::shared::config::HandlingConfig;
 
 fn handling(arr_ms: u32, dcd_ms: u32) -> HandlingConfig {
@@ -169,4 +169,34 @@ fn gravity_interval_は_0_を拒否する() {
 #[should_panic(expected = "重力の間隔")]
 fn gravity_interval_は有限でない値を拒否する() {
     tetrogue::game::mino::component::GravityInterval::new(f32::NAN);
+}
+
+#[test]
+fn 加速の倍率は正の有限値で作れる() {
+    assert_eq!(FastFall::new(2.0).multiplier(), 2.0);
+    assert_eq!(FastFall::new(0.5).multiplier(), 0.5);
+}
+
+#[test]
+#[should_panic]
+fn 加速の倍率が0ならパニックする() {
+    FastFall::new(0.0);
+}
+
+#[test]
+#[should_panic]
+fn 加速の倍率が負ならパニックする() {
+    FastFall::new(-1.0);
+}
+
+#[test]
+#[should_panic]
+fn 加速の倍率が_nan_ならパニックする() {
+    FastFall::new(f32::NAN);
+}
+
+#[test]
+#[should_panic]
+fn 加速の倍率が無限大ならパニックする() {
+    FastFall::new(f32::INFINITY);
 }

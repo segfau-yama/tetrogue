@@ -15,6 +15,7 @@ use tetrogue::game::core::adapter::{Active, ActiveMino, ActiveMinoReadOnly};
 use tetrogue::game::core::models::board::Board;
 use tetrogue::game::core::models::mino::{Direction, Index, LockDownState, Mino, MinoKind};
 use tetrogue::game::core::models::score_board::{ScoreBoard, ScoreTable};
+use tetrogue::game::debuff::system::ApplyDebuff;
 use tetrogue::game::enemy::component::{AttackBar, Enemy, Health};
 use tetrogue::game::hold::component::{HoldLocked, Stored};
 use tetrogue::game::mino::component::LockDownRule;
@@ -24,7 +25,8 @@ use tetrogue::game::run::component::{Life, Run};
 use tetrogue::game::save::component::Profile;
 use tetrogue::game::save::store::SaveStore;
 use tetrogue::game::shared::component::{
-    BoardSize, Caption, Card, Group, InstanceOf, Instances, Limit, Player, Relic,
+    ActiveDebuff, BoardSize, Caption, Card, Debuff, Group, InstanceOf, Instances, Limit, Player,
+    Relic,
 };
 use tetrogue::game::shared::layout::SELECTED_COLOR;
 use tetrogue::game::shared::message::Locked;
@@ -870,4 +872,37 @@ pub fn table_of(app: &mut App) -> ScoreTable {
         .query_filtered::<&ScoreTable, With<Player>>()
         .single(world)
         .unwrap()
+}
+
+/// デバフの定義と発動中のデバフをすべて消す(ダミー定義だけ・定義0個を確かめるテスト用)。
+pub fn clear_debuffs(app: &mut App) {
+    let world = app.world_mut();
+    let old = world
+        .query_filtered::<Entity, With<Debuff>>()
+        .iter(world)
+        .collect::<Vec<_>>();
+    old.into_iter().for_each(|entity| {
+        world.despawn(entity);
+    });
+}
+
+/// 名前 `name` のデバフの定義の Entity。
+pub fn debuff_definition(app: &mut App, name: &str) -> Entity {
+    let world = app.world_mut();
+    world
+        .query_filtered::<(Entity, &Name), (With<Debuff>, Without<ActiveDebuff>)>()
+        .iter(world)
+        .find(|(_, definition)| definition.as_str() == name)
+        .map(|(entity, _)| entity)
+        .unwrap_or_else(|| panic!("デバフの定義がある: {name}"))
+}
+
+/// 名前 `name` のデバフの定義を、戦闘中のデバフとして発動させる(`ApplyDebuff`)。
+pub fn activate_debuff(app: &mut App, name: &str) {
+    let definition = debuff_definition(app, name);
+    app.world_mut()
+        .commands()
+        .entity(definition)
+        .queue(ApplyDebuff);
+    app.world_mut().flush();
 }

@@ -145,6 +145,34 @@ pub struct Srs;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Ghost;
 
+/// 自動落下を速めるデバフの効果(定義と発動中の1つに付く)。速度倍率を持つ。ロックダウン猶予には影響しない。
+/// 効果を読む system は、定義を誤読しないように `With<ActiveDebuff>` で絞る。
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct FastFall {
+    multiplier: f32,
+}
+
+impl FastFall {
+    /// 0 以下や有限でない倍率は、タイマーの計算が壊れるので、パニックする。
+    pub fn new(multiplier: f32) -> Self {
+        assert!(
+            multiplier.is_finite() && multiplier > 0.0,
+            "加速の倍率は有限で0より大きくする(multiplier: {multiplier})"
+        );
+        Self { multiplier }
+    }
+
+    /// 自動落下の速度倍率。
+    pub fn multiplier(&self) -> f32 {
+        self.multiplier
+    }
+}
+
+/// 反時計回り回転を禁止するデバフの効果(定義と発動中の1つに付く)。
+/// 効果を読む system は、定義を誤読しないように `With<ActiveDebuff>` で絞る。
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoRotateCcw;
+
 /// 左右の方向。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {

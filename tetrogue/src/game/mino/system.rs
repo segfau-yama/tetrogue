@@ -10,10 +10,10 @@ use crate::game::core::services::logic::score_board::ScoreBoardService;
 use crate::game::core::services::placement::Placement;
 use crate::game::core::services::spin::Spin;
 use crate::game::mino::component::{
-    Controller, Ghost, Gravity, GravityInterval, LOCK_DOWN_LIMIT, LockDown, LockDownRule,
-    RESETS_PER_STACK, Shift, ShiftKeys, ShiftMove, Side, SoftDrop, Srs,
+    Controller, FastFall, Ghost, Gravity, GravityInterval, LOCK_DOWN_LIMIT, LockDown, LockDownRule,
+    NoRotateCcw, RESETS_PER_STACK, Shift, ShiftKeys, ShiftMove, Side, SoftDrop, Srs,
 };
-use crate::game::shared::component::{Caption, Limit, Player, Price, Relic};
+use crate::game::shared::component::{ActiveDebuff, Caption, Debuff, Limit, Player, Price, Relic};
 use crate::game::shared::config::{BoardConfig, ControlConfig, HandlingConfig};
 use crate::game::shared::message::{LockResult, Locked};
 use crate::game::shared::schedule::AppState;
@@ -92,37 +92,43 @@ pub fn shift_system(
 type Rotation<'a> = (&'a [KeyCode], fn(Mino, &Board) -> Mino);
 
 /// 回転のルール `R` の、反時計回り、時計回り、180度回転の操作(キーと関数)。
+/// `allow_ccw` が偽のときは、反時計回りのキーを空にして入力を無視する。
 fn operations<R: RotationService<Mino = Mino, Board = Board>>(
     control: &ControlConfig,
+    allow_ccw: bool,
 ) -> [Rotation<'_>; 3] {
     [
-        (&control.rotate_ccw, R::rotate_ccw),
+        (
+            if allow_ccw { &control.rotate_ccw } else { &[] },
+            R::rotate_ccw,
+        ),
         (&control.rotate_cw, R::rotate_cw),
         (&control.rotate_half, R::rotate_half),
     ]
 }
 
 /// 押された回転の操作を、反時計回り、時計回り、180度回転の順に行う。回転のルールは、`Srs` の有無で選ぶ。`Srs` があれば SRS(壁蹴りあり。`SrsRotation`)、なければ壁蹴りなし(`NormalRotation`)。同じ system を、`R` と `Rule`(`Player` の絞り込み)を変えて2回登録し、合うほうだけが動く。置けるかは `RotationService` が確かめる。
+/// `NoRotateCcw` のデバフが発動している間は、反時計回り回転の入力を無視する。
 /// 接地中に回転できたら、ロックダウンをやり直す(`reset_lock_down`)。
 pub fn rotate_system<R: RotationService<Mino = Mino, Board = Board>, Rule: QueryFilter>(
     keys: Res<ButtonInput<KeyCode>>,
     control: Res<ControlConfig>,
     board: Single<&Board, Without<Defeated>>,
     _rule: Single<(), (With<Player>, Rule)>,
+    no_ccw: Query<(), (With<NoRotateCcw>, With<ActiveDebuff>)>,
     mut active: Single<ActiveMino>,
 ) {
     let board = *board;
     let current = active.mino();
-    let rotated =
-        operations::<R>(&control)
-            .into_iter()
-            .fold(current, |current, (codes, operate)| {
-                if keys.any_just_pressed(codes.iter().copied()) {
-                    operate(current, board)
-                } else {
-                    current
-                }
-            });
+    let rotated = operations::<R>(&control, no_ccw.is_empty())
+        .into_iter()
+        .fold(current, |current, (codes, operate)| {
+            if keys.any_just_pressed(codes.iter().copied()) {
+                operate(current, board)
+            } else {
+                current
+            }
+        });
     if rotated != current {
         let rotated = if Collision::check_collide(&MinoService::fall(current), board) {
             MinoService::reset_lock_down(rotated)
@@ -158,6 +164,7 @@ pub fn soft_drop_system(
 }
 
 /// タイマーが満了した回数だけ、操作中のミノを1マスずつ落とす。落とせなければ、残りは処理しない。
+/// `FastFall` のデバフが発動している間は、タイマーの進み方を倍率ぶん速める(`SoftDrop` 中も `speed * sdf` 倍)。
 /// `SoftDrop` が真の間は、タイマーを `sdf` 倍の速さで進め、落ちたセルごとに得点を足す。`sdf` が 0 なら、先に着地まで落とす。
 /// 落としたあとに接地していれば、実時間でロックダウンを進める(`tick_lock_down`)。固定は `lock_system` が行う。
 pub fn gravity_system(
@@ -166,6 +173,7 @@ pub fn gravity_system(
     board: Single<&Board, Without<Defeated>>,
     mut score_board: Single<&mut ScoreBoard>,
     controller: Single<(&mut Gravity, &SoftDrop)>,
+    fast_fall: Query<&FastFall, With<ActiveDebuff>>,
     mut active: Single<ActiveMino>,
 ) {
     let (mut gravity, soft_drop) = controller.into_inner();
@@ -173,10 +181,18 @@ pub fn gravity_system(
     let current = active.mino();
     let soft_drop = soft_drop.pressed();
     let infinite = soft_drop && handling.sdf == 0.0;
-    let delta = if soft_drop && !infinite {
-        time.delta().mul_f32(handling.sdf)
+    let speed = fast_fall
+        .iter()
+        .fold(1.0_f32, |acc, debuff| acc * debuff.multiplier());
+    let factor = if soft_drop && !infinite {
+        speed * handling.sdf
     } else {
+        speed
+    };
+    let delta = if factor == 1.0 {
         time.delta()
+    } else {
+        time.delta().mul_f32(factor)
     };
     let times = gravity.tick(delta);
     let start = if infinite {
@@ -291,6 +307,22 @@ pub fn relic_define_system(mut commands: Commands) {
         Price::new(100),
         Caption::new("ゴースト", "GHOST", "落ちる位置が影で見える"),
         Name::new("ghost"),
+    ));
+}
+
+/// デバフの定義(加速、回転制限)を作る(`Startup`)。アプリの間ずっと残る。
+pub fn debuff_define_system(mut commands: Commands) {
+    commands.spawn((
+        Debuff,
+        FastFall::new(2.0),
+        Caption::new("加速", "FAST", "自動落下の速度が2倍になる"),
+        Name::new("fast_fall"),
+    ));
+    commands.spawn((
+        Debuff,
+        NoRotateCcw,
+        Caption::new("回転制限", "NOCCW", "反時計回り回転ができない"),
+        Name::new("no_rotate_ccw"),
     ));
 }
 

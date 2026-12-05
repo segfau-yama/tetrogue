@@ -1,4 +1,4 @@
-use crate::fixtures::{battle_app, count, go, set_run, texts, title_app};
+use crate::fixtures::{clear_debuffs, count, go, set_run, texts, title_app};
 use bevy::prelude::*;
 use bevy::text::FontSize;
 use tetrogue::game::debuff::component::DebuffBanner;
@@ -32,6 +32,7 @@ fn battle_at_floor(app: &mut App, floor: u32) {
 #[test]
 fn ボス戦で_active_debuff_自身にバナーと文字が付き_二重生成されない() {
     let mut app = title_app();
+    clear_debuffs(&mut app);
     spawn_dummy_debuff(&mut app, "heavy", "重力2倍", "落下速度が2倍になる");
 
     battle_at_floor(&mut app, 10);
@@ -64,6 +65,7 @@ fn ボス戦で_active_debuff_自身にバナーと文字が付き_二重生成�
 #[test]
 fn 通常階ではデバフ表示が出ない() {
     let mut app = title_app();
+    clear_debuffs(&mut app);
     spawn_dummy_debuff(&mut app, "heavy", "重力2倍", "落下速度が2倍になる");
 
     battle_at_floor(&mut app, 1);
@@ -78,7 +80,9 @@ fn 通常階ではデバフ表示が出ない() {
 
 #[test]
 fn 定義が0個のボス階ではデバフ表示が出ない() {
-    let mut app = battle_app(10);
+    let mut app = title_app();
+    clear_debuffs(&mut app);
+    battle_at_floor(&mut app, 10);
     assert_eq!(count::<DebuffBanner>(&mut app), 0);
     assert!(
         !texts(&mut app)
